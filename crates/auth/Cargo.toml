@@ -1,0 +1,22 @@
+[package]
+name = "antx-auth"
+description = "AntX subscription account OAuth, token refresh and encrypted credential vault"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+base64.workspace = true
+sha2.workspace = true
+url.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

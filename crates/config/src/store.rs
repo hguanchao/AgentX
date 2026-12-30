@@ -1,0 +1,392 @@
+use std::collections::HashSet;
+use std::env;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::model::{GatewayConfig, ProviderConfig};
+
+/// How the desktop shell handles closing the main window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CloseBehavior {
+    #[default]
+    Tray,
+    Quit,
+}
+
+fn default_toast_duration_ms() -> u32 {
+    4800
+}
+
+fn default_ui_scale() -> u32 {
+    100
+}
+
+/// How outbound requests to upstream providers connect to the network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProxyMode {
+    #[default]
+    System,
+    Manual,
+    Off,
+}
+
+/// Whether interface animations are reduced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReduceMotionMode {
+    #[default]
+    System,
+    On,
+    Off,
+}
+
+/// Desktop preferences persisted alongside gateway configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferencesConfig {
+    #[serde(default)]
+    pub close_behavior: CloseBehavior,
+    #[serde(default)]
+    pub start_minimized: bool,
+    #[serde(default = "default_toast_duration_ms")]
+    pub toast_duration_ms: u32,
+    #[serde(default)]
+    pub sticky_error_toasts: bool,
+    /// Agents whose local session files must not be scanned by the Sessions page.
+    #[serde(default)]
+    pub disabled_session_sources: Vec<String>,
+    /// Interface zoom percentage: 90, 100, 110 or 125.
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: u32,
+    #[serde(default)]
+    pub reduce_motion: ReduceMotionMode,
+    #[serde(default)]
+    pub proxy_mode: ProxyMode,
+    #[serde(default)]
+    pub proxy_url: String,
+}
+
+impl Default for PreferencesConfig {
+    fn default() -> Self {
+        Self {
+            close_behavior: CloseBehavior::Tray,
+            start_minimized: false,
+            toast_duration_ms: default_toast_duration_ms(),
+            sticky_error_toasts: false,
+            disabled_session_sources: Vec::new(),
+            ui_scale: default_ui_scale(),
+            reduce_motion: ReduceMotionMode::System,
+            proxy_mode: ProxyMode::System,
+            proxy_url: String::new(),
+        }
+    }
+}
+
+/// Top-level AntX configuration file (`config.json`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppConfig {
+    #[serde(default = "default_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub gateway: GatewayConfig,
+    #[serde(default)]
+    pub providers: Vec<ProviderConfig>,
+    #[serde(default)]
+    pub preferences: PreferencesConfig,
+}
+
+fn default_version() -> u32 {
+    1
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            version: default_version(),
+            gateway: GatewayConfig::default(),
+            providers: Vec::new(),
+            preferences: PreferencesConfig::default(),
+        }
+    }
+}
+
+impl AppConfig {
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        let mut ids = HashSet::with_capacity(self.providers.len());
+        for provider in &self.providers {
+            provider.validate_fields().map_err(ConfigError::Invalid)?;
+            if !ids.insert(provider.id.as_str()) {
+                return Err(ConfigError::Invalid(format!(
+                    "duplicate provider id `{}`",
+                    provider.id
+                )));
+            }
+        }
+        if self.gateway.bind.trim().is_empty() {
+            return Err(ConfigError::Invalid(
+                "gateway.bind must not be empty".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("configuration I/O error at {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("configuration parse error at {path}: {source}")]
+    Parse {
+        path: PathBuf,
+        #[source]
+        source: serde_json::Error,
+    },
+    #[error("invalid configuration: {0}")]
+    Invalid(String),
+}
+
+impl ConfigError {
+    pub(crate) fn io_err(path: &Path, source: std::io::Error) -> Self {
+        Self::Io {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+
+    pub(crate) fn parse_err(path: &Path, source: serde_json::Error) -> Self {
+        Self::Parse {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+}
+
+/// Configuration root directory (`~/.config/antx` or `%APPDATA%\antx`).
+pub fn default_config_dir() -> PathBuf {
+    if cfg!(windows) {
+        if let Some(appdata) = env::var_os("APPDATA") {
+            return PathBuf::from(appdata).join("antx");
+        }
+    } else if let Some(xdg) = env::var_os("XDG_CONFIG_HOME") {
+        if !xdg.is_empty() {
+            return PathBuf::from(xdg).join("antx");
+        }
+    }
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".config")
+        .join("antx")
+}
+
+pub fn default_config_path() -> PathBuf {
+    default_config_dir().join("config.json")
+}
+
+/// Data directory for usage logs and runtime state.
+pub fn default_data_dir() -> PathBuf {
+    if !cfg!(windows) {
+        if let Some(xdg) = env::var_os("XDG_DATA_HOME") {
+            if !xdg.is_empty() {
+                return PathBuf::from(xdg).join("antx");
+            }
+        }
+        if let Some(home) = env::var_os("HOME") {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("antx");
+        }
+    }
+    default_config_dir()
+}
+
+/// Reads and atomically writes `config.json`.
+#[derive(Debug, Clone)]
+pub struct ConfigStore {
+    path: PathBuf,
+}
+
+impl ConfigStore {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Loads configuration, or returns defaults when no file exists yet.
+    pub async fn load(&self) -> Result<AppConfig, ConfigError> {
+        match tokio::fs::read_to_string(&self.path).await {
+            Ok(raw) => {
+                let cfg = serde_json::from_str::<AppConfig>(&raw)
+                    .map_err(|e| ConfigError::parse_err(&self.path, e))?;
+                cfg.validate()?;
+                Ok(cfg)
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(AppConfig::default()),
+            Err(err) => Err(ConfigError::io_err(&self.path, err)),
+        }
+    }
+
+    /// Loads configuration and persists defaults if no file exists yet.
+    /// Also backfills a generated gateway API key when one is missing.
+    pub async fn load_or_init(&self) -> Result<AppConfig, ConfigError> {
+        let exists = tokio::fs::try_exists(&self.path)
+            .await
+            .map_err(|e| ConfigError::io_err(&self.path, e))?;
+        let mut cfg = if exists {
+            self.load().await?
+        } else {
+            AppConfig::default()
+        };
+        let needs_key = cfg
+            .gateway
+            .api_key
+            .as_deref()
+            .is_none_or(|key| key.trim().is_empty());
+        if needs_key {
+            cfg.gateway.api_key = Some(crate::generate_gateway_api_key());
+        }
+        if !exists || needs_key {
+            self.save(&cfg).await?;
+        }
+        Ok(cfg)
+    }
+
+    /// Validates and atomically replaces the configuration file.
+    pub async fn save(&self, cfg: &AppConfig) -> Result<(), ConfigError> {
+        cfg.validate()?;
+        if let Some(parent) = self.path.parent() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|e| ConfigError::io_err(parent, e))?;
+        }
+
+        let mut json =
+            serde_json::to_string_pretty(cfg).map_err(|e| ConfigError::parse_err(&self.path, e))?;
+        json.push('\n');
+
+        let tmp_name = format!(".config.json.tmp-{}", std::process::id());
+        let tmp_path = self
+            .path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(tmp_name);
+
+        tokio::fs::write(&tmp_path, json.as_bytes())
+            .await
+            .map_err(|e| ConfigError::io_err(&tmp_path, e))?;
+
+        if let Err(err) = tokio::fs::rename(&tmp_path, &self.path).await {
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            return Err(ConfigError::io_err(&self.path, err));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use antx_core::Protocol;
+    use std::collections::HashMap;
+
+    fn provider(id: &str) -> ProviderConfig {
+        ProviderConfig {
+            id: id.into(),
+            name: id.into(),
+            protocol: Protocol::OpenAi,
+            base_url: "https://api.example.com/v1".into(),
+            base_urls: HashMap::new(),
+            auth_mode: crate::model::AuthMode::ApiKey,
+            subscription_kind: None,
+            api_keys: vec!["sk-test".into()],
+            accounts: vec![],
+            models: vec!["m".into()],
+            model_map: HashMap::new(),
+            model_settings: HashMap::new(),
+            enabled: true,
+            accent: "#6E73F7".into(),
+            headers: HashMap::new(),
+            extra_body: HashMap::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_file_returns_defaults_and_init_persists() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nested").join("config.json");
+        let store = ConfigStore::new(&path);
+        assert_eq!(store.load().await.unwrap(), AppConfig::default());
+
+        let cfg = store.load_or_init().await.unwrap();
+        assert!(path.exists());
+        assert!(cfg
+            .gateway
+            .api_key
+            .as_deref()
+            .is_some_and(|key| key.starts_with("antx-")));
+        assert_eq!(store.load().await.unwrap(), cfg);
+        // Reloading preserves the existing key instead of rotating it.
+        assert_eq!(store.load_or_init().await.unwrap(), cfg);
+    }
+
+    #[tokio::test]
+    async fn roundtrip_and_validation_enforced() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.json"));
+        let cfg = AppConfig {
+            providers: vec![provider("a"), provider("b")],
+            ..AppConfig::default()
+        };
+        store.save(&cfg).await.unwrap();
+        assert_eq!(store.load().await.unwrap(), cfg);
+
+        let mut bad = cfg.clone();
+        bad.providers[1].id = "a".into();
+        assert!(store.save(&bad).await.is_err());
+        assert_eq!(store.load().await.unwrap(), cfg);
+    }
+
+    #[tokio::test]
+    async fn corrupted_json_is_reported_not_silently_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        tokio::fs::write(&path, b"{ broken").await.unwrap();
+        let store = ConfigStore::new(&path);
+        assert!(matches!(store.load().await, Err(ConfigError::Parse { .. })));
+        assert_eq!(tokio::fs::read_to_string(&path).await.unwrap(), "{ broken");
+    }
+
+    #[tokio::test]
+    async fn legacy_config_without_preferences_loads_defaults_and_roundtrips() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        tokio::fs::write(&path, br#"{"version":1,"gateway":{},"providers":[]}"#)
+            .await
+            .unwrap();
+        let store = ConfigStore::new(&path);
+        let cfg = store.load().await.unwrap();
+        assert_eq!(cfg.preferences, PreferencesConfig::default());
+
+        let mut updated = cfg.clone();
+        updated.preferences.close_behavior = CloseBehavior::Quit;
+        updated.preferences.start_minimized = true;
+        updated.preferences.toast_duration_ms = 7000;
+        updated.preferences.sticky_error_toasts = true;
+        updated.preferences.disabled_session_sources = vec!["codex".into()];
+        store.save(&updated).await.unwrap();
+        assert_eq!(store.load().await.unwrap(), updated);
+    }
+}

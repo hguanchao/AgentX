@@ -1,0 +1,17 @@
+[package]
+name = "antx-agents"
+description = "AntX local coding-agent config adapters (Claude Code, Codex, Gemini CLI, Pi, Qoder, ZCode, WorkBuddy)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror.workspace = true
+toml_edit.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

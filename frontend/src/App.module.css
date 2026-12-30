@@ -1,0 +1,263 @@
+.app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--txt);
+}
+
+.app::before,
+.app::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.titlebar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  color: var(--txt-2);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+
+.titlebarBrand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px 0 12px;
+  color: var(--txt-2);
+  font-family: var(--font-brand);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+}
+
+.titlebarLogo {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.titlebarDrag {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+}
+
+.windowControls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 100%;
+}
+
+.windowBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  color: var(--txt-2);
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.windowBtn:hover {
+  background: var(--hover);
+  color: var(--txt);
+}
+
+.windowBtnClose:hover {
+  background: var(--rose);
+  color: #fff;
+}
+
+.shell {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.app::before {
+  top: -280px;
+  right: -180px;
+  width: 820px;
+  height: 640px;
+  background: radial-gradient(closest-side, var(--ambient-accent), transparent);
+}
+
+.app::after {
+  bottom: -340px;
+  left: 120px;
+  width: 720px;
+  height: 560px;
+  background: radial-gradient(closest-side, var(--ambient-accent-2), transparent);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.topbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 32px 18px;
+}
+
+.heading {
+  min-width: 0;
+}
+
+.pageTitle {
+  color: var(--txt);
+  font-family: var(--font-body);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.pageSub {
+  max-width: 620px;
+  margin-top: 5px;
+  color: var(--txt-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.addBtn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 10px;
+  background: var(--acc);
+  color: var(--on-acc);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--acc-shadow);
+  transition: filter 0.18s ease, transform 0.12s ease;
+}
+
+.addBtn:hover {
+  filter: brightness(1.1);
+}
+
+.addBtn:active {
+  transform: translateY(1px);
+}
+
+.rangeSwitch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.rangeBtn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--txt-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.rangeBtn:hover {
+  color: var(--txt);
+}
+
+.rangeActive,
+.rangeActive:hover {
+  background: var(--acc);
+  color: var(--on-acc);
+  font-weight: 600;
+  box-shadow: var(--acc-shadow);
+}
+
+.offlineBanner {
+  flex: none;
+  margin: 0 32px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--warn-border);
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--amber);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.view {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 32px 28px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.loadingBox {
+  padding: 40px 0;
+  color: var(--txt-2);
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 1180px) {
+  .topbar {
+    padding: 20px 24px 16px;
+  }
+
+  .offlineBanner {
+    margin: 0 24px 12px;
+  }
+
+  .view {
+    padding: 0 24px 22px;
+  }
+
+  .pageTitle {
+    font-size: 24px;
+  }
+}

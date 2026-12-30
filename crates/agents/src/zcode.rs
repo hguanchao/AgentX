@@ -1,0 +1,275 @@
+use std::path::PathBuf;
+
+use serde_json::{json, Map, Value};
+
+use crate::json_file::{read_object, write_object};
+use crate::{empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
+
+const PROVIDER_ID: &str = "antx";
+const OUTPUT_LIMIT: u32 = 32_000;
+
+fn v2_dir(ctx: &AgentContext) -> PathBuf {
+    ctx.zcode_dir.join("v2")
+}
+
+fn config_path(ctx: &AgentContext) -> PathBuf {
+    v2_dir(ctx).join("config.json")
+}
+
+fn provider_config_path(ctx: &AgentContext) -> PathBuf {
+    v2_dir(ctx).join("provider_config.json")
+}
+
+pub(crate) fn config_files(ctx: &AgentContext) -> Vec<PathBuf> {
+    vec![config_path(ctx), provider_config_path(ctx)]
+}
+
+pub(crate) fn detected(ctx: &AgentContext) -> bool {
+    ctx.zcode_dir.exists() || config_path(ctx).is_file() || provider_config_path(ctx).is_file()
+}
+
+fn provider_rules(rules: &Map<String, Value>) -> Option<&Vec<Value>> {
+    rules
+        .get("config")?
+        .as_object()?
+        .get("providerConfigRules")?
+        .as_object()?
+        .get("providerRules")?
+        .as_array()
+}
+
+fn first_model_id(object: &Map<String, Value>) -> Option<String> {
+    for key in ["modelOrder", "personalModelIds"] {
+        if let Some(id) = object
+            .get(key)
+            .and_then(Value::as_array)
+            .and_then(|items| items.iter().find_map(Value::as_str))
+        {
+            return Some(id.to_string());
+        }
+    }
+    None
+}
+
+pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
+    let mut info = empty_info(ctx, AgentId::ZCode, config_files(ctx));
+    if !detected(ctx) {
+        return Ok(info);
+    }
+    info.detected = true;
+
+    let rules = read_object(&provider_config_path(ctx), "ZCode provider_config.json")?;
+    let config = read_object(&config_path(ctx), "ZCode config.json")?;
+    let expected_base = trim_url(&ctx.gateway_base_url);
+
+    if let Some(rule) = provider_rules(&rules).and_then(|items| {
+        items
+            .iter()
+            .find(|rule| rule.get("providerId").and_then(Value::as_str) == Some(PROVIDER_ID))
+    }) {
+        let enabled = rule.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+        let Some(rule_config) = rule.get("config").and_then(Value::as_object) else {
+            return Ok(info);
+        };
+        let access = rule_config.get("access").and_then(Value::as_object);
+        let api = rule_config.get("api").and_then(Value::as_object);
+        let base_url = api
+            .and_then(|value| value.get("baseUrl"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let api_type = api
+            .and_then(|value| value.get("type"))
+            .and_then(Value::as_str);
+        let api_key = access
+            .and_then(|value| value.get("apiKey"))
+            .and_then(Value::as_str);
+        info.connected = enabled
+            && api_type == Some("anthropic-messages")
+            && base_url
+                .as_deref()
+                .is_some_and(|url| trim_url(url) == expected_base)
+            && api_key == Some(ctx.api_key.as_str());
+        info.base_url = base_url;
+        info.model = first_model_id(rule_config);
+    } else if let Some(provider) = config
+        .get("provider")
+        .and_then(Value::as_object)
+        .and_then(|providers| providers.get(PROVIDER_ID))
+        .and_then(Value::as_object)
+    {
+        let kind = provider.get("kind").and_then(Value::as_str);
+        let options = provider.get("options").and_then(Value::as_object);
+        let base_url = options
+            .and_then(|value| value.get("baseURL"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let api_key = options
+            .and_then(|value| value.get("apiKey"))
+            .and_then(Value::as_str);
+        info.connected = kind == Some("anthropic")
+            && base_url
+                .as_deref()
+                .is_some_and(|url| trim_url(url) == expected_base)
+            && api_key == Some(ctx.api_key.as_str());
+        info.base_url = base_url;
+        info.model = provider
+            .get("models")
+            .and_then(Value::as_object)
+            .and_then(|models| models.keys().next().cloned());
+    }
+    Ok(info)
+}
+
+fn provider_config_rule(ctx: &AgentContext, ids: &[String]) -> Value {
+    json!({
+        "providerId": PROVIDER_ID,
+        "providerName": "AntX",
+        "enabled": true,
+        "config": {
+            "group": "standard-personal",
+            "access": { "type": "api-key", "apiKey": ctx.api_key },
+            "api": {
+                "type": "anthropic-messages",
+                "baseUrl": trim_url(&ctx.gateway_base_url),
+            },
+            "personalModelIds": ids,
+            "modelOrder": ids,
+        },
+    })
+}
+
+fn model_rule(id: &str) -> Value {
+    json!({
+        "providerId": PROVIDER_ID,
+        "modelId": id,
+        "config": {
+            "properties": { "inputFormat": { "supportsImage": false } },
+            "optionSpecs": {
+                "maxOutputTokens": { "max": OUTPUT_LIMIT },
+                "reasoningLevel": { "values": ["low", "medium", "high"] },
+            },
+        },
+    })
+}
+
+fn config_models(ids: &[String]) -> Map<String, Value> {
+    let mut models = Map::new();
+    for id in ids {
+        models.insert(
+            id.clone(),
+            json!({
+                "name": id,
+                "limit": { "context": 128000, "output": OUTPUT_LIMIT },
+                "modalities": { "input": ["text"], "output": ["text"] },
+            }),
+        );
+    }
+    models
+}
+
+pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Result<(), AgentError> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err(AgentError::InvalidModel);
+    }
+    let ids = ordered_models(models, model);
+
+    let mut config = read_object(&config_path(ctx), "ZCode config.json")?;
+    {
+        let providers_value = config
+            .entry("provider".to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+        let providers = providers_value
+            .as_object_mut()
+            .ok_or_else(|| AgentError::config("ZCode config.json 的 provider 字段必须是对象"))?;
+        providers.insert(
+            PROVIDER_ID.to_string(),
+            json!({
+                "name": "AntX",
+                "kind": "anthropic",
+                "enabled": true,
+                "source": "custom",
+                "options": {
+                    "apiKey": ctx.api_key,
+                    "baseURL": trim_url(&ctx.gateway_base_url),
+                },
+                "models": Value::Object(config_models(&ids)),
+            }),
+        );
+    }
+    write_object(&config_path(ctx), &config)?;
+
+    let mut rules = read_object(&provider_config_path(ctx), "ZCode provider_config.json")?;
+    rules
+        .entry("schemaVersion".to_string())
+        .or_insert_with(|| json!(1));
+    {
+        let config_value = rules
+            .entry("config".to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+        let rule_config = config_value.as_object_mut().ok_or_else(|| {
+            AgentError::config("ZCode provider_config.json 的 config 字段必须是对象")
+        })?;
+
+        {
+            let provider_config_rules = rule_config
+                .entry("providerConfigRules".to_string())
+                .or_insert_with(|| Value::Object(Map::new()))
+                .as_object_mut()
+                .ok_or_else(|| {
+                    AgentError::config(
+                        "ZCode provider_config.json 的 providerConfigRules 字段必须是对象",
+                    )
+                })?;
+            let provider_rules = provider_config_rules
+                .entry("providerRules".to_string())
+                .or_insert_with(|| Value::Array(Vec::new()))
+                .as_array_mut()
+                .ok_or_else(|| {
+                    AgentError::config("ZCode provider_config.json 的 providerRules 字段必须是数组")
+                })?;
+            let replacement = provider_config_rule(ctx, &ids);
+            replace_provider_rule(provider_rules, replacement);
+        }
+
+        {
+            let model_config_rules = rule_config
+                .entry("modelConfigRules".to_string())
+                .or_insert_with(|| Value::Object(Map::new()))
+                .as_object_mut()
+                .ok_or_else(|| {
+                    AgentError::config(
+                        "ZCode provider_config.json 的 modelConfigRules 字段必须是对象",
+                    )
+                })?;
+            let model_rules = model_config_rules
+                .entry("providerModelRules".to_string())
+                .or_insert_with(|| Value::Array(Vec::new()))
+                .as_array_mut()
+                .ok_or_else(|| {
+                    AgentError::config(
+                        "ZCode provider_config.json 的 providerModelRules 字段必须是数组",
+                    )
+                })?;
+            model_rules
+                .retain(|rule| rule.get("providerId").and_then(Value::as_str) != Some(PROVIDER_ID));
+            model_rules.extend(ids.iter().map(|id| model_rule(id)));
+            model_config_rules
+                .entry("manualProviderModelRules".to_string())
+                .or_insert_with(|| Value::Array(Vec::new()));
+        }
+    }
+    write_object(&provider_config_path(ctx), &rules)?;
+    Ok(())
+}
+
+fn replace_provider_rule(rules: &mut Vec<Value>, replacement: Value) {
+    if let Some(existing) = rules
+        .iter_mut()
+        .find(|rule| rule.get("providerId").and_then(Value::as_str) == Some(PROVIDER_ID))
+    {
+        *existing = replacement;
+    } else {
+        rules.push(replacement);
+    }
+}

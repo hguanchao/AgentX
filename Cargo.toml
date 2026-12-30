@@ -1,0 +1,54 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["AntX contributors"]
+rust-version = "1.85"
+
+[workspace.dependencies]
+# Internal crates
+antx-core = { path = "crates/core" }
+antx-auth = { path = "crates/auth" }
+antx-config = { path = "crates/config" }
+antx-usage = { path = "crates/usage" }
+antx-agents = { path = "crates/agents" }
+antx-sessions = { path = "crates/sessions" }
+antx-gateway = { path = "crates/gateway" }
+
+# Async runtime and HTTP
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "fs", "sync", "io-util", "net", "signal"] }
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks", "stream", "json"] }
+tower-http = { version = "0.6", features = ["cors", "timeout", "trace"] }
+tower = { version = "0.5", features = ["util"] }
+tokio-util = "0.7"
+tokio-stream = "0.1"
+bytes = "1"
+futures-util = "0.3"
+
+# Serialization, IDs and errors
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+uuid = { version = "1", features = ["v4"] }
+ring = "0.17"
+base64 = "0.22"
+sha2 = "0.10"
+url = "2"
+time = { version = "0.3", features = ["parsing"] }
+toml_edit = "0.25"
+
+# Observability
+tracing = "0.1"
+
+# Testing
+tempfile = "3"
+
+# Desktop shell
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-build = { version = "2", features = [] }

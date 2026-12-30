@@ -1,0 +1,580 @@
+//! Key pools, custom headers, extra body and protocol detection integration tests.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use antx_config::{AppConfig, ProviderConfig};
+use antx_core::Protocol;
+use antx_gateway::AppState;
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use axum::routing::post;
+use axum::Router;
+use serde_json::{json, Value};
+use tokio::net::TcpListener;
+use tokio::sync::Mutex;
+use tower::ServiceExt;
+
+fn provider(id: &str, base_url: &str) -> ProviderConfig {
+    ProviderConfig {
+        id: id.to_string(),
+        name: id.to_string(),
+        protocol: Protocol::OpenAi,
+        base_url: base_url.to_string(),
+        base_urls: HashMap::new(),
+        auth_mode: antx_config::AuthMode::ApiKey,
+        subscription_kind: None,
+        api_keys: vec!["sk-test".to_string()],
+        accounts: Vec::new(),
+        models: vec!["m".to_string()],
+        model_map: HashMap::new(),
+        model_settings: HashMap::new(),
+        enabled: true,
+        accent: "#6E73F7".to_string(),
+        headers: HashMap::new(),
+        extra_body: HashMap::new(),
+    }
+}
+
+async fn make_state(dir: &std::path::Path, providers: Vec<ProviderConfig>) -> AppState {
+    let cfg = AppConfig {
+        providers,
+        ..AppConfig::default()
+    };
+    let config_path = dir.join("config.json");
+    tokio::fs::write(&config_path, serde_json::to_vec_pretty(&cfg).unwrap())
+        .await
+        .unwrap();
+    AppState::load(config_path, dir.join("usage.jsonl"))
+        .await
+        .unwrap()
+}
+
+async fn call_json(
+    state: &AppState,
+    method: Method,
+    uri: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let key = state
+        .config_snapshot()
+        .await
+        .gateway
+        .api_key
+        .unwrap_or_default();
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = antx_gateway::router(state.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, value)
+}
+
+fn completion_json(content: &str) -> Value {
+    json!({
+        "id": "chatcmpl-test",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "up-model",
+        "choices": [{
+            "index": 0,
+            "message": { "role": "assistant", "content": content },
+            "finish_reason": "stop"
+        }],
+        "usage": { "prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5 }
+    })
+}
+
+async fn spawn_upstream(app: Router) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    format!("http://{addr}/v1")
+}
+
+#[tokio::test]
+async fn provider_crud_supports_key_pool_headers_and_extra_body() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), Vec::new()).await;
+
+    let (status, created) = call_json(
+        &state,
+        Method::POST,
+        "/api/providers",
+        json!({
+            "name": "Pool",
+            "protocol": "openai",
+            "baseUrl": "https://example.com/v1",
+            "apiKeys": ["sk-one", "sk-two", "sk-one", "  "],
+            "models": ["m1"],
+            "headers": { "X-Team": " core " },
+            "extraBody": { "service_tier": "flex", "!top_p": 0.5 }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let raw = created.to_string();
+    assert!(!raw.contains("sk-one"), "raw key leaked: {raw}");
+    assert!(!raw.contains("sk-two"), "raw key leaked: {raw}");
+    assert_eq!(created["apiKeyCount"], 2);
+    assert_eq!(created["hasApiKey"], true);
+    assert_eq!(created["apiKeyPreviews"].as_array().unwrap().len(), 2);
+    assert_eq!(created["headers"]["X-Team"], "core");
+    assert_eq!(created["extraBody"]["service_tier"], "flex");
+    assert_eq!(created["extraBody"]["!top_p"], 0.5);
+    let id = created["id"].as_str().unwrap().to_string();
+
+    // Legacy single-key creates are still accepted.
+    let (status, legacy) = call_json(
+        &state,
+        Method::POST,
+        "/api/providers",
+        json!({
+            "name": "Legacy",
+            "protocol": "openai",
+            "baseUrl": "https://legacy.example/v1",
+            "apiKey": "sk-legacy"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{legacy}");
+    assert_eq!(legacy["apiKeyCount"], 1);
+    assert_eq!(legacy["apiKeyPreviews"][0], "sk-...gacy");
+
+    // Remove index 0, append deduplicated keys and replace headers/extra body.
+    let (status, updated) = call_json(
+        &state,
+        Method::PUT,
+        &format!("/api/providers/{id}"),
+        json!({
+            "removeApiKeys": [0, 99],
+            "addApiKeys": ["sk-two", "sk-three"],
+            "headers": { "Authorization": "Bearer custom", "X-Trace": "on" },
+            "extraBody": { "user": "abc" }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    let raw = updated.to_string();
+    assert!(!raw.contains("sk-three"), "raw key leaked: {raw}");
+    assert_eq!(updated["apiKeyCount"], 2);
+    assert_eq!(updated["apiKeyPreviews"][0], "sk-...-two");
+    assert_eq!(updated["apiKeyPreviews"][1], "sk-...hree");
+    assert_eq!(updated["headers"]["Authorization"], "Bearer custom");
+    assert_eq!(updated["extraBody"]["user"], "abc");
+
+    // Invalid header names and reserved extra body fields are rejected.
+    let (status, invalid_header) = call_json(
+        &state,
+        Method::POST,
+        "/api/providers",
+        json!({
+            "name": "Bad Header",
+            "protocol": "openai",
+            "baseUrl": "https://x.example/v1",
+            "headers": { "Bad Header": "x" }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid_header}");
+    assert!(invalid_header["error"].as_str().unwrap().contains("请求头"));
+
+    let (status, invalid_body) = call_json(
+        &state,
+        Method::POST,
+        "/api/providers",
+        json!({
+            "name": "Bad Extra",
+            "protocol": "openai",
+            "baseUrl": "https://x.example/v1",
+            "extraBody": { "!model": "evil" }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid_body}");
+    assert!(invalid_body["error"].as_str().unwrap().contains("受控字段"));
+}
+
+#[derive(Debug, Clone)]
+struct SeenRequest {
+    auth: String,
+    trace: String,
+    body: Value,
+}
+
+#[tokio::test]
+async fn proxy_applies_custom_headers_and_extra_body_on_both_paths() {
+    let seen: Arc<Mutex<Vec<SeenRequest>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen_route = seen.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move |req: Request<Body>| {
+            let seen = seen_route.clone();
+            async move {
+                let auth = req
+                    .headers()
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                let trace = req
+                    .headers()
+                    .get("x-trace")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                let bytes = axum::body::to_bytes(req.into_body(), 1 << 20)
+                    .await
+                    .unwrap();
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                seen.lock().await.push(SeenRequest { auth, trace, body });
+                axum::Json(completion_json("hello"))
+            }
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+
+    let mut cfg = provider("headers", &base_url);
+    cfg.api_keys = vec!["pool-key".to_string()];
+    cfg.headers = HashMap::from([
+        (
+            "authorization".to_string(),
+            "Bearer custom-auth".to_string(),
+        ),
+        ("X-Trace".to_string(), "trace-1".to_string()),
+    ]);
+    cfg.extra_body = HashMap::from([
+        ("service_tier".to_string(), json!("flex")),
+        ("temperature".to_string(), json!(9.0)),
+        ("!top_p".to_string(), json!(0.2)),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![cfg]).await;
+
+    // OpenAI Chat passthrough path.
+    let (status, body) = call_json(
+        &state,
+        Method::POST,
+        "/v1/chat/completions",
+        json!({
+            "model": "m",
+            "messages": [{ "role": "user", "content": "hi" }],
+            "temperature": 0.4,
+            "top_p": 0.8
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["model"], "m");
+    {
+        let seen = seen.lock().await;
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].auth, "Bearer custom-auth");
+        assert_eq!(seen[0].trace, "trace-1");
+        assert_eq!(seen[0].body["service_tier"], "flex");
+        // Existing top-level fields win unless the extra key starts with `!`.
+        assert_eq!(seen[0].body["temperature"], 0.4);
+        assert_eq!(seen[0].body["top_p"], 0.2);
+    }
+
+    // Cross-protocol path: Anthropic inbound -> OpenAI upstream.
+    let (status, body) = call_json(
+        &state,
+        Method::POST,
+        "/v1/messages",
+        json!({
+            "model": "m",
+            "max_tokens": 32,
+            "messages": [{ "role": "user", "content": "hi" }]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["type"], "message");
+    let seen = seen.lock().await;
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[1].auth, "Bearer custom-auth");
+    assert_eq!(seen[1].trace, "trace-1");
+    assert_eq!(seen[1].body["service_tier"], "flex");
+    assert_eq!(seen[1].body["top_p"], 0.2);
+}
+
+#[tokio::test]
+async fn key_pool_rotates_round_robin_and_fails_over_on_key_errors() {
+    let hits: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let hits_route = hits.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move |req: Request<Body>| {
+            let hits = hits_route.clone();
+            async move {
+                let auth = req
+                    .headers()
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                hits.lock().await.push(auth.clone());
+                match auth.as_str() {
+                    "Bearer key-a" => (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        axum::Json(json!({ "error": { "message": "rate limited" } })),
+                    )
+                        .into_response(),
+                    "Bearer key-b" => (
+                        StatusCode::UNAUTHORIZED,
+                        axum::Json(json!({ "error": { "message": "invalid key" } })),
+                    )
+                        .into_response(),
+                    "Bearer key-c" => axum::Json(completion_json("ok")).into_response(),
+                    _ => (
+                        StatusCode::BAD_REQUEST,
+                        axum::Json(json!({ "error": { "message": "unknown key" } })),
+                    )
+                        .into_response(),
+                }
+            }
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+    let mut cfg = provider("pool", &base_url);
+    cfg.api_keys = vec![
+        "key-a".to_string(),
+        "key-b".to_string(),
+        "key-c".to_string(),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![cfg]).await;
+
+    for i in 0..4 {
+        let payload = json!({
+            "model": "m",
+            "messages": [{ "role": "user", "content": format!("hi {i}") }]
+        });
+        let (status, body) = call_json(&state, Method::POST, "/v1/chat/completions", payload).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    assert_eq!(
+        *hits.lock().await,
+        vec![
+            "Bearer key-a",
+            "Bearer key-b",
+            "Bearer key-c",
+            "Bearer key-b",
+            "Bearer key-c",
+            "Bearer key-c",
+            "Bearer key-a",
+            "Bearer key-b",
+            "Bearer key-c",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn client_errors_do_not_rotate_to_other_keys() {
+    let hits: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let hits_route = hits.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move |req: Request<Body>| {
+            let hits = hits_route.clone();
+            async move {
+                let auth = req
+                    .headers()
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                hits.lock().await.push(auth.clone());
+                if auth == "Bearer key-good" {
+                    return axum::Json(completion_json("ok")).into_response();
+                }
+                (
+                    StatusCode::BAD_REQUEST,
+                    axum::Json(json!({ "error": { "message": "bad request" } })),
+                )
+                    .into_response()
+            }
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+    let mut cfg = provider("strict", &base_url);
+    cfg.api_keys = vec!["key-bad".to_string(), "key-good".to_string()];
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![cfg]).await;
+
+    let (status, body) = call_json(
+        &state,
+        Method::POST,
+        "/v1/chat/completions",
+        json!({
+            "model": "m",
+            "messages": [{ "role": "user", "content": "hi" }]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(*hits.lock().await, vec!["Bearer key-bad"]);
+}
+
+#[tokio::test]
+async fn provider_form_extended_fields_roundtrip_and_id_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), Vec::new()).await;
+
+    let (status, created) = call_json(
+        &state,
+        Method::POST,
+        "/api/providers",
+        json!({
+            "id": "deepseek.demo",
+            "name": "DeepSeek",
+            "protocol": "openai",
+            "baseUrl": "https://api.deepseek.com/v1",
+            "baseUrls": {
+                "openai": "https://api.deepseek.com/v1",
+                "anthropic": "https://api.deepseek.com/anthropic",
+                "responses": "",
+                "gemini": "https://generativelanguage.googleapis.com"
+            },
+            "apiKeys": ["sk-one"],
+            "models": ["deepseek-chat", "deepseek-reasoner"],
+            "modelMap": { "deepseek-v3": "deepseek-chat" },
+            "modelSettings": {
+                "deepseek-chat": {
+                    "contextWindow": 128000,
+                    "maxOutput": 8192,
+                    "priceInput": 0.28,
+                    "priceOutput": 0.42,
+                    "inputTypes": ["text"],
+                    "capabilities": ["tools", "tools", "reasoning"],
+                    "reasoningEfforts": ["low", "high"]
+                }
+            }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["id"], "deepseek.demo");
+    assert_eq!(created["baseUrls"]["anthropic"], "https://api.deepseek.com/anthropic");
+    assert_eq!(created["baseUrl"], "https://api.deepseek.com/v1");
+    assert_eq!(created["modelMap"]["deepseek-v3"], "deepseek-chat");
+    assert_eq!(
+        created["modelSettings"]["deepseek-chat"]["capabilities"],
+        json!(["tools", "reasoning"])
+    );
+
+    let (status, updated) = call_json(
+        &state,
+        Method::PUT,
+        "/api/providers/deepseek.demo",
+        json!({
+            "id": "deepseek.renamed",
+            "name": "DeepSeek Renamed",
+            "baseUrl": "https://api.deepseek.com/v1",
+            "baseUrls": {
+                "openai": "https://api.deepseek.com/v1",
+                "anthropic": "https://api.deepseek.com/anthropic-proxy"
+            },
+            "modelSettings": {
+                "deepseek-reasoner": {
+                    "contextWindow": 128000,
+                    "maxOutput": 32768,
+                    "priceInput": 0.55,
+                    "priceOutput": 2.19,
+                    "inputTypes": ["text"],
+                    "capabilities": ["reasoning"],
+                    "reasoningEfforts": ["low", "medium", "high"]
+                }
+            }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["id"], "deepseek.renamed");
+    assert_eq!(updated["baseUrls"]["anthropic"], "https://api.deepseek.com/anthropic-proxy");
+    assert!(updated["modelSettings"].get("deepseek-chat").is_none());
+    assert_eq!(
+        updated["modelSettings"]["deepseek-reasoner"]["maxOutput"],
+        32768
+    );
+
+    let cfg = state.config_snapshot().await;
+    let saved = cfg
+        .providers
+        .iter()
+        .find(|provider| provider.id == "deepseek.renamed")
+        .unwrap();
+    assert_eq!(saved.base_urls.get("anthropic").unwrap(), "https://api.deepseek.com/anthropic-proxy");
+    assert_eq!(saved.model_settings["deepseek-reasoner"].max_output, Some(32768));
+
+    let (status, other) = call_json(
+        &state,
+        Method::POST,
+        "/api/providers",
+        json!({
+            "id": "taken",
+            "name": "Taken",
+            "protocol": "openai",
+            "baseUrl": "https://example.com/v1"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{other}");
+
+    let (status, conflict) = call_json(
+        &state,
+        Method::PUT,
+        "/api/providers/deepseek.renamed",
+        json!({ "id": "taken" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+
+    let (status, invalid_id) = call_json(
+        &state,
+        Method::POST,
+        "/api/providers",
+        json!({
+            "id": "Bad ID",
+            "name": "Bad",
+            "protocol": "openai",
+            "baseUrl": "https://example.com/v1"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid_id}");
+
+    let (status, invalid_settings) = call_json(
+        &state,
+        Method::POST,
+        "/api/providers",
+        json!({
+            "id": "bad-settings",
+            "name": "Bad Settings",
+            "protocol": "openai",
+            "baseUrl": "https://example.com/v1",
+            "modelSettings": {
+                "m": { "priceInput": -1.0 }
+            }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid_settings}");
+}
+
+use axum::response::IntoResponse;

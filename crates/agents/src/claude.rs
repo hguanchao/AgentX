@@ -1,0 +1,66 @@
+use std::path::PathBuf;
+
+use crate::json_file;
+use crate::{empty_info, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
+
+const CLAUDE_MODEL_ENV_KEYS: [&str; 7] = [
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_SMALL_FAST_MODEL",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL",
+];
+
+fn settings_path(ctx: &AgentContext) -> PathBuf {
+    ctx.claude_dir.join("settings.json")
+}
+
+pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
+    let path = settings_path(ctx);
+    let mut info = empty_info(ctx, AgentId::ClaudeCode, vec![path.clone()]);
+    let detected = ctx.claude_dir.exists() || path.exists();
+    info.detected = detected;
+    if !detected {
+        return Ok(info);
+    }
+
+    let object = json_file::read_object(&path, "Claude Code settings.json")?;
+    let base_url = json_file::get_str(&object, &["env", "ANTHROPIC_BASE_URL"]);
+    let token = json_file::get_str(&object, &["env", "ANTHROPIC_AUTH_TOKEN"])
+        .or_else(|| json_file::get_str(&object, &["env", "ANTHROPIC_API_KEY"]));
+    info.model = json_file::get_str(&object, &["model"])
+        .or_else(|| json_file::get_str(&object, &["env", "ANTHROPIC_MODEL"]));
+    info.connected = base_url
+        .as_deref()
+        .is_some_and(|value| trim_url(value) == ctx.gateway_base_url)
+        && token.as_deref() == Some(ctx.api_key.as_str());
+    info.base_url = base_url;
+    Ok(info)
+}
+
+pub(crate) fn apply(ctx: &AgentContext, model: &str) -> Result<(), AgentError> {
+    let path = settings_path(ctx);
+    let mut object = json_file::read_object(&path, "Claude Code settings.json")?;
+    json_file::set_str(
+        &mut object,
+        &["env", "ANTHROPIC_BASE_URL"],
+        ctx.gateway_base_url.clone(),
+    )?;
+    json_file::set_str(
+        &mut object,
+        &["env", "ANTHROPIC_AUTH_TOKEN"],
+        ctx.api_key.clone(),
+    )?;
+    json_file::set_str(
+        &mut object,
+        &["env", "ANTHROPIC_API_KEY"],
+        ctx.api_key.clone(),
+    )?;
+    for key in CLAUDE_MODEL_ENV_KEYS {
+        json_file::set_str(&mut object, &["env", key], model.to_string())?;
+    }
+    json_file::set_str(&mut object, &["model"], model.to_string())?;
+    json_file::write_object(&path, &object)
+}

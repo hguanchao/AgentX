@@ -1,0 +1,121 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::fsutil::{read_optional, remove_if_exists, write_atomic};
+use crate::{AgentContext, AgentError, AgentId};
+
+const BACKUP_VERSION: u32 = 1;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupRecord {
+    version: u32,
+    agent_id: String,
+    created_at_ms: u64,
+    files: Vec<BackupFile>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupFile {
+    path: PathBuf,
+    existed: bool,
+    content: Option<String>,
+}
+
+fn backup_path(ctx: &AgentContext, id: AgentId) -> PathBuf {
+    ctx.backup_dir.join(format!("{}.json", id.as_str()))
+}
+
+pub(crate) fn backup_available(ctx: &AgentContext, id: AgentId) -> bool {
+    backup_path(ctx, id).is_file()
+}
+
+/// Creates the pre-connect snapshot once; later model switches keep the original.
+pub(crate) fn ensure_backup(
+    ctx: &AgentContext,
+    id: AgentId,
+    files: &[PathBuf],
+) -> Result<bool, AgentError> {
+    let path = backup_path(ctx, id);
+    if path.is_file() {
+        return Ok(false);
+    }
+    let mut snapshots = Vec::with_capacity(files.len());
+    for file in files {
+        match read_optional(file)? {
+            Some(content) => snapshots.push(BackupFile {
+                path: file.clone(),
+                existed: true,
+                content: Some(content),
+            }),
+            None => snapshots.push(BackupFile {
+                path: file.clone(),
+                existed: false,
+                content: None,
+            }),
+        }
+    }
+    let record = BackupRecord {
+        version: BACKUP_VERSION,
+        agent_id: id.as_str().to_string(),
+        created_at_ms: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_millis() as u64)
+            .unwrap_or(0),
+        files: snapshots,
+    };
+    let content = serde_json::to_string_pretty(&record)
+        .map_err(|err| AgentError::config(format!("保存配置备份失败：{err}")))?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|err| AgentError::io(parent, err))?;
+        restrict_dir_permissions(parent);
+    }
+    write_atomic(&path, &format!("{content}\n"))?;
+    restrict_file_permissions(&path);
+    Ok(true)
+}
+
+pub(crate) fn restore_backup(ctx: &AgentContext, id: AgentId) -> Result<(), AgentError> {
+    let path = backup_path(ctx, id);
+    let content = read_optional(&path)?.ok_or(AgentError::NoBackup)?;
+    let record: BackupRecord = serde_json::from_str(&content)
+        .map_err(|err| AgentError::config(format!("配置备份损坏：{err}")))?;
+    if record.version != BACKUP_VERSION || record.agent_id != id.as_str() {
+        return Err(AgentError::config("配置备份版本或 Agent 不匹配"));
+    }
+    for file in &record.files {
+        if file.existed {
+            let content = file
+                .content
+                .as_deref()
+                .ok_or_else(|| AgentError::config("配置备份缺少原始文件内容"))?;
+            write_atomic(&file.path, content)?;
+        } else {
+            remove_if_exists(&file.path)?;
+        }
+    }
+    remove_if_exists(&path)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn restrict_dir_permissions(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o700));
+}
+
+#[cfg(not(unix))]
+fn restrict_dir_permissions(_path: &Path) {}
+
+#[cfg(unix)]
+fn restrict_file_permissions(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+}
+
+#[cfg(not(unix))]
+fn restrict_file_permissions(_path: &Path) {}

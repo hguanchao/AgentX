@@ -1,0 +1,11 @@
+{
+  "name": "antx",
+  "private": true,
+  "scripts": {
+    "build": "pnpm --dir frontend build",
+    "desktop": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

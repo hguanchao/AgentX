@@ -1,0 +1,349 @@
+.card {
+  --heat-gap: clamp(2px, 0.32vw, 4px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.heading {
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.title {
+  color: var(--txt);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.4;
+}
+
+.periodTag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--txt-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sub {
+  margin-top: 3px;
+  color: var(--txt-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tabs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.tab {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--txt-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.tab:hover {
+  color: var(--txt);
+}
+
+.tabActive,
+.tabActive:hover {
+  background: var(--acc);
+  color: var(--on-acc);
+  font-weight: 600;
+  box-shadow: var(--acc-shadow);
+}
+
+.body {
+  position: relative;
+  padding: 16px 18px 14px;
+}
+
+.body[data-metric='tokens'] {
+  --heat-tone: var(--acc);
+}
+
+.body[data-metric='requests'] {
+  --heat-tone: var(--acc-2);
+}
+
+.monthsRow {
+  display: grid;
+  gap: var(--heat-gap);
+  height: 16px;
+  margin-left: 26px;
+  margin-bottom: 5px;
+}
+
+.monthLabel {
+  grid-row: 1;
+  color: var(--txt-3);
+  font-size: 10.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.gridRow {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: stretch;
+  column-gap: 8px;
+}
+
+.weekdays {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: var(--heat-gap);
+}
+
+.weekdays span {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--txt-3);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.grid {
+  display: grid;
+  gap: var(--heat-gap);
+  min-width: 0;
+}
+
+.week {
+  display: grid;
+  grid-template-rows: repeat(7, auto);
+  gap: var(--heat-gap);
+  min-width: 0;
+}
+
+.cell {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: clamp(2px, 0.28vw, 4px);
+  background: var(--bar-track);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.cell[data-level='1'] {
+  background: color-mix(in srgb, var(--heat-tone) 18%, var(--panel-2));
+}
+
+.cell[data-level='2'] {
+  background: color-mix(in srgb, var(--heat-tone) 36%, var(--panel-2));
+}
+
+.cell[data-level='3'] {
+  background: color-mix(in srgb, var(--heat-tone) 58%, var(--panel-2));
+}
+
+.cell[data-level='4'] {
+  background: color-mix(in srgb, var(--heat-tone) 84%, var(--panel-2));
+}
+
+.cell[data-level]:not([data-level='0']):not([data-future='true']) {
+  animation: heat-in 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.cell[data-future='true'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+.cell:not([data-future='true']):hover {
+  z-index: 2;
+  box-shadow: 0 0 0 1.5px var(--heat-tone);
+  transform: scale(1.24);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.footMeta {
+  color: var(--txt-3);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--txt-3);
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.legendCell {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2.5px;
+  background: var(--bar-track);
+}
+
+.legendCell[data-level='1'] {
+  background: color-mix(in srgb, var(--heat-tone) 18%, var(--panel-2));
+}
+
+.legendCell[data-level='2'] {
+  background: color-mix(in srgb, var(--heat-tone) 36%, var(--panel-2));
+}
+
+.legendCell[data-level='3'] {
+  background: color-mix(in srgb, var(--heat-tone) 58%, var(--panel-2));
+}
+
+.legendCell[data-level='4'] {
+  background: color-mix(in srgb, var(--heat-tone) 84%, var(--panel-2));
+}
+
+.legend span {
+  margin: 0 2px;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 152px;
+  padding: 9px 11px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--panel-glass);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: blur(14px) saturate(1.2);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 10px));
+  animation: tip-in 0.12s ease both;
+}
+
+.tipDate {
+  color: var(--txt-3);
+  font-size: 10.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tipValue {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.tipValue strong {
+  color: var(--txt);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.tipValue em {
+  color: var(--txt-2);
+  font-size: 10.5px;
+  font-style: normal;
+}
+
+.tooltip p {
+  margin-top: 1px;
+  color: var(--txt-2);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 42px 24px;
+  color: var(--txt-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+@keyframes heat-in {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 680px) {
+  .head {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .tabs {
+    align-self: flex-start;
+  }
+}

@@ -1,0 +1,683 @@
+use std::convert::Infallible;
+use std::time::{Duration, Instant};
+
+use antx_core::codec::{response_usage, StreamDecoder, StreamEncodeOptions, StreamEncoder};
+use antx_core::ir::{StreamEvent, Usage};
+use antx_core::routing::ProviderTarget;
+use antx_core::Protocol;
+use antx_usage::{UsageRecord, UsageStore};
+use axum::body::Body;
+use axum::http::{header, StatusCode};
+use axum::response::Response;
+use bytes::Bytes;
+use futures_util::StreamExt;
+use reqwest::Client;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio_stream::wrappers::ReceiverStream;
+use tokio_util::io::StreamReader;
+
+/// Timeout for connecting and receiving upstream response headers on streams.
+pub const STREAM_HEADER_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Statuses that justify trying the next key or account in the pool.
+pub fn should_failover(status: StatusCode) -> bool {
+    matches!(status.as_u16(), 408 | 409 | 425 | 429) || status.is_server_error()
+}
+
+pub enum UpstreamFailure {
+    /// Network, TLS, timeout or header-timeout failure.
+    Transport { message: String, timeout: bool },
+    /// Upstream replied with a non-2xx HTTP status.
+    Http { status: StatusCode, body: Bytes },
+}
+
+impl UpstreamFailure {
+    pub fn raw_status(&self) -> u16 {
+        match self {
+            Self::Transport { .. } => 0,
+            Self::Http { status, .. } => status.as_u16(),
+        }
+    }
+
+    pub fn is_retriable(&self) -> bool {
+        match self {
+            Self::Transport { .. } => true,
+            Self::Http { status, .. } => should_failover(*status),
+        }
+    }
+
+    pub fn summary(&self) -> String {
+        match self {
+            Self::Transport { message, .. } => message.clone(),
+            Self::Http { status, body } => {
+                let msg = antx_core::codec::extract_upstream_error_message(body);
+                format!("upstream HTTP {status}: {msg}")
+            }
+        }
+    }
+
+    pub fn error_message(&self) -> String {
+        self.summary()
+    }
+}
+
+/// Sends an upstream request to an explicit URL with protocol-specific headers.
+pub async fn send_upstream(
+    client: &Client,
+    url: &str,
+    headers: &[(String, String)],
+    body: &serde_json::Value,
+    stream: bool,
+    request_timeout: Duration,
+) -> Result<reqwest::Response, UpstreamFailure> {
+    let mut builder = client
+        .post(url)
+        .header(
+            header::ACCEPT,
+            if stream {
+                "text/event-stream"
+            } else {
+                "application/json"
+            },
+        )
+        .header(header::CONTENT_TYPE, "application/json")
+        .json(body);
+
+    for (name, value) in headers {
+        builder = builder.header(name.as_str(), value.as_str());
+    }
+
+    let send_result = if stream {
+        tokio::time::timeout(STREAM_HEADER_TIMEOUT, builder.send()).await
+    } else {
+        tokio::time::timeout(request_timeout, builder.send()).await
+    };
+
+    let response = match send_result {
+        Ok(Ok(resp)) => resp,
+        Ok(Err(err)) => {
+            let timeout = err.is_timeout();
+            return Err(UpstreamFailure::Transport {
+                message: format!("upstream request failed: {err}"),
+                timeout,
+            });
+        }
+        Err(_) => {
+            let limit = if stream {
+                STREAM_HEADER_TIMEOUT
+            } else {
+                request_timeout
+            };
+            return Err(UpstreamFailure::Transport {
+                message: format!("upstream did not respond within {}s", limit.as_secs()),
+                timeout: true,
+            });
+        }
+    };
+
+    if response.status().is_success() {
+        return Ok(response);
+    }
+
+    let status = response.status();
+    let body = tokio::time::timeout(Duration::from_secs(10), response.bytes())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_else(|| {
+            Bytes::from_static(b"{\"error\":\"failed to read upstream error body\"}")
+        });
+    Err(UpstreamFailure::Http { status, body })
+}
+
+/// Reads a non-stream upstream body with a total timeout.
+pub async fn read_non_stream_body(
+    response: reqwest::Response,
+    timeout: Duration,
+) -> Result<Bytes, UpstreamFailure> {
+    match tokio::time::timeout(timeout, response.bytes()).await {
+        Ok(Ok(bytes)) => Ok(bytes),
+        Ok(Err(err)) => Err(UpstreamFailure::Transport {
+            message: format!("failed reading upstream body: {err}"),
+            timeout: err.is_timeout(),
+        }),
+        Err(_) => Err(UpstreamFailure::Transport {
+            message: format!("upstream body read timed out after {}s", timeout.as_secs()),
+            timeout: true,
+        }),
+    }
+}
+
+pub fn json_response(status: StatusCode, value: &serde_json::Value) -> Response {
+    match serde_json::to_vec(value) {
+        Ok(bytes) => Response::builder()
+            .status(status)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| Response::new(Body::empty())),
+        Err(_) => proxy_error_response(
+            Protocol::OpenAi,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "failed to serialize response",
+        ),
+    }
+}
+
+/// Formats an error response in the client's inbound protocol.
+pub fn proxy_error_response(inbound: Protocol, status: StatusCode, message: &str) -> Response {
+    let body = antx_core::codec::encode_error(inbound, status.as_u16(), message);
+    json_response(status, &body)
+}
+
+/// Rewrites the model field of a same-protocol non-stream response and extracts usage.
+pub fn rewrite_same_protocol_response(
+    raw: &[u8],
+    protocol: Protocol,
+    requested_model: &str,
+) -> (Option<Vec<u8>>, Option<Usage>) {
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(raw) else {
+        return (None, None);
+    };
+    let usage = response_usage(protocol, &value);
+    let changed = rewrite_response_model_value(protocol, &mut value, requested_model);
+    let rewritten = if changed {
+        serde_json::to_vec(&value).ok()
+    } else {
+        None
+    };
+    (rewritten, Some(usage))
+}
+
+fn rewrite_response_model_value(
+    protocol: Protocol,
+    value: &mut serde_json::Value,
+    requested_model: &str,
+) -> bool {
+    let Some(obj) = value.as_object_mut() else {
+        return false;
+    };
+    let key = match protocol {
+        Protocol::Gemini => "modelVersion",
+        _ => "model",
+    };
+    if obj.contains_key(key) {
+        obj.insert(
+            key.to_string(),
+            serde_json::Value::String(requested_model.to_string()),
+        );
+        true
+    } else {
+        false
+    }
+}
+
+fn rewrite_stream_event_model(
+    protocol: Protocol,
+    value: &mut serde_json::Value,
+    requested_model: &str,
+) -> bool {
+    match protocol {
+        Protocol::OpenAi => {
+            if let Some(obj) = value.as_object_mut() {
+                if obj.contains_key("model") {
+                    obj.insert(
+                        "model".to_string(),
+                        serde_json::Value::String(requested_model.to_string()),
+                    );
+                    return true;
+                }
+            }
+            false
+        }
+        Protocol::Anthropic => {
+            if value.get("type").and_then(serde_json::Value::as_str) == Some("message_start") {
+                if let Some(msg) = value
+                    .get_mut("message")
+                    .and_then(serde_json::Value::as_object_mut)
+                {
+                    msg.insert(
+                        "model".to_string(),
+                        serde_json::Value::String(requested_model.to_string()),
+                    );
+                    return true;
+                }
+            }
+            false
+        }
+        Protocol::Responses => {
+            if let Some(resp) = value
+                .get_mut("response")
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                if resp.contains_key("model") {
+                    resp.insert(
+                        "model".to_string(),
+                        serde_json::Value::String(requested_model.to_string()),
+                    );
+                    return true;
+                }
+            }
+            false
+        }
+        Protocol::Gemini => {
+            if let Some(obj) = value.as_object_mut() {
+                if obj.contains_key("modelVersion") {
+                    obj.insert(
+                        "modelVersion".to_string(),
+                        serde_json::Value::String(requested_model.to_string()),
+                    );
+                    return true;
+                }
+            }
+            false
+        }
+    }
+}
+
+fn merge_latest(current: &mut Usage, incoming: Usage) {
+    if incoming.prompt_tokens > 0 {
+        current.prompt_tokens = incoming.prompt_tokens;
+    }
+    if incoming.completion_tokens > 0 {
+        current.completion_tokens = incoming.completion_tokens;
+    }
+    if incoming.cache_read_tokens > 0 {
+        current.cache_read_tokens = incoming.cache_read_tokens;
+    }
+    if incoming.cache_write_tokens > 0 {
+        current.cache_write_tokens = incoming.cache_write_tokens;
+    }
+    let total = current.prompt_tokens + current.completion_tokens;
+    current.total_tokens = if incoming.total_tokens > 0 {
+        incoming.total_tokens.max(total)
+    } else {
+        total
+    };
+}
+
+fn merge_ir_usage(current: &mut Usage, incoming: Usage) {
+    merge_latest(current, incoming);
+}
+
+/// Fast path for same-protocol requests: streams upstream SSE verbatim while
+/// rewriting model fields and tracking usage. When a Gemini client did not ask
+/// for SSE, upstream SSE chunks are wrapped back into a JSON array.
+pub fn stream_same_protocol_passthrough(
+    response: reqwest::Response,
+    protocol: Protocol,
+    requested_model: String,
+    target: ProviderTarget,
+    started: Instant,
+    usage_store: UsageStore,
+    gemini_json_array: bool,
+) -> Response {
+    let byte_stream = response
+        .bytes_stream()
+        .map(|item| item.map_err(std::io::Error::other));
+    let mut lines = BufReader::new(StreamReader::new(byte_stream)).lines();
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, Infallible>>(32);
+
+    tokio::spawn(async move {
+        let mut decoder = StreamDecoder::for_protocol(protocol);
+        let mut usage = Usage::default();
+        let mut saw_done = false;
+        let mut json_first = true;
+        let mut stream_error: Option<String> = None;
+
+        loop {
+            match lines.next_line().await {
+                Ok(Some(line)) => {
+                    let trimmed = line.trim_start();
+                    if protocol == Protocol::OpenAi
+                        && trimmed.starts_with("data:")
+                        && line.contains("[DONE]")
+                    {
+                        saw_done = true;
+                    }
+                    let data_opt = if let Some(rest) = trimmed.strip_prefix("data:") {
+                        Some(rest.strip_prefix(' ').unwrap_or(rest).trim())
+                    } else if trimmed.starts_with('{') {
+                        Some(trimmed)
+                    } else {
+                        None
+                    };
+
+                    let mut out_line = line.clone();
+                    let skip_line = gemini_json_array;
+                    if let Some(data) = data_opt {
+                        if data.is_empty() || data == "[DONE]" {
+                            if gemini_json_array {
+                                continue;
+                            }
+                        } else {
+                            for ev in decoder.push_data(data) {
+                                if let StreamEvent::MessageDelta { usage: Some(u), .. } = ev {
+                                    merge_ir_usage(&mut usage, u);
+                                }
+                            }
+                            if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(data) {
+                                let changed = rewrite_stream_event_model(
+                                    protocol,
+                                    &mut value,
+                                    &requested_model,
+                                );
+                                if gemini_json_array {
+                                    let json = if changed {
+                                        serde_json::to_string(&value)
+                                            .unwrap_or_else(|_| data.to_string())
+                                    } else {
+                                        data.to_string()
+                                    };
+                                    let prefix = if json_first { "[" } else { ",\n" };
+                                    json_first = false;
+                                    if tx
+                                        .send(Ok(Bytes::from(format!("{prefix}{json}"))))
+                                        .await
+                                        .is_err()
+                                    {
+                                        stream_error
+                                            .get_or_insert_with(|| "client disconnected".into());
+                                        break;
+                                    }
+                                    continue;
+                                }
+                                if changed {
+                                    if let Ok(json) = serde_json::to_string(&value) {
+                                        out_line = format!("data: {json}");
+                                    }
+                                }
+                            } else if gemini_json_array {
+                                let prefix = if json_first { "[" } else { ",\n" };
+                                json_first = false;
+                                if tx
+                                    .send(Ok(Bytes::from(format!("{prefix}{data}"))))
+                                    .await
+                                    .is_err()
+                                {
+                                    stream_error
+                                        .get_or_insert_with(|| "client disconnected".into());
+                                    break;
+                                }
+                                continue;
+                            }
+                        }
+                    }
+
+                    if skip_line {
+                        continue;
+                    }
+                    let mut buf = out_line.into_bytes();
+                    buf.push(b'\n');
+                    if tx.send(Ok(Bytes::from(buf))).await.is_err() {
+                        stream_error.get_or_insert_with(|| "client disconnected".into());
+                        break;
+                    }
+                }
+                Ok(None) => break,
+                Err(err) => {
+                    stream_error = Some(format!("upstream stream read error: {err}"));
+                    if !gemini_json_array {
+                        let _ = tx
+                            .send(Ok(Bytes::from_static(b": upstream stream error\n\n")))
+                            .await;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if stream_error.as_deref() != Some("client disconnected") {
+            for ev in decoder.finish() {
+                if let StreamEvent::MessageDelta { usage: Some(u), .. } = ev {
+                    merge_ir_usage(&mut usage, u);
+                }
+            }
+        }
+
+        if protocol == Protocol::OpenAi && !gemini_json_array && !saw_done && stream_error.is_none()
+        {
+            let _ = tx.send(Ok(Bytes::from_static(b"data: [DONE]\n\n"))).await;
+        }
+        if gemini_json_array {
+            let closing: &[u8] = if json_first { b"[]" } else { b"\n]\n" };
+            let _ = tx.send(Ok(Bytes::copy_from_slice(closing))).await;
+        }
+        drop(tx);
+
+        record_stream_usage(
+            &usage_store,
+            target,
+            requested_model,
+            started,
+            Some(usage),
+            stream_error,
+        )
+        .await;
+    });
+
+    let content_type = if gemini_json_array {
+        "application/json"
+    } else {
+        "text/event-stream; charset=utf-8"
+    };
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::CACHE_CONTROL, "no-cache")
+        .header(header::CONNECTION, "keep-alive")
+        .body(Body::from_stream(ReceiverStream::new(rx)))
+        .unwrap_or_else(|_| {
+            proxy_error_response(
+                Protocol::OpenAi,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "failed to build stream response",
+            )
+        })
+}
+
+/// Parameters for cross-protocol stream translation.
+pub struct StreamTranslateParams {
+    pub upstream_protocol: Protocol,
+    pub inbound_protocol: Protocol,
+    pub requested_model: String,
+    pub target: ProviderTarget,
+    pub started: Instant,
+    pub usage_store: UsageStore,
+    /// Gemini clients that did not ask for SSE expect a JSON array stream.
+    pub gemini_json_array: bool,
+}
+
+/// Converts upstream SSE into the client's inbound stream protocol via IR events.
+pub fn stream_translated(response: reqwest::Response, params: StreamTranslateParams) -> Response {
+    let StreamTranslateParams {
+        upstream_protocol,
+        inbound_protocol,
+        requested_model,
+        target,
+        started,
+        usage_store,
+        gemini_json_array,
+    } = params;
+
+    let byte_stream = response
+        .bytes_stream()
+        .map(|item| item.map_err(std::io::Error::other));
+    let mut lines = BufReader::new(StreamReader::new(byte_stream)).lines();
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, Infallible>>(32);
+
+    tokio::spawn(async move {
+        let mut decoder = StreamDecoder::for_protocol(upstream_protocol);
+        let mut encoder = StreamEncoder::for_protocol(
+            inbound_protocol,
+            StreamEncodeOptions {
+                model: requested_model.clone(),
+            },
+        );
+
+        let mut usage = Usage::default();
+        let mut stream_error: Option<String> = None;
+        let mut json_first = true;
+
+        macro_rules! deliver_frames {
+            ($frames:expr) => {{
+                for frame in $frames {
+                    let payload_bytes = if gemini_json_array {
+                        let json_str = extract_frame_data(&frame);
+                        if json_str.is_empty() {
+                            continue;
+                        }
+                        let prefix = if json_first { "[" } else { ",\n" };
+                        json_first = false;
+                        format!("{prefix}{json_str}").into_bytes()
+                    } else {
+                        frame.into_bytes()
+                    };
+                    if tx.send(Ok(Bytes::from(payload_bytes))).await.is_err() {
+                        stream_error.get_or_insert_with(|| "client disconnected".into());
+                        break;
+                    }
+                }
+            }};
+        }
+
+        loop {
+            if stream_error.as_deref() == Some("client disconnected") {
+                break;
+            }
+            match lines.next_line().await {
+                Ok(Some(line)) => {
+                    let trimmed = line.trim();
+                    let data_opt: Option<&str> = if let Some(rest) = trimmed.strip_prefix("data:") {
+                        Some(rest.strip_prefix(' ').unwrap_or(rest).trim())
+                    } else if trimmed.starts_with('{') {
+                        // Some upstreams emit NDJSON without the `data:` prefix.
+                        Some(trimmed)
+                    } else {
+                        None
+                    };
+
+                    if let Some(data) = data_opt {
+                        if data.is_empty() {
+                            continue;
+                        }
+                        let events = decoder.push_data(data);
+                        for ev in &events {
+                            if let antx_core::ir::StreamEvent::MessageDelta {
+                                usage: Some(u), ..
+                            } = ev
+                            {
+                                merge_ir_usage(&mut usage, *u);
+                            }
+                        }
+                        let mut frames = Vec::new();
+                        for ev in events {
+                            frames.extend(encoder.push(&ev));
+                        }
+                        deliver_frames!(frames);
+                    }
+                }
+                Ok(None) => break,
+                Err(err) => {
+                    stream_error = Some(format!("upstream stream read error: {err}"));
+                    break;
+                }
+            }
+        }
+
+        if stream_error.as_deref() != Some("client disconnected") {
+            let tail_events = decoder.finish();
+            for ev in &tail_events {
+                if let antx_core::ir::StreamEvent::MessageDelta { usage: Some(u), .. } = ev {
+                    merge_ir_usage(&mut usage, *u);
+                }
+            }
+            let mut frames = Vec::new();
+            for ev in tail_events {
+                frames.extend(encoder.push(&ev));
+            }
+            frames.extend(encoder.finish());
+            deliver_frames!(frames);
+        } else {
+            // Client went away; still close our encoder internally.
+            let _ = encoder.finish();
+        }
+
+        if gemini_json_array {
+            let closing: &[u8] = if json_first { b"[]" } else { b"\n]\n" };
+            let _ = tx.send(Ok(Bytes::copy_from_slice(closing))).await;
+        }
+
+        drop(tx);
+
+        record_stream_usage(
+            &usage_store,
+            target,
+            requested_model,
+            started,
+            Some(usage),
+            stream_error,
+        )
+        .await;
+    });
+
+    let content_type = if gemini_json_array {
+        "application/json"
+    } else {
+        "text/event-stream; charset=utf-8"
+    };
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(Body::from_stream(ReceiverStream::new(rx)))
+        .unwrap_or_else(|_| {
+            proxy_error_response(
+                Protocol::OpenAi,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "failed to build stream response",
+            )
+        })
+}
+
+fn extract_frame_data(frame: &str) -> &str {
+    frame
+        .lines()
+        .find_map(|l| l.strip_prefix("data:"))
+        .map(str::trim)
+        .unwrap_or("")
+}
+
+async fn record_stream_usage(
+    store: &UsageStore,
+    target: ProviderTarget,
+    requested_model: String,
+    started: Instant,
+    usage: Option<Usage>,
+    stream_error: Option<String>,
+) {
+    let u = usage.unwrap_or_default();
+    let record = UsageRecord {
+        timestamp_ms: crate::now_ms(),
+        provider_id: target.provider.id.clone(),
+        model: requested_model,
+        upstream_model: target.upstream_model,
+        stream: true,
+        status: if stream_error.is_some() && stream_error.as_deref() != Some("client disconnected")
+        {
+            502
+        } else {
+            200
+        },
+        duration_ms: started.elapsed().as_millis() as u64,
+        prompt_tokens: u.prompt_tokens,
+        completion_tokens: u.completion_tokens,
+        total_tokens: u.total_tokens,
+        cache_read_tokens: u.cache_read_tokens,
+        cache_write_tokens: u.cache_write_tokens,
+        error: stream_error.filter(|e| e != "client disconnected"),
+    };
+    if let Err(err) = store.append(&record).await {
+        tracing::warn!(%err, "failed to persist stream usage record");
+    }
+}

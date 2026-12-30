@@ -1,0 +1,16 @@
+# Rust
+/target
+**/target
+
+# Tauri generated schemas
+src-tauri/gen/
+
+# Frontend
+node_modules/
+frontend/dist/
+.vite/
+*.local
+
+# Misc
+.DS_Store
+Thumbs.db

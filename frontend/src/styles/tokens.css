@@ -1,0 +1,126 @@
+@font-face {
+  font-family: "Montserrat";
+  src: url("https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/infinite-canvas/fonts/v1/montserrat/montserrat-regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Montserrat";
+  src: url("https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/infinite-canvas/fonts/v1/montserrat/montserrat-medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Montserrat";
+  src: url("https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/infinite-canvas/fonts/v1/montserrat/montserrat-semi-bold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fragment Mono";
+  src: url("https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/infinite-canvas/fonts/v1/fragment-mono/fragment-mono-regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  --bg: #090b10;
+  --panel: #11141b;
+  --panel-2: #161a23;
+  --modal-bg: #12161e;
+  --sidebar-bg: #0c0f15;
+  --panel-glass: rgba(17, 20, 27, 0.94);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.14);
+  --txt: #f2f4f8;
+  --txt-2: #b3bccb;
+  --txt-3: #7f8a9c;
+  --acc: #6e73f7;
+  --acc-2: #33d6c0;
+  --amber: #f0b24a;
+  --rose: #f26d8d;
+  --on-acc: #ffffff;
+
+  --backdrop: rgba(5, 7, 12, 0.66);
+  --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --acc-shadow: 0 4px 12px rgba(110, 115, 247, 0.28);
+  --hover: rgba(255, 255, 255, 0.07);
+  --hover-subtle: rgba(255, 255, 255, 0.045);
+  --focus-ring: rgba(110, 115, 247, 0.22);
+  --select-highlight-bg: rgba(110, 115, 247, 0.16);
+  --select-highlight-ring: rgba(110, 115, 247, 0.28);
+  --bar-track: rgba(255, 255, 255, 0.08);
+  --toggle-track: rgba(255, 255, 255, 0.14);
+  --toggle-knob: #ffffff;
+  --toggle-knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --nav-active-bg: rgba(110, 115, 247, 0.15);
+  --ambient-accent: rgba(110, 115, 247, 0.11);
+  --ambient-accent-2: rgba(51, 214, 192, 0.05);
+  --warn-bg: rgba(240, 178, 74, 0.1);
+  --warn-border: rgba(240, 178, 74, 0.32);
+  --danger-bg: rgba(242, 109, 141, 0.1);
+  --danger-border: rgba(242, 109, 141, 0.34);
+
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans SC", sans-serif;
+  --font-display: var(--font-body);
+  --font-brand: "Montserrat", var(--font-body);
+  --font-mono: "Fragment Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f3f5f9;
+  --panel: #ffffff;
+  --panel-2: #f6f8fb;
+  --modal-bg: #ffffff;
+  --sidebar-bg: #ffffff;
+  --panel-glass: rgba(255, 255, 255, 0.95);
+  --line: rgba(17, 24, 39, 0.08);
+  --line-2: rgba(17, 24, 39, 0.15);
+  --txt: #111827;
+  --txt-2: #4b5563;
+  --txt-3: #687386;
+  --acc: #5458e8;
+  --acc-2: #0b8577;
+  --amber: #9a5f08;
+  --rose: #cf3f63;
+  --on-acc: #ffffff;
+
+  --backdrop: rgba(17, 24, 39, 0.3);
+  --panel-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-modal: 0 24px 64px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-pop: 0 14px 36px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(17, 24, 39, 0.05);
+  --acc-shadow: 0 4px 12px rgba(84, 88, 232, 0.24);
+  --hover: rgba(17, 24, 39, 0.055);
+  --hover-subtle: rgba(17, 24, 39, 0.035);
+  --focus-ring: rgba(84, 88, 232, 0.18);
+  --select-highlight-bg: rgba(84, 88, 232, 0.1);
+  --select-highlight-ring: rgba(84, 88, 232, 0.24);
+  --bar-track: rgba(17, 24, 39, 0.08);
+  --toggle-track: rgba(17, 24, 39, 0.16);
+  --toggle-knob: #ffffff;
+  --toggle-knob-shadow: 0 1px 3px rgba(17, 24, 39, 0.22);
+  --scrollbar-thumb: rgba(17, 24, 39, 0.18);
+  --nav-active-bg: rgba(84, 88, 232, 0.1);
+  --ambient-accent: rgba(84, 88, 232, 0.07);
+  --ambient-accent-2: rgba(11, 133, 119, 0.04);
+  --warn-bg: rgba(245, 181, 68, 0.14);
+  --warn-border: rgba(176, 111, 13, 0.28);
+  --danger-bg: rgba(207, 63, 99, 0.08);
+  --danger-border: rgba(207, 63, 99, 0.28);
+}

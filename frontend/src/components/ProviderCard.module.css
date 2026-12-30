@@ -1,0 +1,250 @@
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 66px;
+  padding: 12px 16px 12px 18px;
+  background: transparent;
+  transition: background 0.16s ease;
+}
+
+.row:hover {
+  background: var(--hover-subtle);
+}
+
+.row[data-enabled='false'] .avatar {
+  filter: saturate(0.45);
+  opacity: 0.72;
+}
+
+.row[data-enabled='false'] .name,
+.row[data-enabled='false'] .url {
+  color: var(--txt-2);
+}
+
+.avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.avatar[data-brand] {
+  border-color: var(--line);
+  background: var(--hover-subtle);
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--txt);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.protocol,
+.disabledTag,
+.subTag {
+  flex: none;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.protocol {
+  border: 1px solid var(--line);
+  background: var(--hover-subtle);
+  color: var(--txt-2);
+}
+
+.disabledTag {
+  background: var(--warn-bg);
+  color: var(--amber);
+}
+
+.subTag {
+  background: var(--nav-active-bg);
+  color: var(--acc);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--txt-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.url {
+  flex: 0 1 auto;
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--txt-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.sep {
+  flex: none;
+  color: var(--line-2);
+}
+
+.metaItem {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  color: var(--txt-2);
+}
+
+.metaItem strong {
+  color: var(--txt);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.metaDetail {
+  max-width: 170px;
+  overflow: hidden;
+  color: var(--txt-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.credential {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--txt-2);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-2);
+}
+
+.credential[data-state='on'] .dot {
+  background: var(--acc-2);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--acc-2) 16%, transparent);
+}
+
+.credential[data-state='off'] {
+  color: var(--txt-3);
+}
+
+.metaTag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--hover-subtle);
+  color: var(--txt-3);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+
+.toggleWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toggleLabel {
+  color: var(--txt-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.editBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--txt-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.editBtn:hover {
+  border-color: var(--line-2);
+  background: var(--hover-subtle);
+  color: var(--txt);
+}
+
+@media (max-width: 1280px) {
+  .metaDetail {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .row {
+    gap: 11px;
+    padding: 11px 14px 11px 16px;
+  }
+
+  .actions {
+    gap: 9px;
+  }
+
+  .toggleLabel {
+    display: none;
+  }
+
+  .url {
+    max-width: 190px;
+  }
+}

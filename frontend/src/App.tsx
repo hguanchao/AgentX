@@ -1,0 +1,386 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Copy, Minus, Plus, Square, X } from 'lucide-react'
+import { Logo } from '@/components/Logo'
+import {
+  fetchHealth,
+  fetchPreferences,
+  fetchProviders,
+  fetchSettings,
+  fetchUsage,
+  setProviderEnabled,
+  type PreferencesPayload,
+  type PublicProvider,
+  type SettingsPayload,
+  type UsageRange,
+  type UsageSummary,
+} from '@/api/client'
+import { ProviderDialog } from '@/components/ProviderDialog'
+import { Sidebar } from '@/components/Sidebar'
+import { useToast } from '@/components/Toast'
+import { VIEWS } from '@/constants/views'
+import { useThemeMode } from '@/theme/useThemeMode'
+import type { ViewId } from '@/types'
+import { formatHostPort, gatewayRootUrl } from '@/utils/address'
+import { applyReduceMotion } from '@/utils/motion'
+import { AgentsView } from '@/views/AgentsView'
+import { GatewayView } from '@/views/GatewayView'
+import { ProvidersView } from '@/views/ProvidersView'
+import { SessionsView } from '@/views/SessionsView'
+import { SettingsView } from '@/views/SettingsView'
+import { UsageView } from '@/views/UsageView'
+import styles from './App.module.css'
+
+const POLL_INTERVAL_MS = 15_000
+
+const USAGE_RANGES: Array<{ value: UsageRange; label: string }> = [
+  { value: '24h', label: '24 小时' },
+  { value: '7d', label: '7 天' },
+  { value: '30d', label: '30 天' },
+  { value: 'all', label: '全部' },
+]
+
+export default function App() {
+  const [activeView, setActiveView] = useState<ViewId>('providers')
+  const [usageRange, setUsageRange] = useState<UsageRange>('24h')
+  const [providers, setProviders] = useState<PublicProvider[]>([])
+  const [usage, setUsage] = useState<UsageSummary | null>(null)
+  const [settingsData, setSettingsData] = useState<SettingsPayload | null>(null)
+  const [preferences, setPreferences] = useState<PreferencesPayload | null>(null)
+  const [version, setVersion] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [online, setOnline] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [providerDialogOpen, setProviderDialogOpen] = useState(false)
+  const [editingProvider, setEditingProvider] = useState<PublicProvider | null>(null)
+  const [maximized, setMaximized] = useState(false)
+  const { mode: themeMode, setMode: setThemeMode } = useThemeMode()
+  const { configure: configureToast } = useToast()
+
+  useEffect(() => {
+    if (!preferences) return
+    configureToast({
+      durationMs: preferences.toastDurationMs,
+      stickyErrors: preferences.stickyErrorToasts,
+    })
+  }, [preferences, configureToast])
+
+  useEffect(() => {
+    applyReduceMotion(preferences?.reduceMotion ?? 'system')
+  }, [preferences?.reduceMotion])
+
+  useEffect(() => {
+    if (!preferences || typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+      return
+    }
+    const scale = preferences.uiScale / 100
+    void import('@tauri-apps/api/webview')
+      .then(({ getCurrentWebview }) => getCurrentWebview().setZoom(scale))
+      .catch(() => undefined)
+  }, [preferences?.uiScale])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
+    let active = true
+    let unlisten: (() => void) | undefined
+    void import('@tauri-apps/api/window')
+      .then(async ({ getCurrentWindow }) => {
+        const win = getCurrentWindow()
+        const sync = async () => {
+          try {
+            const next = await win.isMaximized()
+            if (active) setMaximized(next)
+          } catch {
+            // Window state is best-effort in browser previews.
+          }
+        }
+        await sync()
+        try {
+          const off = await win.onResized(() => {
+            void sync()
+          })
+          if (active) unlisten = off
+          else off()
+        } catch {
+          // Ignore missing event permissions in previews.
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+      unlisten?.()
+    }
+  }, [])
+
+  const handleWindowAction = useCallback(
+    async (action: 'minimize' | 'toggleMaximize' | 'close') => {
+      if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
+      try {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window')
+        const win = getCurrentWindow()
+        if (action === 'minimize') {
+          await win.minimize()
+        } else if (action === 'close') {
+          await win.close()
+        } else {
+          await win.toggleMaximize()
+          setMaximized(await win.isMaximized())
+        }
+      } catch {
+        // Ignore window action failures in browser previews.
+      }
+    },
+    [],
+  )
+
+  const refreshAll = useCallback(async () => {
+    try {
+      const [health, list, usageSummary, settings, prefs] = await Promise.all([
+        fetchHealth(),
+        fetchProviders(),
+        fetchUsage(usageRange),
+        fetchSettings(),
+        fetchPreferences(),
+      ])
+      setProviders(list)
+      setUsage(usageSummary)
+      setSettingsData(settings)
+      setPreferences(prefs)
+      setVersion(health.version)
+      setOnline(health.status === 'ok')
+      setErrorMsg(null)
+    } catch (err) {
+      setOnline(false)
+      setErrorMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [usageRange])
+
+  useEffect(() => {
+    void refreshAll()
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refreshAll()
+    }, POLL_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [refreshAll])
+
+  const openAddProvider = useCallback(() => {
+    setEditingProvider(null)
+    setProviderDialogOpen(true)
+  }, [])
+
+  const openEditProvider = useCallback(
+    (id: string) => {
+      const target = providers.find((item) => item.id === id)
+      if (!target) return
+      setEditingProvider(target)
+      setProviderDialogOpen(true)
+    },
+    [providers],
+  )
+
+  const toggleProvider = useCallback(
+    async (id: string) => {
+      const current = providers.find((provider) => provider.id === id)
+      if (!current) return
+      const nextEnabled = !current.enabled
+      setProviders((prev) =>
+        prev.map((provider) =>
+          provider.id === id ? { ...provider, enabled: nextEnabled } : provider,
+        ),
+      )
+      try {
+        await setProviderEnabled(id, nextEnabled)
+        setErrorMsg(null)
+      } catch (err) {
+        setProviders((prev) =>
+          prev.map((provider) =>
+            provider.id === id ? { ...provider, enabled: current.enabled } : provider,
+          ),
+        )
+        setErrorMsg(err instanceof Error ? err.message : String(err))
+      }
+    },
+    [providers],
+  )
+
+  useEffect(() => {
+    if (!providerDialogOpen || !editingProvider) return
+    const fresh = providers.find((item) => item.id === editingProvider.id)
+    if (fresh && fresh !== editingProvider) setEditingProvider(fresh)
+  }, [providers, providerDialogOpen, editingProvider])
+
+  const meta = VIEWS[activeView]
+  const runtimeBind = settingsData?.runtimeBind ?? settingsData?.bind ?? '127.0.0.1'
+  const runtimePort = settingsData?.runtimePort ?? settingsData?.port ?? 3426
+  const address = formatHostPort(runtimeBind, runtimePort)
+  const endpoint = `${gatewayRootUrl(runtimeBind, runtimePort)}/v1`
+  const diagnostics = useMemo(() => {
+    const enabledCount = providers.filter((provider) => provider.enabled).length
+    return [
+      `AntX ${version || 'unknown'}`,
+      `Gateway ${endpoint}`,
+      `Config ${settingsData?.configPath ?? '-'}`,
+      `Data ${settingsData?.dataDir ?? '-'}`,
+      `Providers ${providers.length} (enabled ${enabledCount})`,
+    ].join('\n')
+  }, [version, endpoint, settingsData, providers])
+
+  return (
+    <div className={styles.app}>
+      <header className={styles.titlebar} data-tauri-drag-region>
+        <div className={styles.titlebarBrand} data-tauri-drag-region>
+          <Logo className={styles.titlebarLogo} />
+          <span>AntX</span>
+        </div>
+        <div className={styles.titlebarDrag} data-tauri-drag-region />
+        <div className={styles.windowControls}>
+          <button
+            type="button"
+            className={styles.windowBtn}
+            aria-label="最小化"
+            title="最小化"
+            onClick={() => void handleWindowAction('minimize')}
+          >
+            <Minus size={14} strokeWidth={1.7} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={styles.windowBtn}
+            aria-label={maximized ? '还原窗口' : '最大化'}
+            title={maximized ? '还原窗口' : '最大化'}
+            onClick={() => void handleWindowAction('toggleMaximize')}
+          >
+            {maximized ? (
+              <Copy size={13} strokeWidth={1.6} aria-hidden="true" />
+            ) : (
+              <Square size={12} strokeWidth={1.7} aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            className={`${styles.windowBtn} ${styles.windowBtnClose}`}
+            aria-label="关闭"
+            title="关闭到托盘"
+            onClick={() => void handleWindowAction('close')}
+          >
+            <X size={15} strokeWidth={1.7} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <div className={styles.shell}>
+      <Sidebar
+        activeView={activeView}
+        onNavigate={setActiveView}
+        online={online}
+        address={address}
+        providerCount={providers.length}
+      />
+
+      <section className={styles.stage}>
+        <header className={`anim ${styles.topbar}`}>
+          <div className={styles.heading}>
+            <h1 className={styles.pageTitle}>{meta.title}</h1>
+            <p className={styles.pageSub}>{meta.subtitle}</p>
+          </div>
+
+          {activeView === 'providers' && providers.length > 0 ? (
+            <button type="button" className={styles.addBtn} onClick={openAddProvider}>
+              <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+              添加供应商
+            </button>
+          ) : null}
+
+          {activeView === 'usage' ? (
+            <div className={styles.rangeSwitch} role="group" aria-label="用量时间范围">
+              {USAGE_RANGES.map((range) => {
+                const active = usageRange === range.value
+                return (
+                  <button
+                    key={range.value}
+                    type="button"
+                    className={active ? `${styles.rangeBtn} ${styles.rangeActive}` : styles.rangeBtn}
+                    aria-pressed={active}
+                    onClick={() => setUsageRange(range.value)}
+                  >
+                    {range.label}
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+        </header>
+
+        {!online && !loading ? (
+          <div className={styles.offlineBanner} role="status">
+            本地网关未连接（{errorMsg ?? '请确认桌面应用已正常启动'}），界面会自动重试。
+          </div>
+        ) : null}
+
+        <main className={styles.view} key={activeView}>
+          {activeView === 'providers' && (
+            <ProvidersView
+              providers={providers}
+              onToggle={(id) => void toggleProvider(id)}
+              onEdit={openEditProvider}
+              onAdd={openAddProvider}
+              onChanged={refreshAll}
+            />
+          )}
+
+          {activeView === 'agents' && (
+            <AgentsView providers={providers} onGoProviders={() => setActiveView('providers')} />
+          )}
+
+          {activeView === 'gateway' && (
+            <GatewayView
+              settings={settingsData}
+              providers={providers}
+              onChanged={refreshAll}
+              onGoProviders={() => setActiveView('providers')}
+            />
+          )}
+
+          {activeView === 'sessions' && (
+            <SessionsView online={online} onGoAgents={() => setActiveView('agents')} />
+          )}
+
+          {activeView === 'usage' &&
+            (usage ? (
+              <UsageView
+                summary={usage}
+                providers={providers}
+                range={usageRange}
+                endpoint={endpoint}
+              />
+            ) : (
+              <div className={styles.loadingBox}>正在读取用量数据…</div>
+            ))}
+
+          {activeView === 'settings' && (
+            <SettingsView
+              themeMode={themeMode}
+              onThemeChange={setThemeMode}
+              preferences={preferences}
+              onPreferencesChange={setPreferences}
+              version={version}
+              configPath={settingsData?.configPath ?? ''}
+              dataDir={settingsData?.dataDir ?? ''}
+              diagnostics={diagnostics}
+              onUsageCleared={() => void refreshAll()}
+            />
+          )}
+        </main>
+      </section>
+      </div>
+
+      <ProviderDialog
+        open={providerDialogOpen}
+        provider={editingProvider}
+        onClose={() => setProviderDialogOpen(false)}
+        onSaved={refreshAll}
+      />
+    </div>
+  )
+}

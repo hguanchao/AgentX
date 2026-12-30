@@ -1,0 +1,331 @@
+//! AntX gateway library: embeddable HTTP server and management API.
+#![forbid(unsafe_code)]
+
+mod affinity;
+mod api;
+mod error;
+mod probe;
+mod proxy;
+mod subscription;
+mod upstream;
+
+pub use antx_config as config;
+pub use error::ApiError;
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use antx_auth::{AuthEndpoints, CredentialVault};
+use antx_config::{AppConfig, ConfigStore, PreferencesConfig, ProxyMode};
+use antx_usage::UsageStore;
+use axum::Router;
+use reqwest::Client;
+use tokio::sync::RwLock;
+
+/// Builds the outbound HTTP client honoring the persisted proxy preference.
+fn build_http_client(preferences: &PreferencesConfig) -> anyhow::Result<Client> {
+    let mut builder = Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .user_agent(format!("antx/{}", env!("CARGO_PKG_VERSION")));
+    builder = match preferences.proxy_mode {
+        ProxyMode::System => builder,
+        ProxyMode::Off => builder.no_proxy(),
+        ProxyMode::Manual => builder.proxy(reqwest::Proxy::all(preferences.proxy_url.trim())?),
+    };
+    Ok(builder.build()?)
+}
+
+fn default_http_client() -> anyhow::Result<Client> {
+    Ok(Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .user_agent(format!("antx/{}", env!("CARGO_PKG_VERSION")))
+        .build()?)
+}
+
+/// Shared application state behind handlers.
+#[derive(Clone)]
+pub struct AppState {
+    pub(crate) inner: Arc<Inner>,
+}
+
+/// Address the gateway listener is actually bound to at runtime.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct GatewayRuntime {
+    pub bind: String,
+    pub port: u16,
+}
+
+pub(crate) struct Inner {
+    pub config_store: ConfigStore,
+    pub config: RwLock<AppConfig>,
+    pub runtime_gateway: RwLock<Option<GatewayRuntime>>,
+    pub usage_store: UsageStore,
+    pub http: Client,
+    pub started_at: Instant,
+    /// Round-robin cursor per provider for the API key pool.
+    pub key_cursors: Mutex<HashMap<String, usize>>,
+    /// Round-robin cursor per provider for subscription accounts.
+    pub account_cursors: Mutex<HashMap<String, usize>>,
+    /// Session-to-credential stickiness table for prompt cache locality.
+    pub affinity: Mutex<affinity::AffinityStore>,
+    /// Encrypted OAuth token vault.
+    pub vault: CredentialVault,
+    pub auth_endpoints: AuthEndpoints,
+    /// In-flight subscription sign-ins (Claude waiting for pasted code, Codex polling).
+    pub login_sessions: subscription::SessionMap,
+    /// Serializes token refreshes per account so rotating refresh tokens are never spent twice.
+    pub refresh_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Home directory scanned for coding-agent configs.
+    pub agent_home: PathBuf,
+    /// Whether to honor CLAUDE_CONFIG_DIR / CODEX_HOME overrides (production only).
+    pub agent_env_overrides: bool,
+}
+
+impl AppState {
+    /// Builds state from an explicit config file path and usage log path.
+    pub async fn load(config_path: PathBuf, usage_path: PathBuf) -> anyhow::Result<Self> {
+        Self::load_with_endpoints(config_path, usage_path, AuthEndpoints::default()).await
+    }
+
+    /// Same as [`AppState::load`] with overridable OAuth endpoints (used by tests).
+    pub async fn load_with_endpoints(
+        config_path: PathBuf,
+        usage_path: PathBuf,
+        auth_endpoints: AuthEndpoints,
+    ) -> anyhow::Result<Self> {
+        Self::load_inner(
+            config_path,
+            usage_path,
+            auth_endpoints,
+            antx_agents::home_dir(),
+            true,
+        )
+        .await
+    }
+
+    /// Uses an isolated agent home directory (no env overrides), for agent tests.
+    pub async fn load_with_agent_home(
+        config_path: PathBuf,
+        usage_path: PathBuf,
+        agent_home: PathBuf,
+    ) -> anyhow::Result<Self> {
+        Self::load_inner(
+            config_path,
+            usage_path,
+            AuthEndpoints::default(),
+            agent_home,
+            false,
+        )
+        .await
+    }
+
+    async fn load_inner(
+        config_path: PathBuf,
+        usage_path: PathBuf,
+        auth_endpoints: AuthEndpoints,
+        agent_home: PathBuf,
+        agent_env_overrides: bool,
+    ) -> anyhow::Result<Self> {
+        let store = ConfigStore::new(config_path);
+        let config = store.load_or_init().await?;
+
+        let usage_store = UsageStore::new(usage_path);
+        usage_store.init().await?;
+
+        let vault_dir = store
+            .path()
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let vault = CredentialVault::new(vault_dir.join("credentials.enc"));
+
+        let http = match build_http_client(&config.preferences) {
+            Ok(client) => client,
+            Err(err) => {
+                tracing::warn!(%err, "invalid outbound proxy configuration; falling back to default network settings");
+                default_http_client()?
+            }
+        };
+
+        Ok(Self {
+            inner: Arc::new(Inner {
+                config_store: store,
+                config: RwLock::new(config),
+                runtime_gateway: RwLock::new(None),
+                usage_store,
+                http,
+                started_at: Instant::now(),
+                key_cursors: Mutex::new(HashMap::new()),
+                account_cursors: Mutex::new(HashMap::new()),
+                affinity: Mutex::new(affinity::AffinityStore::default()),
+                vault,
+                auth_endpoints,
+                login_sessions: Arc::new(Mutex::new(HashMap::new())),
+                refresh_locks: Mutex::new(HashMap::new()),
+                agent_home,
+                agent_env_overrides,
+            }),
+        })
+    }
+
+    pub async fn config_snapshot(&self) -> AppConfig {
+        self.inner.config.read().await.clone()
+    }
+
+    /// Records the address the gateway listener actually bound to.
+    pub(crate) async fn record_runtime_addr(&self, addr: SocketAddr) {
+        let mut guard = self.inner.runtime_gateway.write().await;
+        *guard = Some(GatewayRuntime {
+            bind: addr.ip().to_string(),
+            port: addr.port(),
+        });
+    }
+
+    pub(crate) async fn runtime_snapshot(&self) -> Option<GatewayRuntime> {
+        self.inner.runtime_gateway.read().await.clone()
+    }
+
+    /// Returns the next round-robin start index for a provider's key pool.
+    pub(crate) fn next_key_start(&self, provider_id: &str, key_count: usize) -> usize {
+        if key_count <= 1 {
+            return 0;
+        }
+        let mut cursors = self
+            .inner
+            .key_cursors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let cursor = cursors.entry(provider_id.to_string()).or_insert(0);
+        let start = *cursor % key_count;
+        *cursor = cursor.wrapping_add(1);
+        start
+    }
+
+    /// Returns the next round-robin start index for a provider's subscription accounts.
+    pub(crate) fn next_account_start(&self, provider_id: &str, account_count: usize) -> usize {
+        if account_count <= 1 {
+            return 0;
+        }
+        let mut cursors = self
+            .inner
+            .account_cursors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let cursor = cursors.entry(provider_id.to_string()).or_insert(0);
+        let start = *cursor % account_count;
+        *cursor = cursor.wrapping_add(1);
+        start
+    }
+
+    pub(crate) fn preferred_affinity(&self, key: &str) -> Option<affinity::AffinityTarget> {
+        self.inner
+            .affinity
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .preferred(key)
+    }
+
+    pub(crate) fn remember_affinity(&self, key: String, target: affinity::AffinityTarget) {
+        self.inner
+            .affinity
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remember(key, target);
+    }
+
+    pub(crate) fn forget_affinity(&self, key: &str) {
+        self.inner
+            .affinity
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .forget(key);
+    }
+
+    pub(crate) fn account_refresh_lock(&self, account_id: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = self
+            .inner
+            .refresh_locks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        locks
+            .entry(account_id.to_string())
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone()
+    }
+
+    /// Atomically replaces configuration in memory and on disk.
+    pub async fn persist_config(&self, next: AppConfig) -> Result<(), antx_config::ConfigError> {
+        self.inner.config_store.save(&next).await?;
+        let mut guard = self.inner.config.write().await;
+        *guard = next;
+        Ok(())
+    }
+}
+
+/// Builds the axum router for management and protocol endpoints.
+pub fn router(state: AppState) -> Router {
+    api::router(state)
+}
+
+/// Binds and serves the gateway on `addr` until shutdown is signalled.
+pub async fn serve_listener(
+    listener: tokio::net::TcpListener,
+    state: AppState,
+) -> anyhow::Result<()> {
+    if let Ok(addr) = listener.local_addr() {
+        state.record_runtime_addr(addr).await;
+    }
+    axum::serve(listener, router(state))
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
+    Ok(())
+}
+
+/// Serves on an already-bound listener without handling process signals;
+/// intended for embedding inside the desktop shell.
+pub async fn run_listener(
+    listener: tokio::net::TcpListener,
+    state: AppState,
+) -> anyhow::Result<()> {
+    if let Ok(addr) = listener.local_addr() {
+        state.record_runtime_addr(addr).await;
+    }
+    axum::serve(listener, router(state)).await?;
+    Ok(())
+}
+
+/// Binds `bind:port` and serves until `shutdown` resolves.
+pub async fn serve_until<F>(
+    state: AppState,
+    bind: &str,
+    port: u16,
+    shutdown: F,
+) -> anyhow::Result<SocketAddr>
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    let listener = tokio::net::TcpListener::bind((bind, port)).await?;
+    let local_addr = listener.local_addr()?;
+    state.record_runtime_addr(local_addr).await;
+    tokio::spawn(async move {
+        if let Err(err) = axum::serve(listener, router(state))
+            .with_graceful_shutdown(shutdown)
+            .await
+        {
+            tracing::error!(%err, "gateway server exited with error");
+        }
+    });
+    Ok(local_addr)
+}
+
+pub(crate) fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
