@@ -34,6 +34,7 @@ import {
   fetchProviderModels,
   testProviderModel,
   updateProvider,
+  updateProviderModelSettings,
   type ClientIdentity,
   type CreateProviderInput,
   type ModelSettings,
@@ -318,6 +319,7 @@ export function ProviderDialog({
   const [modelSettingsId, setModelSettingsId] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [savingModelSettings, setSavingModelSettings] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [invalidField, setInvalidField] = useState<InvalidField>(null)
@@ -411,6 +413,7 @@ export function ProviderDialog({
     setModelSettingsId(null)
     setContextMenu(null)
     setSubmitting(false)
+    setSavingModelSettings(false)
     setDeleting(false)
     setDeleteArmed(false)
     setInvalidField(null)
@@ -859,6 +862,37 @@ export function ProviderDialog({
     updateModelConfig(modelId, (current) => ({ ...current, [field]: raw }))
   }
 
+  const buildModelFields = (): Result<{
+    modelMap: Record<string, string>
+    modelSettings: Record<string, ModelSettings>
+  }> => {
+    // 新增但未填写别名的映射行视为空白草稿，直接忽略
+    const activeMappings = mappings.filter((row) => row.alias.trim() !== '')
+    const mapResult = collectModelMap(activeMappings)
+    if (!mapResult.ok) return mapResult
+    const apiModelSettings: Record<string, ModelSettings> = {}
+    for (const [modelId, draft] of Object.entries(modelConfigs)) {
+      if (!hasMeaningfulModelSettings(draft)) continue
+      const built = buildModelSettings(modelId, draft)
+      if (!built.ok) {
+        setModelSettingsId(modelId)
+        return built
+      }
+      if (built.value.protocol && !(baseUrls[built.value.protocol] ?? '').trim()) {
+        setModelSettingsId(modelId)
+        return {
+          ok: false,
+          error: `模型「${modelId}」固定为 ${PROTOCOL_LABELS[built.value.protocol]} 协议，请先填写该协议的 Base URL`,
+        }
+      }
+      apiModelSettings[modelId] = built.value
+    }
+    return {
+      ok: true,
+      value: { modelMap: mapResult.value, modelSettings: apiModelSettings },
+    }
+  }
+
   const buildPayload = ():
     | { kind: 'create'; input: CreateProviderInput }
     | { kind: 'update'; input: UpdateProviderInput }
@@ -919,9 +953,9 @@ export function ProviderDialog({
       return null
     }
 
-    const mapResult = collectModelMap(mappings)
-    if (!mapResult.ok) {
-      showToast('error', mapResult.error)
+    const modelFields = buildModelFields()
+    if (!modelFields.ok) {
+      showToast('error', modelFields.error)
       return null
     }
     const headersResult = collectHeaders(headersRows)
@@ -933,26 +967,6 @@ export function ProviderDialog({
     if (!extraResult.ok) {
       showToast('error', extraResult.error)
       return null
-    }
-
-    const apiModelSettings: Record<string, ModelSettings> = {}
-    for (const [modelId, draft] of Object.entries(modelConfigs)) {
-      if (!hasMeaningfulModelSettings(draft)) continue
-      const built = buildModelSettings(modelId, draft)
-      if (!built.ok) {
-        setModelSettingsId(modelId)
-        showToast('error', built.error)
-        return null
-      }
-      if (built.value.protocol && !(baseUrls[built.value.protocol] ?? '').trim()) {
-        setModelSettingsId(modelId)
-        showToast(
-          'error',
-          `模型「${modelId}」固定为 ${PROTOCOL_LABELS[built.value.protocol]} 协议，请先填写该协议的 Base URL`,
-        )
-        return null
-      }
-      apiModelSettings[modelId] = built.value
     }
 
     const payloadUrls: Record<string, string> = {}
@@ -968,8 +982,8 @@ export function ProviderDialog({
       baseUrl: currentUrl,
       baseUrls: payloadUrls,
       models: cleanModelIds(selectedModels),
-      modelMap: mapResult.value,
-      modelSettings: apiModelSettings,
+      modelMap: modelFields.value.modelMap,
+      modelSettings: modelFields.value.modelSettings,
       accent: provider?.accent ?? DEFAULT_ACCENT,
       enabled,
       headers: headersResult.value,
@@ -1016,6 +1030,30 @@ export function ProviderDialog({
       showToast('error', `保存供应商失败：${errorText(err)}`)
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const handleModelSettingsDone = async () => {
+    if (savingModelSettings || submitting) return
+    if (!provider) {
+      closeModelSettings()
+      return
+    }
+    const modelFields = buildModelFields()
+    if (!modelFields.ok) {
+      showToast('error', modelFields.error)
+      return
+    }
+    setSavingModelSettings(true)
+    try {
+      await updateProviderModelSettings(provider.id, modelFields.value)
+      await onSaved()
+      showToast('success', '模型设置已保存')
+      closeModelSettings()
+    } catch (err) {
+      showToast('error', `模型设置保存失败：${errorText(err)}`)
+    } finally {
+      setSavingModelSettings(false)
     }
   }
 
@@ -1098,7 +1136,8 @@ export function ProviderDialog({
             }
             if (modelSettingsId) {
               event.preventDefault()
-              closeModelSettings()
+              void handleModelSettingsDone()
+              return
             }
           }}
         >
@@ -1869,7 +1908,12 @@ export function ProviderDialog({
           <Dialog.Root
             open={modelSettingsId !== null}
             onOpenChange={(nextOpen) => {
-              if (!nextOpen) closeModelSettings()
+              if (nextOpen) return
+              if (provider && modelSettingsId) {
+                void handleModelSettingsDone()
+              } else {
+                closeModelSettings()
+              }
             }}
           >
             {modelSettingsId && activeConfig ? (
@@ -1897,11 +1941,15 @@ export function ProviderDialog({
                         </p>
                       </div>
                     </div>
-                    <Dialog.Close asChild>
-                      <button type="button" className={styles.msDone} id="modelSettingsDone">
-                        完成
-                      </button>
-                    </Dialog.Close>
+                    <button
+                      type="button"
+                      className={styles.msDone}
+                      id="modelSettingsDone"
+                      disabled={savingModelSettings}
+                      onClick={() => void handleModelSettingsDone()}
+                    >
+                      {savingModelSettings ? '保存中…' : '完成'}
+                    </button>
                   </header>
 
                   <div className={styles.msBody} id="modelSettingsBody">

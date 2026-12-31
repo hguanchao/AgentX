@@ -509,7 +509,22 @@ export function reorderProviders(ids: string[]): Promise<PublicProvider[]> {
   })
 }
 
+export interface ProviderModelSettingsInput {
+  modelMap: Record<string, string>
+  modelSettings: Record<string, ModelSettings>
+}
+
 export function updateProvider(id: string, input: UpdateProviderInput): Promise<PublicProvider> {
+  return apiFetch<PublicProvider>(`/api/providers/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+export function updateProviderModelSettings(
+  id: string,
+  input: ProviderModelSettingsInput,
+): Promise<PublicProvider> {
   return apiFetch<PublicProvider>(`/api/providers/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify(input),
