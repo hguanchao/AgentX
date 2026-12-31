@@ -117,6 +117,9 @@ pub struct PublicAccount {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelSettings {
+    /// Pinned upstream protocol for this model; `None` lets routing choose automatically.
+    #[serde(default)]
+    pub protocol: Option<Protocol>,
     #[serde(default)]
     pub context_window: Option<u64>,
     #[serde(default)]
@@ -306,9 +309,17 @@ impl ProviderConfig {
             name: self.name.clone(),
             protocol: self.protocol,
             base_url: self.base_url.clone(),
+            base_urls: self.effective_base_urls(),
             api_keys: self.api_keys.clone(),
             models: self.models.clone(),
             model_map: self.model_map.clone(),
+            model_protocols: self
+                .model_settings
+                .iter()
+                .filter_map(|(model, settings)| {
+                    settings.protocol.map(|protocol| (model.clone(), protocol))
+                })
+                .collect(),
             enabled: self.enabled,
             headers: self.headers.clone(),
             extra_body: self.extra_body.clone(),

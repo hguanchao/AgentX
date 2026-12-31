@@ -15,11 +15,17 @@ pub struct ProviderEndpoint {
     pub name: String,
     pub protocol: Protocol,
     pub base_url: String,
+    /// Per-protocol Base URLs, keyed by protocol name.
+    #[serde(default)]
+    pub base_urls: HashMap<String, String>,
     #[serde(default)]
     pub api_keys: Vec<String>,
     pub models: Vec<String>,
     #[serde(default)]
     pub model_map: HashMap<String, String>,
+    /// Pinned upstream protocol per model id or alias; absent means auto.
+    #[serde(default)]
+    pub model_protocols: HashMap<String, Protocol>,
     pub enabled: bool,
     #[serde(default)]
     pub headers: HashMap<String, String>,
@@ -35,6 +41,10 @@ pub struct ProviderEndpoint {
 pub struct ProviderTarget {
     pub provider: ProviderEndpoint,
     pub upstream_model: String,
+    /// Effective upstream protocol (pinned per model or auto selected).
+    pub protocol: Protocol,
+    /// Effective Base URL paired with `protocol`.
+    pub base_url: String,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -74,10 +84,11 @@ pub fn select_provider(
         .copied()
         .find(|p| p.models.iter().any(|m| m == requested_model))
     {
-        return Ok(ProviderTarget {
-            upstream_model: primary.map_model(requested_model),
-            provider: primary.clone(),
-        });
+        return Ok(target_for(
+            primary,
+            requested_model,
+            primary.map_model(requested_model),
+        ));
     }
     // 2. 精确别名
     if let Some(primary) = enabled
@@ -85,18 +96,20 @@ pub fn select_provider(
         .copied()
         .find(|p| p.model_map.contains_key(requested_model))
     {
-        return Ok(ProviderTarget {
-            upstream_model: primary.map_model(requested_model),
-            provider: primary.clone(),
-        });
+        return Ok(target_for(
+            primary,
+            requested_model,
+            primary.map_model(requested_model),
+        ));
     }
     // 3. 供应商限定名 `供应商ID/模型ID`
     if let Some((provider_id, model)) = requested_model.split_once('/') {
         if let Some(primary) = enabled.iter().copied().find(|p| p.id == provider_id) {
-            return Ok(ProviderTarget {
-                upstream_model: primary.map_model(model),
-                provider: primary.clone(),
-            });
+            return Ok(target_for(
+                primary,
+                requested_model,
+                primary.map_model(model),
+            ));
         }
     }
     // 4. 未命中的名称透传给第一个启用的供应商
@@ -104,10 +117,120 @@ pub fn select_provider(
         .first()
         .copied()
         .ok_or(RouteError::NoEnabledProvider)?;
-    Ok(ProviderTarget {
-        upstream_model: primary.map_model(requested_model),
-        provider: primary.clone(),
-    })
+    Ok(target_for(
+        primary,
+        requested_model,
+        primary.map_model(requested_model),
+    ))
+}
+
+fn target_for(
+    provider: &ProviderEndpoint,
+    requested_model: &str,
+    upstream_model: String,
+) -> ProviderTarget {
+    let (protocol, base_url) = resolve_transport(provider, requested_model, &upstream_model);
+    ProviderTarget {
+        provider: provider.clone(),
+        upstream_model,
+        protocol,
+        base_url,
+    }
+}
+
+/// Resolves which upstream protocol and Base URL a request uses.
+///
+/// Order:
+/// 1. Protocol pinned in the model's settings when a Base URL for it exists.
+/// 2. Claude models prefer Anthropic Messages when an Anthropic Base URL is configured.
+/// 3. OpenAI models prefer Responses on OpenAI/PipeLLM/Azure Responses addresses.
+/// 4. The provider's active protocol, else the first configured protocol URL.
+fn resolve_transport(
+    provider: &ProviderEndpoint,
+    requested_model: &str,
+    upstream_model: &str,
+) -> (Protocol, String) {
+    let prefix = format!("{}/", provider.id);
+    let lookup_key = requested_model
+        .strip_prefix(&prefix)
+        .unwrap_or(requested_model)
+        .trim();
+    let pinned = provider
+        .model_protocols
+        .get(lookup_key)
+        .or_else(|| provider.model_protocols.get(upstream_model))
+        .or_else(|| provider.model_protocols.get(requested_model))
+        .copied();
+    let url_for = |protocol: Protocol| -> Option<String> {
+        provider
+            .base_urls
+            .get(protocol.as_str())
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+    if let Some(protocol) = pinned {
+        if let Some(base_url) = url_for(protocol) {
+            return (protocol, base_url);
+        }
+    }
+    let short_model = lookup_key.rsplit('/').next().unwrap_or(lookup_key);
+    if is_claude_model(short_model) {
+        if let Some(base_url) = url_for(Protocol::Anthropic) {
+            return (Protocol::Anthropic, base_url);
+        }
+    }
+    if is_openai_model(short_model) {
+        if let Some(base_url) = url_for(Protocol::Responses) {
+            if is_openai_responses_host(&base_url) {
+                return (Protocol::Responses, base_url);
+            }
+        }
+    }
+    if let Some(base_url) = url_for(provider.protocol) {
+        return (provider.protocol, base_url);
+    }
+    for protocol in [
+        Protocol::OpenAi,
+        Protocol::Responses,
+        Protocol::Anthropic,
+        Protocol::Gemini,
+    ] {
+        if let Some(base_url) = url_for(protocol) {
+            return (protocol, base_url);
+        }
+    }
+    (provider.protocol, provider.base_url.clone())
+}
+
+fn is_claude_model(name: &str) -> bool {
+    name.to_ascii_lowercase().starts_with("claude")
+}
+
+fn is_openai_model(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("gpt-")
+        || lower.starts_with("codex")
+        || (lower.len() > 1 && lower.as_bytes()[0] == b'o' && lower.as_bytes()[1].is_ascii_digit())
+}
+
+fn is_openai_responses_host(base_url: &str) -> bool {
+    let authority = base_url
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(base_url)
+        .split('/')
+        .next()
+        .unwrap_or_default();
+    let host = authority
+        .rsplit('@')
+        .next()
+        .unwrap_or(authority)
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    host == "api.openai.com" || host == "api.pipellm.ai" || host.ends_with(".openai.azure.com")
 }
 
 #[cfg(test)]
@@ -120,9 +243,11 @@ mod tests {
             name: id.to_string(),
             protocol: Protocol::OpenAi,
             base_url: format!("http://{id}.local/v1"),
+            base_urls: HashMap::new(),
             api_keys: vec![String::new()],
             models: models.iter().map(|s| s.to_string()).collect(),
             model_map: HashMap::new(),
+            model_protocols: HashMap::new(),
             enabled,
             headers: HashMap::new(),
             extra_body: HashMap::new(),
@@ -188,6 +313,71 @@ mod tests {
         let target = select_provider(&list, "unknown/shared").unwrap();
         assert_eq!(target.provider.id, "a");
         assert_eq!(target.upstream_model, "unknown/shared");
+    }
+
+    fn provider_with_urls(id: &str, models: &[&str]) -> ProviderEndpoint {
+        let mut p = provider(id, models, true);
+        p.base_url = "https://relay.example/v1".into();
+        p.base_urls
+            .insert("openai".into(), "https://relay.example/v1".into());
+        p.base_urls
+            .insert("responses".into(), "https://relay.example/v1".into());
+        p.base_urls
+            .insert("anthropic".into(), "https://relay.example".into());
+        p.base_urls
+            .insert("gemini".into(), "https://relay.example/v1beta".into());
+        p
+    }
+
+    #[test]
+    fn auto_protocol_prefers_anthropic_for_claude_and_provider_default_otherwise() {
+        let list = vec![provider_with_urls(
+            "relay",
+            &["claude-opus-5-5", "gpt-6.2-sol", "kimi-k3"],
+        )];
+
+        let claude = select_provider(&list, "relay/claude-opus-5-5").unwrap();
+        assert_eq!(claude.protocol, Protocol::Anthropic);
+        assert_eq!(claude.base_url, "https://relay.example");
+
+        let gpt = select_provider(&list, "relay/gpt-6.2-sol").unwrap();
+        assert_eq!(gpt.protocol, Protocol::OpenAi);
+        assert_eq!(gpt.base_url, "https://relay.example/v1");
+
+        let kimi = select_provider(&list, "relay/kimi-k3").unwrap();
+        assert_eq!(kimi.protocol, Protocol::OpenAi);
+        assert_eq!(kimi.base_url, "https://relay.example/v1");
+    }
+
+    #[test]
+    fn auto_protocol_prefers_responses_for_openai_hosts() {
+        let mut p = provider_with_urls("official", &["gpt-6.2-sol"]);
+        p.protocol = Protocol::OpenAi;
+        p.base_url = "https://api.openai.com/v1".into();
+        p.base_urls
+            .insert("openai".into(), "https://api.openai.com/v1".into());
+        p.base_urls
+            .insert("responses".into(), "https://api.openai.com/v1".into());
+        let target = select_provider(&[p], "official/gpt-6.2-sol").unwrap();
+        assert_eq!(target.protocol, Protocol::Responses);
+        assert_eq!(target.base_url, "https://api.openai.com/v1");
+    }
+
+    #[test]
+    fn pinned_model_protocol_overrides_auto_selection() {
+        let mut p = provider_with_urls("relay", &["claude-opus-5-5", "kimi-k3"]);
+        p.model_protocols
+            .insert("claude-opus-5-5".into(), Protocol::OpenAi);
+        p.model_protocols.insert("kimi-k3".into(), Protocol::Gemini);
+        let list = vec![p];
+
+        let claude = select_provider(&list, "relay/claude-opus-5-5").unwrap();
+        assert_eq!(claude.protocol, Protocol::OpenAi);
+        assert_eq!(claude.base_url, "https://relay.example/v1");
+
+        let kimi = select_provider(&list, "relay/kimi-k3").unwrap();
+        assert_eq!(kimi.protocol, Protocol::Gemini);
+        assert_eq!(kimi.base_url, "https://relay.example/v1beta");
     }
 
     #[test]

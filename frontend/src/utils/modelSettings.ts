@@ -3,10 +3,12 @@ import type {
   PluginProviderModel,
   PluginProviderModelSettings,
 } from '@/api/client'
+import type { Protocol } from '@/types'
 import { lookupModelsDev } from '@/utils/modelsDev'
 
 /** Editable string form of a model's settings, shared by the provider dialogs. */
 export interface ModelSettingsDraft {
+  protocol: Protocol | ''
   contextWindow: string
   maxOutput: string
   priceInput: string
@@ -53,8 +55,15 @@ export const MODEL_REASONING_EFFORTS: Array<[string, string]> = [
 
 const MODEL_REASONING_VALUES = MODEL_REASONING_EFFORTS.map(([value]) => value)
 
+function normalizeModelProtocol(value?: string | null): Protocol | '' {
+  return value === 'openai' || value === 'responses' || value === 'anthropic' || value === 'gemini'
+    ? value
+    : ''
+}
+
 export function emptyModelSettingsDraft(): ModelSettingsDraft {
   return {
+    protocol: '',
     contextWindow: '',
     maxOutput: '',
     priceInput: '',
@@ -117,6 +126,7 @@ export function draftFromModelSettings(
   const defaults = defaultModelSettingsDraft(modelId)
   if (!settings) return defaults
   return {
+    protocol: normalizeModelProtocol(settings.protocol),
     contextWindow: settings.contextWindow != null ? String(settings.contextWindow) : '',
     maxOutput: settings.maxOutput != null ? String(settings.maxOutput) : '',
     priceInput: settings.priceInput != null ? String(settings.priceInput) : '',
@@ -161,6 +171,7 @@ export function draftFromPluginModel(
   const reasoningEfforts =
     settings?.reasoningEfforts ?? (variants.length > 0 ? variants : (catalog?.reasoningEfforts ?? []))
   return {
+    protocol: normalizeModelProtocol(settings?.protocol),
     contextWindow: contextWindow != null ? String(contextWindow) : '',
     maxOutput: maxOutput != null ? String(maxOutput) : '',
     priceInput:
@@ -192,6 +203,7 @@ export function hasMeaningfulModelSettings(draft: ModelSettingsDraft): boolean {
   const defaultInputs = draft.inputTypes.length === 1 && draft.inputTypes[0] === 'text'
   return (
     hasNumbers ||
+    draft.protocol !== '' ||
     draft.capabilities.length > 0 ||
     draft.reasoningEfforts.length > 0 ||
     !defaultInputs
@@ -243,6 +255,7 @@ export function buildModelSettings(
   return {
     ok: true,
     value: {
+      protocol: draft.protocol === '' ? null : draft.protocol,
       contextWindow,
       maxOutput,
       priceInput,
@@ -259,6 +272,7 @@ export function toModelSettings(draft: ModelSettingsDraft): ModelSettings {
   const contextWindow = parseOptionalNumber(draft.contextWindow)
   const maxOutput = parseOptionalNumber(draft.maxOutput)
   return {
+    protocol: draft.protocol === '' ? null : draft.protocol,
     contextWindow: contextWindow === null ? null : Math.trunc(contextWindow),
     maxOutput: maxOutput === null ? null : Math.trunc(maxOutput),
     priceInput: parseOptionalNumber(draft.priceInput),

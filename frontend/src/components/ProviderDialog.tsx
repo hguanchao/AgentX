@@ -937,6 +937,14 @@ export function ProviderDialog({
         showToast('error', built.error)
         return null
       }
+      if (built.value.protocol && !(baseUrls[built.value.protocol] ?? '').trim()) {
+        setModelSettingsId(modelId)
+        showToast(
+          'error',
+          `模型「${modelId}」固定为 ${PROTOCOL_LABELS[built.value.protocol]} 协议，请先填写该协议的 Base URL`,
+        )
+        return null
+      }
       apiModelSettings[modelId] = built.value
     }
 
@@ -1887,6 +1895,58 @@ export function ProviderDialog({
                   </header>
 
                   <div className={styles.msBody} id="modelSettingsBody">
+                    <section className={styles.msSection}>
+                      <div className={styles.msSectionHead}>
+                        <div className={styles.msLabelRow}>
+                          <span className={styles.msLabel}>请求协议</span>
+                          <HelpTip
+                            text="自动：Claude 模型优先走 Anthropic，OpenAI 官方/PipeLLM/Azure 地址上的 GPT 模型优先 Responses，其余跟随供应商当前协议；固定后该模型始终使用所选协议。"
+                            label="请求协议说明"
+                          />
+                        </div>
+                      </div>
+                      <div className={styles.msChips} role="group" aria-label="请求协议">
+                        {(
+                          [
+                            { value: '' as Protocol | '', label: '自动' },
+                            ...PROTOCOL_ORDER.map((value) => ({
+                              value: value as Protocol | '',
+                              label: PROTOCOL_LABELS[value],
+                            })),
+                          ]
+                        ).map((option) => {
+                          const active = activeConfig.protocol === option.value
+                          const protocolKey = option.value as Protocol | ''
+                          const missingUrl =
+                            protocolKey !== '' && !(baseUrls[protocolKey] ?? '').trim()
+                          return (
+                            <button
+                              key={option.value || 'auto'}
+                              type="button"
+                              className={styles.msChoice}
+                              data-selected={active}
+                              aria-pressed={active}
+                              disabled={missingUrl}
+                              title={
+                                missingUrl ? '请先在 Base URL 中填写该协议地址' : undefined
+                              }
+                              onClick={() =>
+                                updateModelConfig(modelSettingsId, (current) => ({
+                                  ...current,
+                                  protocol: protocolKey,
+                                }))
+                              }
+                            >
+                              {option.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <p className={styles.msHint}>
+                        自动时按模型与可用 Base URL 选择；固定后该模型始终使用所选协议。
+                      </p>
+                    </section>
+
                     <section className={styles.msSection}>
                       <div className={styles.msSectionHead}>
                         <div className={styles.msLabelRow}>

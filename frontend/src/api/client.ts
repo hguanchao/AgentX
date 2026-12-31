@@ -1,4 +1,4 @@
-import type { Provider } from '@/types'
+import type { Provider, Protocol } from '@/types'
 import { apiFetch, isTauri } from './http'
 
 export { cachedGatewayBaseUrl, resolveGatewayBaseUrl } from './http'
@@ -45,6 +45,7 @@ export interface PublicAccount {
 }
 
 export interface ModelSettings {
+  protocol?: Protocol | null
   contextWindow?: number | null
   maxOutput?: number | null
   priceInput?: number | null

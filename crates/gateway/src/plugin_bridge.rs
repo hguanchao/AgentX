@@ -155,6 +155,7 @@ pub(crate) async fn virtual_providers(state: &AppState) -> Vec<ProviderConfig> {
                     model_settings.insert(
                         agentx_name,
                         agentx_config::ModelSettings {
+                            protocol: None,
                             context_window: settings.context_window,
                             max_output: settings.max_output,
                             price_input: settings.price_input,

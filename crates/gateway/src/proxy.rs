@@ -251,17 +251,17 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
     // eligible because third-party OpenAI-compatible APIs may reject the field.
     if req.prompt_cache_key.is_none()
         && req.cache_control_requested
-        && supports_openai_prompt_cache_key(&target.provider)
+        && supports_openai_prompt_cache_key(target.protocol, &target.base_url)
     {
         req.prompt_cache_key = session_key.clone();
     }
 
     // Fast path: same-protocol requests preserve unmodeled fields verbatim
     // (images, thinking signatures, cache_control, reasoning config, etc.).
-    let is_passthrough = inbound == target.provider.protocol;
+    let is_passthrough = inbound == target.protocol;
     let (url, mut upstream_body) = if is_passthrough {
         let mut obj: Map<String, Value> = value.as_object().cloned().unwrap_or_default();
-        match target.provider.protocol {
+        match target.protocol {
             Protocol::OpenAi => {
                 obj.insert(
                     "model".to_string(),
@@ -287,12 +287,11 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 obj.remove("model");
             }
         }
-        let mut url = target.provider.protocol.generation_url(
-            &target.provider.base_url,
-            &target.upstream_model,
-            req.stream,
-        );
-        if target.provider.protocol == Protocol::Gemini && req.stream {
+        let mut url =
+            target
+                .protocol
+                .generation_url(&target.base_url, &target.upstream_model, req.stream);
+        if target.protocol == Protocol::Gemini && req.stream {
             url = append_query_param(&url, "alt", "sse");
         }
         (url, Value::Object(obj))
@@ -300,15 +299,14 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         let mut upstream_req = req.clone();
         upstream_req.model = target.upstream_model.clone();
         upstream_req.stream = req.stream;
-        let mut url = target.provider.protocol.generation_url(
-            &target.provider.base_url,
-            &target.upstream_model,
-            req.stream,
-        );
-        if target.provider.protocol == Protocol::Gemini && req.stream {
+        let mut url =
+            target
+                .protocol
+                .generation_url(&target.base_url, &target.upstream_model, req.stream);
+        if target.protocol == Protocol::Gemini && req.stream {
             url = append_query_param(&url, "alt", "sse");
         }
-        let body = encode_request(target.provider.protocol, &upstream_req);
+        let body = encode_request(target.protocol, &upstream_req);
         (url, body)
     };
     apply_extra_body(&mut upstream_body, &target.provider.extra_body);
@@ -342,7 +340,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         }
     };
 
-    let wire_protocol = target.provider.protocol;
+    let wire_protocol = target.protocol;
 
     if provider_cfg.auth_mode == AuthMode::Subscription {
         let Some(kind) = provider_cfg.subscription_kind else {
@@ -751,7 +749,7 @@ async fn finalize_success(
             stream_same_protocol_passthrough(
                 response,
                 PassthroughParams {
-                    protocol: target.provider.protocol,
+                    protocol: target.protocol,
                     gemini_json_array,
                     usage_store: state.inner.usage_store.clone(),
                     ctx: stream_context(),
@@ -761,7 +759,7 @@ async fn finalize_success(
             stream_translated(
                 response,
                 StreamTranslateParams {
-                    upstream_protocol: target.provider.protocol,
+                    upstream_protocol: target.protocol,
                     inbound_protocol: inbound,
                     gemini_json_array,
                     usage_store: state.inner.usage_store.clone(),
@@ -776,7 +774,7 @@ async fn finalize_success(
     let bytes = state.inner.security.restore_json_bytes(&bytes);
     if is_passthrough {
         let (rewritten, usage) =
-            rewrite_same_protocol_response(&bytes, target.provider.protocol, requested_model);
+            rewrite_same_protocol_response(&bytes, target.protocol, requested_model);
         record_success(
             RecordContext {
                 state,
@@ -804,7 +802,7 @@ async fn finalize_success(
 
     let decoded = serde_json::from_slice::<Value>(&bytes)
         .map_err(|e| e.to_string())
-        .and_then(|v| decode_response(target.provider.protocol, &v).map_err(|e| e.to_string()));
+        .and_then(|v| decode_response(target.protocol, &v).map_err(|e| e.to_string()));
     match decoded {
         Ok(ir_resp) => {
             let usage = ir_resp.usage;
@@ -884,15 +882,14 @@ fn append_query_param(url: &str, key: &str, value: &str) -> String {
     format!("{url}{sep}{key}={value}")
 }
 
-fn supports_openai_prompt_cache_key(provider: &agentx_core::routing::ProviderEndpoint) -> bool {
-    match provider.protocol {
+fn supports_openai_prompt_cache_key(protocol: Protocol, base_url: &str) -> bool {
+    match protocol {
         Protocol::Responses => true,
         Protocol::OpenAi => {
-            let authority = provider
-                .base_url
+            let authority = base_url
                 .split_once("://")
                 .map(|(_, rest)| rest)
-                .unwrap_or(provider.base_url.as_str())
+                .unwrap_or(base_url)
                 .split('/')
                 .next()
                 .unwrap_or_default();

@@ -52,6 +52,7 @@ export interface PluginProviderAccount {
 }
 
 export interface PluginProviderModelSettings {
+  protocol?: string | null
   contextWindow?: number | null
   maxOutput?: number | null
   priceInput?: number | null
