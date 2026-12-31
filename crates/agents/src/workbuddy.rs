@@ -2,15 +2,19 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
+use crate::backup;
 use crate::fsutil::{read_optional, write_atomic};
 use crate::{
-    empty_info, ordered_models_selected_first, trim_url, AgentContext, AgentError, AgentId,
-    AgentInfo, AgentModel,
+    effective_reasoning_efforts, effort_matches, empty_info, ordered_models, trim_url,
+    AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
 };
 
 const PROVIDER_VENDOR: &str = "agentx";
-const MAX_INPUT_TOKENS: u64 = 128_000;
+const DEFAULT_INPUT_TOKENS: u64 = 200_000;
 const MAX_OUTPUT_TOKENS: u64 = 32_000;
+/// WorkBuddy only shows a context-length picker when a model lists at least two sizes.
+const SMALL_WINDOW: u64 = 200_000;
+const WORKBUDDY_REASONING_LEVELS: [&str; 4] = ["low", "medium", "high", "max"];
 
 fn models_path(ctx: &AgentContext) -> PathBuf {
     ctx.workbuddy_dir.join("models.json")
@@ -73,10 +77,14 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     info.detected = true;
 
     let (entries, _) = read_doc(&models_path(ctx))?;
-    let Some(entry) = entries.iter().find(|entry| is_ours(entry, &ctx.api_key)) else {
+    let ours: Vec<&Value> = entries
+        .iter()
+        .filter(|entry| is_ours(entry, &ctx.api_key))
+        .collect();
+    let Some(first) = ours.first() else {
         return Ok(info);
     };
-    let Some(object) = entry.as_object() else {
+    let Some(object) = first.as_object() else {
         return Ok(info);
     };
     let url = object
@@ -84,7 +92,20 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
         .and_then(Value::as_str)
         .map(str::to_string);
     let api_key = object.get("apiKey").and_then(Value::as_str);
-    info.model = object.get("id").and_then(Value::as_str).map(str::to_string);
+    let ids: Vec<String> = ours
+        .iter()
+        .filter_map(|entry| {
+            entry
+                .as_object()
+                .and_then(|object| object.get("id"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .collect();
+    // WorkBuddy 的当前模型不在配置文件里，使用 AgentX 记录的选择，旧配置回退到首个条目
+    info.model = backup::selected_model(ctx, AgentId::WorkBuddy)
+        .filter(|selected| ids.iter().any(|id| id == selected))
+        .or_else(|| ids.first().cloned());
     info.connected = url
         .as_deref()
         .is_some_and(|value| trim_url(value) == chat_url(ctx))
@@ -93,14 +114,35 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     Ok(info)
 }
 
+fn reasoning_config(model: &AgentModel) -> (Vec<&'static str>, bool) {
+    let efforts = effective_reasoning_efforts(model);
+    let can_disable = efforts.iter().any(|effort| effort_matches(effort, "off"));
+    let mut levels = Vec::new();
+    for level in WORKBUDDY_REASONING_LEVELS {
+        if efforts.iter().any(|effort| effort_matches(effort, level)) {
+            levels.push(level);
+        }
+    }
+    (levels, can_disable)
+}
+
+fn default_effort(levels: &[&'static str]) -> &'static str {
+    if levels.contains(&"medium") {
+        "medium"
+    } else {
+        levels[levels.len() / 2]
+    }
+}
+
 fn model_entry(model: &AgentModel, ctx: &AgentContext, url: &str) -> Value {
-    let context = model.context_window.unwrap_or(MAX_INPUT_TOKENS).max(1);
+    let context = model.context_window.unwrap_or(DEFAULT_INPUT_TOKENS).max(1);
     let output = model
         .max_output
         .unwrap_or(MAX_OUTPUT_TOKENS)
         .min(context)
         .max(1);
-    let reasoning = model.supports_reasoning();
+    let (levels, can_disable) = reasoning_config(model);
+    let reasoning = !levels.is_empty();
     let mut entry = json!({
         "id": model.id,
         "name": model.id,
@@ -113,31 +155,18 @@ fn model_entry(model: &AgentModel, ctx: &AgentContext, url: &str) -> Value {
         "supportsImages": model.supports_image(),
         "supportsReasoning": reasoning,
     });
+    // 列出两个上下文规格后 WorkBuddy 才会在模型菜单里提供上下文大小选择
+    if context > SMALL_WINDOW {
+        entry["contextWindow"] = json!({
+            "supportedLengths": [SMALL_WINDOW, context],
+            "defaultLength": context,
+        });
+    }
     if reasoning {
-        let mut efforts: Vec<&str> = ["low", "medium", "high", "max"]
-            .into_iter()
-            .filter(|level| {
-                model
-                    .reasoning_efforts
-                    .iter()
-                    .any(|effort| effort.eq_ignore_ascii_case(level))
-            })
-            .collect();
-        if efforts.is_empty() {
-            efforts = vec!["low", "medium", "high", "max"];
-        }
-        let default_effort = if efforts.contains(&"medium") {
-            "medium"
-        } else {
-            efforts[0]
-        };
         entry["reasoning"] = json!({
-            "supportedEfforts": efforts,
-            "canDisableThinking": model
-                .reasoning_efforts
-                .iter()
-                .any(|effort| effort.eq_ignore_ascii_case("off")),
-            "defaultEffort": default_effort,
+            "supportedEfforts": levels,
+            "canDisableThinking": can_disable,
+            "defaultEffort": default_effort(&levels),
         });
     }
     entry
@@ -152,7 +181,7 @@ pub(crate) fn apply(
     if model.is_empty() {
         return Err(AgentError::InvalidModel);
     }
-    let ordered = ordered_models_selected_first(models, model);
+    let ordered = ordered_models(models, model);
     let ids: Vec<String> = ordered.iter().map(|item| item.id.clone()).collect();
     let path = models_path(ctx);
     let (entries, rest) = read_doc(&path)?;

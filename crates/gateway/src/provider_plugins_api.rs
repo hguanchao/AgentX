@@ -63,19 +63,19 @@ async fn refresh_provider_plugins(
         .and_then(|Json(input)| input.provider)
         .map(|id| id.trim().to_string())
         .filter(|id| !id.is_empty());
-    if let Some(provider_id) = provider {
+    let catalog = if let Some(provider_id) = provider {
         if !manager.is_current(state.inner.plugins.store()) {
-            Json(
-                manager
-                    .sync(state.inner.plugins.store(), &state.inner.http)
-                    .await,
-            )
+            manager
+                .sync(state.inner.plugins.store(), &state.inner.http)
+                .await
         } else {
-            Json(manager.refresh_provider(&provider_id).await)
+            manager.refresh_provider(&provider_id).await
         }
     } else {
-        Json(manager.refresh_providers().await)
-    }
+        manager.refresh_providers().await
+    };
+    super::api::agents::resync_connected_agents(&state).await;
+    Json(catalog)
 }
 
 #[derive(Debug, Deserialize)]
@@ -97,6 +97,7 @@ async fn signout_provider(
     let catalog = manager
         .restart(state.inner.plugins.store(), &state.inner.http)
         .await;
+    super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(catalog))
 }
 
@@ -225,6 +226,7 @@ async fn signin_complete(
     } else {
         manager.refresh_providers().await;
     }
+    super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -242,6 +244,9 @@ async fn signin_status(
         .plugins
         .providers()
         .signin_status(query.session.trim());
+    if status.as_ref().is_some_and(|status| status.status == "ok") {
+        super::api::agents::resync_connected_agents(&state).await;
+    }
     Json(status.unwrap_or(agentx_plugins::provider::SignInStatus {
         session: query.session,
         status: "unknown".into(),
@@ -277,6 +282,7 @@ async fn signin_api_key(
         )
         .await
         .map_err(ApiError::bad_request)?;
+    super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -336,6 +342,7 @@ async fn set_provider_models(
         .providers()
         .set_provider_models(input.provider.trim(), input.models)
         .map_err(ApiError::bad_request)?;
+    super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(catalog))
 }
 
@@ -358,6 +365,7 @@ async fn set_provider_model_settings(
         .providers()
         .set_model_settings(input.provider.trim(), input.model.trim(), input.settings)
         .map_err(ApiError::bad_request)?;
+    super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(catalog))
 }
 

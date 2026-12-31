@@ -2,10 +2,11 @@ use std::path::PathBuf;
 
 use serde_json::{json, Map, Value};
 
+use crate::backup;
 use crate::json_file::{read_object, write_object};
 use crate::{
-    empty_info, ordered_models_selected_first, trim_url, AgentContext, AgentError, AgentId,
-    AgentInfo, AgentModel,
+    effective_reasoning_efforts, effort_matches, empty_info, ordered_models, trim_url,
+    AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
 };
 
 const PROVIDER_ID: &str = "agentx";
@@ -42,17 +43,29 @@ fn provider_rules(rules: &Map<String, Value>) -> Option<&Vec<Value>> {
         .as_array()
 }
 
-fn first_model_id(object: &Map<String, Value>) -> Option<String> {
+fn model_ids(object: &Map<String, Value>) -> Vec<String> {
     for key in ["modelOrder", "personalModelIds"] {
-        if let Some(id) = object
-            .get(key)
-            .and_then(Value::as_array)
-            .and_then(|items| items.iter().find_map(Value::as_str))
-        {
-            return Some(id.to_string());
+        if let Some(ids) = object.get(key).and_then(Value::as_array) {
+            let list: Vec<String> = ids
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect();
+            if !list.is_empty() {
+                return list;
+            }
         }
     }
-    None
+    Vec::new()
+}
+
+/// ZCode keeps the active model in its window rather than in a file, so AgentX
+/// remembers the last selected model in a sidecar and falls back to the first
+/// catalog entry for configs written before the sidecar existed.
+fn selected_model(ctx: &AgentContext, ids: &[String]) -> Option<String> {
+    backup::selected_model(ctx, AgentId::ZCode)
+        .filter(|selected| ids.iter().any(|id| id == selected))
+        .or_else(|| ids.first().cloned())
 }
 
 pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
@@ -94,7 +107,8 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
                 .is_some_and(|url| trim_url(url) == expected_base)
             && api_key == Some(ctx.api_key.as_str());
         info.base_url = base_url;
-        info.model = first_model_id(rule_config);
+        let ids = model_ids(rule_config);
+        info.model = selected_model(ctx, &ids);
     } else if let Some(provider) = config
         .get("provider")
         .and_then(Value::as_object)
@@ -116,10 +130,12 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
                 .is_some_and(|url| trim_url(url) == expected_base)
             && api_key == Some(ctx.api_key.as_str());
         info.base_url = base_url;
-        info.model = provider
+        let ids: Vec<String> = provider
             .get("models")
             .and_then(Value::as_object)
-            .and_then(|models| models.keys().next().cloned());
+            .map(|models| models.keys().cloned().collect())
+            .unwrap_or_default();
+        info.model = selected_model(ctx, &ids);
     }
     Ok(info)
 }
@@ -144,20 +160,62 @@ fn provider_config_rule(ctx: &AgentContext, models: &[AgentModel]) -> Value {
 }
 
 fn reasoning_levels(model: &AgentModel) -> Vec<&'static str> {
-    let mut levels: Vec<&'static str> = ZCODE_REASONING_LEVELS
-        .iter()
-        .copied()
-        .filter(|level| {
-            model
-                .reasoning_efforts
-                .iter()
-                .any(|effort| effort.eq_ignore_ascii_case(level))
-        })
-        .collect();
-    if levels.is_empty() && model.has_capability("reasoning") {
-        levels.extend(["low", "medium", "high", "max"]);
+    let efforts = effective_reasoning_efforts(model);
+    if efforts.is_empty() {
+        return Vec::new();
+    }
+    let mut levels: Vec<&'static str> = Vec::new();
+    if efforts.iter().any(|effort| effort_matches(effort, "off")) {
+        levels.push("disabled");
+    }
+    for level in ZCODE_REASONING_LEVELS {
+        if efforts.iter().any(|effort| effort_matches(effort, level)) {
+            levels.push(level);
+        }
     }
     levels
+}
+
+fn default_level<'a>(levels: &'a [&'a str]) -> Option<&'a str> {
+    if levels.is_empty() {
+        return None;
+    }
+    if levels.contains(&"medium") {
+        return Some("medium");
+    }
+    let enabled: Vec<&str> = levels
+        .iter()
+        .copied()
+        .filter(|level| *level != "disabled")
+        .collect();
+    if enabled.is_empty() {
+        Some(levels[0])
+    } else {
+        Some(enabled[enabled.len() / 2])
+    }
+}
+
+fn thinking_budget(level: &str) -> u64 {
+    match level {
+        "low" => 4_096,
+        "medium" => 10_000,
+        "high" => 24_000,
+        "xhigh" | "max" => 32_000,
+        _ => 10_000,
+    }
+}
+
+fn provider_options(levels: &[&str]) -> Map<String, Value> {
+    let mut out = Map::new();
+    for level in levels {
+        let thinking = if *level == "disabled" {
+            json!({ "type": "disabled" })
+        } else {
+            json!({ "type": "enabled", "budget_tokens": thinking_budget(level) })
+        };
+        out.insert((*level).to_string(), json!({ "thinking": thinking }));
+    }
+    out
 }
 
 fn bounded_output(model: &AgentModel) -> Option<u64> {
@@ -208,6 +266,9 @@ fn config_models(models: &[AgentModel]) -> Map<String, Value> {
         if model.supports_image() {
             input.push("image");
         }
+        if model.input_types.iter().any(|kind| kind == "video") {
+            input.push("video");
+        }
         let mut entry = json!({
             "name": model.id,
             "limit": { "context": context, "output": output },
@@ -215,15 +276,12 @@ fn config_models(models: &[AgentModel]) -> Map<String, Value> {
         });
         let levels = reasoning_levels(model);
         if !levels.is_empty() {
-            let default_level = if levels.contains(&"medium") {
-                "medium"
-            } else {
-                levels[0]
-            };
+            let default_level = default_level(&levels).unwrap_or(levels[0]);
             entry["reasoning"] = json!({
                 "enabled": true,
                 "levels": levels,
                 "defaultLevel": default_level,
+                "providerOptionsByLevel": provider_options(&levels),
             });
         }
         out.insert(model.id.clone(), entry);
@@ -240,7 +298,7 @@ pub(crate) fn apply(
     if model.is_empty() {
         return Err(AgentError::InvalidModel);
     }
-    let ordered = ordered_models_selected_first(models, model);
+    let ordered = ordered_models(models, model);
 
     let mut config = read_object(&config_path(ctx), "ZCode config.json")?;
     {

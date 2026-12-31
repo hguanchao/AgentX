@@ -4,7 +4,10 @@ use serde::Serialize;
 use toml_edit::{value, DocumentMut, Item, Table};
 
 use crate::fsutil::{read_optional, write_atomic};
-use crate::{empty_info, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel};
+use crate::{
+    effective_reasoning_efforts, effort_matches, empty_info, trim_url, AgentContext, AgentError,
+    AgentId, AgentInfo, AgentModel,
+};
 
 const PROVIDER_ID: &str = "agentx";
 const PROVIDER_NAME: &str = "AgentX";
@@ -23,7 +26,7 @@ struct CatalogModel {
     display_name: String,
     description: String,
     base_instructions: &'static str,
-    default_reasoning_level: String,
+    default_reasoning_level: Option<String>,
     supported_reasoning_levels: Vec<ReasoningLevel>,
     shell_type: &'static str,
     visibility: &'static str,
@@ -83,32 +86,33 @@ const REASONING_LEVELS: [(&str, &str); 5] = [
 ];
 
 fn reasoning_levels(model: &AgentModel) -> Vec<ReasoningLevel> {
-    let mut levels: Vec<(&'static str, &'static str)> = REASONING_LEVELS
+    let efforts = effective_reasoning_efforts(model);
+    REASONING_LEVELS
         .iter()
         .copied()
-        .filter(|(effort, _)| {
-            model
-                .reasoning_efforts
-                .iter()
-                .any(|value| value.eq_ignore_ascii_case(effort))
-        })
-        .collect();
-    if levels.is_empty() {
-        // 未配置或非推理模型沿用基础档位（含最高），保持 Codex 模型目录兼容
-        levels.extend(
-            REASONING_LEVELS
-                .iter()
-                .copied()
-                .filter(|(effort, _)| *effort != "xhigh"),
-        );
-    }
-    levels
-        .into_iter()
+        .filter(|(effort, _)| efforts.iter().any(|value| effort_matches(value, effort)))
         .map(|(effort, description)| ReasoningLevel {
             effort,
             description,
         })
         .collect()
+}
+
+fn effort_names(model: &AgentModel) -> Vec<&'static str> {
+    let efforts = effective_reasoning_efforts(model);
+    REASONING_LEVELS
+        .iter()
+        .copied()
+        .filter(|(effort, _)| efforts.iter().any(|value| effort_matches(value, effort)))
+        .map(|(effort, _)| effort)
+        .collect()
+}
+
+fn default_effort<'a>(levels: &'a [&'a str]) -> Option<&'a str> {
+    ["medium", "high"]
+        .into_iter()
+        .find(|wanted| levels.iter().any(|level| level == wanted))
+        .or_else(|| levels.first().copied())
 }
 
 fn build_catalog(models: &[AgentModel], selected: &str) -> ModelCatalog {
@@ -132,14 +136,10 @@ fn build_catalog(models: &[AgentModel], selected: &str) -> ModelCatalog {
         .enumerate()
         .map(|(index, model)| {
             let levels = reasoning_levels(model);
-            let default_reasoning_level = if levels.iter().any(|level| level.effort == "medium") {
-                "medium".to_string()
-            } else {
-                levels
-                    .first()
-                    .map(|level| level.effort.to_string())
-                    .unwrap_or_else(|| "medium".to_string())
-            };
+            let level_names: Vec<&str> = levels.iter().map(|level| level.effort).collect();
+            let default_reasoning_level =
+                default_effort(&level_names).map(|level| level.to_string());
+            let has_reasoning = !levels.is_empty();
             let context_window =
                 model.context_window.unwrap_or(128_000).min(u32::MAX as u64) as u32;
             let mut input_modalities = vec!["text"];
@@ -170,7 +170,7 @@ fn build_catalog(models: &[AgentModel], selected: &str) -> ModelCatalog {
                 service_tiers: Vec::new(),
                 supports_search_tool: model.has_capability("web_search"),
                 supports_parallel_tool_calls: true,
-                supports_reasoning_summaries: true,
+                supports_reasoning_summaries: has_reasoning,
             }
         })
         .collect();
@@ -184,6 +184,31 @@ fn parse_document(content: Option<&str>) -> Result<DocumentMut, AgentError> {
             .parse::<DocumentMut>()
             .map_err(|err| AgentError::config(format!("Codex config.toml 解析失败：{err}"))),
         None => Ok(DocumentMut::new()),
+    }
+}
+
+/// Keeps `model_reasoning_effort` valid for the selected model after switching.
+fn reconcile_effort(table: &mut Table, levels: &[&str]) {
+    let Some(current) = table
+        .get("model_reasoning_effort")
+        .and_then(Item::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+    else {
+        return;
+    };
+    if levels
+        .iter()
+        .any(|level| level.eq_ignore_ascii_case(&current))
+    {
+        return;
+    }
+    match default_effort(levels) {
+        Some(level) => table["model_reasoning_effort"] = value(level),
+        None => {
+            table.remove("model_reasoning_effort");
+        }
     }
 }
 
@@ -246,11 +271,18 @@ pub(crate) fn apply(
     let content = read_optional(&path)?;
     let mut doc = parse_document(content.as_deref())?;
     let active_profile = top_str(&doc, "profile");
+    let selected_levels: Option<Vec<&'static str>> = models
+        .iter()
+        .find(|item| item.id.trim() == model.trim())
+        .map(effort_names);
     let root = doc.as_table_mut();
 
     root["model_provider"] = value(PROVIDER_ID);
     root["model"] = value(model);
     root["model_catalog_json"] = value(catalog_ref(ctx));
+    if let Some(levels) = selected_levels.as_deref() {
+        reconcile_effort(root, levels);
+    }
 
     if !root.contains_key("model_providers") {
         root.insert("model_providers", Item::Table(Table::new()));
@@ -285,6 +317,9 @@ pub(crate) fn apply(
         {
             profile["model_provider"] = value(PROVIDER_ID);
             profile["model"] = value(model);
+            if let Some(levels) = selected_levels.as_deref() {
+                reconcile_effort(profile, levels);
+            }
         }
     }
 

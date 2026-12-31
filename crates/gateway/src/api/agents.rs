@@ -65,7 +65,7 @@ pub(super) async fn list_agents(State(state): State<AppState>) -> Json<Vec<Agent
 
 /// Rebuilds model catalogs of already-connected agents after providers change
 /// (order, models, metadata) so their pickers stay in sync with AgentX.
-pub(super) async fn resync_connected_agents(state: &AppState) {
+pub(crate) async fn resync_connected_agents(state: &AppState) {
     let cfg = state.config_snapshot().await;
     let models = enabled_agent_models_with_plugins(state, &cfg).await;
     let ctx = agent_context(state, &cfg).await;

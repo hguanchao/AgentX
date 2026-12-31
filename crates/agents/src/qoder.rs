@@ -4,7 +4,8 @@ use serde_json::{json, Map, Value};
 
 use crate::json_file::{read_object, write_object};
 use crate::{
-    empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
+    effective_reasoning_efforts, effort_matches, empty_info, ordered_models, trim_url,
+    AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
 };
 
 const PROVIDER_ID: &str = "agentx";
@@ -98,17 +99,11 @@ fn model_entry(model: &AgentModel) -> Value {
     capabilities.insert("vision".to_string(), Value::Bool(model.supports_image()));
     let mut levels: Vec<&str> = Vec::new();
     // 通用配置里可能有 off，Qoder 只接受能映射到思考强度的档位
+    let efforts = effective_reasoning_efforts(model);
     for level in QODER_REASONING_LEVELS {
-        if model
-            .reasoning_efforts
-            .iter()
-            .any(|effort| effort.eq_ignore_ascii_case(level))
-        {
+        if efforts.iter().any(|effort| effort_matches(effort, level)) {
             levels.push(level);
         }
-    }
-    if levels.is_empty() && model.has_capability("reasoning") {
-        levels.extend(["low", "medium", "high", "max"]);
     }
     if !levels.is_empty() {
         capabilities.insert(

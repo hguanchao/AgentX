@@ -26,8 +26,35 @@ struct BackupFile {
     content: Option<String>,
 }
 
-fn backup_path(ctx: &AgentContext, id: AgentId) -> PathBuf {
+pub(crate) fn backup_path(ctx: &AgentContext, id: AgentId) -> PathBuf {
     ctx.backup_dir.join(format!("{}.json", id.as_str()))
+}
+
+/// Agents whose config cannot store the selected model (the model is chosen per
+/// task in the app's own window) keep AgentX's choice in a small sidecar file.
+fn selection_path(ctx: &AgentContext, id: AgentId) -> PathBuf {
+    ctx.backup_dir.join(format!("{}.selection", id.as_str()))
+}
+
+pub(crate) fn selected_model(ctx: &AgentContext, id: AgentId) -> Option<String> {
+    let content = fs::read_to_string(selection_path(ctx, id)).ok()?;
+    let trimmed = content.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+pub(crate) fn save_selected_model(
+    ctx: &AgentContext,
+    id: AgentId,
+    model: &str,
+) -> Result<(), AgentError> {
+    let path = selection_path(ctx, id);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|err| AgentError::io(parent, err))?;
+        restrict_dir_permissions(parent);
+    }
+    write_atomic(&path, model)?;
+    restrict_file_permissions(&path);
+    Ok(())
 }
 
 pub(crate) fn backup_available(ctx: &AgentContext, id: AgentId) -> bool {
@@ -99,6 +126,7 @@ pub(crate) fn restore_backup(ctx: &AgentContext, id: AgentId) -> Result<(), Agen
         }
     }
     remove_if_exists(&path)?;
+    remove_if_exists(&selection_path(ctx, id))?;
     Ok(())
 }
 

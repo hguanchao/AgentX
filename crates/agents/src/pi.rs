@@ -1,13 +1,16 @@
 use std::path::PathBuf;
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::json_file::{read_object, write_object};
 use crate::{
-    empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
+    effective_reasoning_efforts, effort_matches, empty_info, ordered_models, trim_url,
+    AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
 };
 
 const PROVIDER_ID: &str = "agentx";
+/// Pi's extended thinking levels, in Pi's own order.
+const PI_THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 fn settings_path(ctx: &AgentContext) -> PathBuf {
     ctx.pi_dir.join("settings.json")
@@ -64,12 +67,41 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     Ok(info)
 }
 
+fn thinking_levels(efforts: &[String]) -> Option<Value> {
+    if efforts.is_empty() {
+        return None;
+    }
+    let mut levels = Map::new();
+    for level in PI_THINKING_LEVELS {
+        match efforts.iter().find(|effort| effort_matches(effort, level)) {
+            Some(effort) => {
+                // Pi maps its own level to the model's effort name; `off` is
+                // sent as the vendor-neutral "none".
+                let mapped = if level == "off" {
+                    "none".to_string()
+                } else {
+                    effort.clone()
+                };
+                levels.insert(level.to_string(), Value::String(mapped));
+            }
+            None => {
+                levels.insert(level.to_string(), Value::Null);
+            }
+        }
+    }
+    Some(Value::Object(levels))
+}
+
 fn model_entry(model: &AgentModel) -> Value {
+    let efforts = effective_reasoning_efforts(model);
     let mut entry = json!({
         "id": model.id,
         "name": model.id,
         "reasoning": model.supports_reasoning(),
     });
+    if let Some(levels) = thinking_levels(&efforts) {
+        entry["thinkingLevelMap"] = levels;
+    }
     if model.supports_image() {
         entry["input"] = json!(["text", "image"]);
     }

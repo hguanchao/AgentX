@@ -1,7 +1,11 @@
 use std::path::PathBuf;
 
 use crate::json_file;
-use crate::{empty_info, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
+use crate::{empty_info, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel};
+
+/// Claude Code asks an unknown model for at most 32K output unless told; it caps
+/// the value at 128K for such models.
+const CLAUDE_MAX_OUTPUT_TOKENS: u64 = 128_000;
 
 const CLAUDE_MODEL_ENV_KEYS: [&str; 7] = [
     "ANTHROPIC_MODEL",
@@ -40,7 +44,11 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     Ok(info)
 }
 
-pub(crate) fn apply(ctx: &AgentContext, model: &str) -> Result<(), AgentError> {
+pub(crate) fn apply(
+    ctx: &AgentContext,
+    model: &str,
+    models: &[AgentModel],
+) -> Result<(), AgentError> {
     let path = settings_path(ctx);
     let mut object = json_file::read_object(&path, "Claude Code settings.json")?;
     json_file::set_str(
@@ -62,5 +70,26 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str) -> Result<(), AgentError> {
         json_file::set_str(&mut object, &["env", key], model.to_string())?;
     }
     json_file::set_str(&mut object, &["model"], model.to_string())?;
+    if let Some(meta) = models.iter().find(|item| item.id.trim() == model.trim()) {
+        if let Some(context) = meta.context_window.filter(|value| *value > 0) {
+            json_file::set_str(
+                &mut object,
+                &["env", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"],
+                context.to_string(),
+            )?;
+        }
+        if let Some(output) = meta.max_output.filter(|value| *value > 0) {
+            let bounded = match meta.context_window.filter(|value| *value > 0) {
+                Some(context) => output.min(context),
+                None => output,
+            }
+            .min(CLAUDE_MAX_OUTPUT_TOKENS);
+            json_file::set_str(
+                &mut object,
+                &["env", "CLAUDE_CODE_MAX_OUTPUT_TOKENS"],
+                bounded.to_string(),
+            )?;
+        }
+    }
     json_file::write_object(&path, &object)
 }

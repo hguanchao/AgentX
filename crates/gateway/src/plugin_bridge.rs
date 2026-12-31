@@ -11,11 +11,11 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use agentx_config::ProviderConfig;
+use agentx_config::{ModelSettings, ProviderConfig, MODEL_REASONING_EFFORTS};
 use agentx_core::Protocol;
 use agentx_plugins::provider::{
-    model_protocol, npm_base, HostMessage, PluginProtocol, ProviderHost, ProviderModelView,
-    ProviderView,
+    model_protocol, npm_base, HostMessage, PluginProtocol, ProviderHost, ProviderModelSettings,
+    ProviderModelView, ProviderView,
 };
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
@@ -99,6 +99,74 @@ fn virtual_provider_id(provider_id: &str, proto: PluginProtocol) -> String {
     format!("plugin-{provider_id}-{}", proto.as_str())
 }
 
+/// Builds the model metadata a plugin provider's model exposes to agents and
+/// routing: the plugin catalog's context/output/input/reasoning fields answer
+/// when the user has not saved their own override for that model.
+fn plugin_model_settings(
+    model: &ProviderModelView,
+    override_settings: Option<&ProviderModelSettings>,
+) -> ModelSettings {
+    let input_types = if !model.inputs.is_empty() {
+        model.inputs.clone()
+    } else if model.image {
+        vec!["text".to_string(), "image".to_string()]
+    } else {
+        vec!["text".to_string()]
+    };
+    let capabilities = if model.reasoning {
+        vec!["tools".to_string(), "reasoning".to_string()]
+    } else {
+        vec!["tools".to_string()]
+    };
+    let mut reasoning_efforts: Vec<String> = Vec::new();
+    if model.reasoning {
+        for raw in &model.variants {
+            let value = if raw.eq_ignore_ascii_case("none") {
+                "off".to_string()
+            } else {
+                raw.trim().to_ascii_lowercase()
+            };
+            if MODEL_REASONING_EFFORTS.contains(&value.as_str())
+                && !reasoning_efforts.contains(&value)
+            {
+                reasoning_efforts.push(value);
+            }
+        }
+    }
+    let mut settings = ModelSettings {
+        context_window: (model.context > 0).then_some(model.context),
+        max_output: (model.output > 0).then_some(model.output),
+        input_types,
+        capabilities,
+        reasoning_efforts,
+        ..Default::default()
+    };
+    if let Some(over) = override_settings {
+        if over.context_window.is_some() {
+            settings.context_window = over.context_window;
+        }
+        if over.max_output.is_some() {
+            settings.max_output = over.max_output;
+        }
+        if over.price_input.is_some() {
+            settings.price_input = over.price_input;
+        }
+        if over.price_output.is_some() {
+            settings.price_output = over.price_output;
+        }
+        if !over.input_types.is_empty() {
+            settings.input_types = over.input_types.clone();
+        }
+        if !over.capabilities.is_empty() {
+            settings.capabilities = over.capabilities.clone();
+        }
+        if !over.reasoning_efforts.is_empty() {
+            settings.reasoning_efforts = over.reasoning_efforts.clone();
+        }
+    }
+    settings
+}
+
 /// Virtual providers for every provider plugin currently loaded, ready to be
 /// appended to `AppConfig::providers` for routing and model listing.
 pub(crate) async fn virtual_providers(state: &AppState) -> Vec<ProviderConfig> {
@@ -151,21 +219,8 @@ pub(crate) async fn virtual_providers(state: &AppState) -> Vec<ProviderConfig> {
                     model_names.push(agentx_name.clone());
                 }
                 model_map.insert(agentx_name.clone(), upstream);
-                if let Some(settings) = provider.model_settings.get(&model.id) {
-                    model_settings.insert(
-                        agentx_name,
-                        agentx_config::ModelSettings {
-                            protocol: None,
-                            context_window: settings.context_window,
-                            max_output: settings.max_output,
-                            price_input: settings.price_input,
-                            price_output: settings.price_output,
-                            input_types: settings.input_types.clone(),
-                            capabilities: settings.capabilities.clone(),
-                            reasoning_efforts: settings.reasoning_efforts.clone(),
-                        },
-                    );
-                }
+                let settings = plugin_model_settings(model, provider.model_settings.get(&model.id));
+                model_settings.insert(agentx_name, settings);
             }
             if model_names.is_empty() {
                 continue;
@@ -661,6 +716,51 @@ mod tests {
         assert_eq!(groups[0].1[0].id, "chat-1");
         assert_eq!(groups[1].0, PluginProtocol::Anthropic);
         assert_eq!(groups[1].1[0].id, "claude-1");
+    }
+
+    #[test]
+    fn plugin_model_settings_fall_back_to_catalog_metadata() {
+        let model = ProviderModelView {
+            id: "deepseek-v4".into(),
+            context: 1_048_576,
+            output: 384_000,
+            reasoning: true,
+            image: true,
+            inputs: vec!["text".into(), "image".into()],
+            variants: vec!["none".into(), "low".into(), "high".into(), "extra".into()],
+            ..Default::default()
+        };
+        let settings = plugin_model_settings(&model, None);
+        assert_eq!(settings.context_window, Some(1_048_576));
+        assert_eq!(settings.max_output, Some(384_000));
+        assert_eq!(settings.input_types, vec!["text", "image"]);
+        assert_eq!(settings.capabilities, vec!["tools", "reasoning"]);
+        assert_eq!(settings.reasoning_efforts, vec!["off", "low", "high"]);
+
+        // 用户覆盖优先，未覆盖的字段继续用插件目录值
+        let over = ProviderModelSettings {
+            context_window: Some(200_000),
+            reasoning_efforts: vec!["medium".into()],
+            ..Default::default()
+        };
+        let merged = plugin_model_settings(&model, Some(&over));
+        assert_eq!(merged.context_window, Some(200_000));
+        assert_eq!(merged.max_output, Some(384_000));
+        assert_eq!(merged.reasoning_efforts, vec!["medium"]);
+        assert_eq!(merged.capabilities, vec!["tools", "reasoning"]);
+
+        // 插件声明非推理模型时，即使名称像推理模型也不应被推断成推理模型
+        let plain = ProviderModelView {
+            id: "gpt-6-plain".into(),
+            context: 128_000,
+            reasoning: false,
+            ..Default::default()
+        };
+        let settings = plugin_model_settings(&plain, None);
+        assert_eq!(settings.context_window, Some(128_000));
+        assert_eq!(settings.input_types, vec!["text"]);
+        assert_eq!(settings.capabilities, vec!["tools"]);
+        assert!(settings.reasoning_efforts.is_empty());
     }
 
     #[test]

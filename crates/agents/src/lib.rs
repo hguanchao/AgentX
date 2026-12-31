@@ -268,6 +268,47 @@ impl AgentModel {
     }
 }
 
+pub(crate) const DEFAULT_REASONING_EFFORTS: [&str; 4] = ["low", "medium", "high", "max"];
+
+/// Canonical reasoning efforts for agent metadata. Explicit model settings win,
+/// including a lone `off` (thinking disabled only); when unset, reasoning models
+/// fall back to the default low/medium/high/max levels.
+pub(crate) fn effective_reasoning_efforts(model: &AgentModel) -> Vec<String> {
+    if !model.reasoning_efforts.is_empty() {
+        let mut out: Vec<String> = Vec::new();
+        for raw in &model.reasoning_efforts {
+            let value = raw.trim().to_ascii_lowercase();
+            if !value.is_empty() && !out.contains(&value) {
+                out.push(value);
+            }
+        }
+        return out;
+    }
+    if model.has_capability("reasoning") {
+        return DEFAULT_REASONING_EFFORTS
+            .iter()
+            .map(|value| (*value).to_string())
+            .collect();
+    }
+    Vec::new()
+}
+
+pub(crate) fn effort_matches(value: &str, level: &str) -> bool {
+    if value.eq_ignore_ascii_case(level) {
+        return true;
+    }
+    match level.to_ascii_lowercase().as_str() {
+        "off" | "none" => {
+            value.eq_ignore_ascii_case("off")
+                || value.eq_ignore_ascii_case("none")
+                || value.eq_ignore_ascii_case("disabled")
+        }
+        "low" => value.eq_ignore_ascii_case("light"),
+        "xhigh" => value.eq_ignore_ascii_case("extra_high"),
+        _ => false,
+    }
+}
+
 pub(crate) fn ordered_models(models: &[AgentModel], selected: &str) -> Vec<AgentModel> {
     let mut out: Vec<AgentModel> = Vec::new();
     let push = |out: &mut Vec<AgentModel>, mut model: AgentModel| {
@@ -284,32 +325,6 @@ pub(crate) fn ordered_models(models: &[AgentModel], selected: &str) -> Vec<Agent
     let selected = selected.trim();
     if !selected.is_empty() {
         push(&mut out, AgentModel::simple(selected));
-    }
-    out
-}
-
-/// Selected model first, then the rest in the given order (for agents that encode
-/// the active model by position, such as ZCode and WorkBuddy).
-pub(crate) fn ordered_models_selected_first(
-    models: &[AgentModel],
-    selected: &str,
-) -> Vec<AgentModel> {
-    let mut out: Vec<AgentModel> = Vec::new();
-    let push = |out: &mut Vec<AgentModel>, mut model: AgentModel| {
-        let trimmed = model.id.trim().to_string();
-        if trimmed.is_empty() || out.iter().any(|item| item.id == trimmed) {
-            return;
-        }
-        model.id = trimmed;
-        out.push(model);
-    };
-    let selected = selected.trim();
-    match models.iter().find(|item| item.id.trim() == selected) {
-        Some(found) => push(&mut out, found.clone()),
-        None => push(&mut out, AgentModel::simple(selected)),
-    }
-    for model in models {
-        push(&mut out, model.clone());
     }
     out
 }
@@ -371,7 +386,13 @@ pub fn connect_agent_with_catalog(
 
     let files = agent_files(ctx, id);
     backup::ensure_backup(ctx, id, &files)?;
-    if let Err(err) = apply_agent(ctx, id, model, models) {
+    let applied = apply_agent(ctx, id, model, models).and_then(|()| {
+        if matches!(id, AgentId::ZCode | AgentId::WorkBuddy) {
+            backup::save_selected_model(ctx, id, model)?;
+        }
+        Ok(())
+    });
+    if let Err(err) = applied {
         let _ = backup::restore_backup(ctx, id);
         return Err(err);
     }
@@ -447,7 +468,7 @@ fn apply_agent(
     models: &[AgentModel],
 ) -> Result<(), AgentError> {
     match id {
-        AgentId::ClaudeCode => claude::apply(ctx, model),
+        AgentId::ClaudeCode => claude::apply(ctx, model, models),
         AgentId::Codex => codex::apply(ctx, model, models),
         AgentId::GeminiCli => gemini::apply(ctx, model),
         AgentId::Pi => pi::apply(ctx, model, models),
@@ -509,6 +530,27 @@ mod tests {
             fs::create_dir_all(parent).unwrap();
         }
         fs::write(path, content).unwrap();
+    }
+
+    fn test_model(
+        id: &str,
+        context: Option<u64>,
+        max_output: Option<u64>,
+        inputs: &[&str],
+        capabilities: &[&str],
+        efforts: &[&str],
+    ) -> AgentModel {
+        AgentModel {
+            id: id.to_string(),
+            context_window: context,
+            max_output,
+            input_types: inputs.iter().map(|item| (*item).to_string()).collect(),
+            capabilities: capabilities
+                .iter()
+                .map(|item| (*item).to_string())
+                .collect(),
+            reasoning_efforts: efforts.iter().map(|item| (*item).to_string()).collect(),
+        }
     }
 
     #[test]
@@ -574,6 +616,34 @@ mod tests {
     }
 
     #[test]
+    fn claude_writes_context_and_output_limits_for_unknown_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(&dir);
+        let models = vec![test_model(
+            "demo/reasoner",
+            Some(1_000_000),
+            Some(384_000),
+            &["text", "image"],
+            &["tools", "reasoning"],
+            &["low", "medium", "high", "max"],
+        )];
+        let info =
+            connect_agent_with_catalog(&ctx, "claude-code", "demo/reasoner", &models).unwrap();
+        assert!(info.connected);
+        let path = ctx.claude_dir.join("settings.json");
+        let document: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(document["model"], "demo/reasoner");
+        assert_eq!(document["env"]["ANTHROPIC_MODEL"], "demo/reasoner");
+        assert_eq!(document["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "1000000");
+        // Claude Code caps unknown models at 128K output and 32K without this env
+        assert_eq!(document["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "128000");
+        let restored = disconnect_agent(&ctx, "claude-code").unwrap();
+        assert!(!restored.connected);
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn codex_connects_preserves_toml_comments_and_restores() {
         let dir = tempfile::tempdir().unwrap();
         let ctx = test_ctx(&dir);
@@ -584,12 +654,25 @@ mod tests {
         let other_catalog = ctx.codex_dir.join("magpie-models.json");
         write(&other_catalog, "{\"models\":[]}\n");
         let models = vec![
-            "alias-model".to_string(),
-            "deepseek-chat".to_string(),
-            "deepseek-chat".to_string(),
+            test_model(
+                "alias-model",
+                Some(128_000),
+                Some(16_000),
+                &["text"],
+                &["tools"],
+                &[],
+            ),
+            test_model(
+                "deepseek-chat",
+                Some(922_000),
+                Some(128_000),
+                &["text", "image"],
+                &["tools", "reasoning"],
+                &["low", "medium", "high", "max"],
+            ),
         ];
 
-        let info = connect_agent_with_models(&ctx, "codex", "alias-model", &models).unwrap();
+        let info = connect_agent_with_catalog(&ctx, "codex", "alias-model", &models).unwrap();
         assert!(info.detected);
         assert!(info.connected);
         assert_eq!(info.model.as_deref(), Some("alias-model"));
@@ -640,23 +723,49 @@ mod tests {
             assert_eq!(entry["truncation_policy"]["mode"], "tokens");
             assert_eq!(entry["truncation_policy"]["limit"], 10000);
             assert!(entry["experimental_supported_tools"].is_array());
-            assert!(entry["supported_reasoning_levels"]
-                .as_array()
-                .is_some_and(|levels| !levels.is_empty()));
             assert_eq!(entry["effective_context_window_percent"], 95);
         }
+        // 非推理模型不再强行给出推理档位
+        assert_eq!(
+            entries[0]["supported_reasoning_levels"],
+            serde_json::json!([])
+        );
+        assert!(entries[0]["default_reasoning_level"].is_null());
+        assert_eq!(entries[0]["supports_reasoning_summaries"], false);
+        assert_eq!(entries[0]["context_window"], 128_000);
+        assert_eq!(entries[0]["input_modalities"], serde_json::json!(["text"]));
+        // 推理模型按配置档位输出并带上下文与图片能力
+        assert_eq!(
+            entries[1]["supported_reasoning_levels"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|level| level["effort"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            vec!["low", "medium", "high", "max"]
+        );
+        assert_eq!(entries[1]["default_reasoning_level"], "medium");
+        assert_eq!(entries[1]["supports_reasoning_summaries"], true);
+        assert_eq!(entries[1]["context_window"], 922_000);
+        assert_eq!(
+            entries[1]["input_modalities"],
+            serde_json::json!(["text", "image"])
+        );
         assert_eq!(
             fs::read_to_string(&other_catalog).unwrap(),
             "{\"models\":[]}\n"
         );
 
         // Switching models rewrites the catalog keeps the original backup.
-        let switched = connect_agent_with_models(&ctx, "codex", "deepseek-chat", &models).unwrap();
+        let switched = connect_agent_with_catalog(&ctx, "codex", "deepseek-chat", &models).unwrap();
         assert_eq!(switched.model.as_deref(), Some("deepseek-chat"));
         assert!(switched.backup_available);
         let catalog: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&catalog_path).unwrap()).unwrap();
         assert_eq!(catalog["models"].as_array().unwrap().len(), 2);
+        // 模型顺序仍与供应商顺序一致，不因切换当前模型而重排
+        assert_eq!(catalog["models"][0]["slug"], "alias-model");
+        assert_eq!(catalog["models"][1]["slug"], "deepseek-chat");
 
         let restored = disconnect_agent(&ctx, "codex").unwrap();
         assert!(!restored.connected);
@@ -666,6 +775,57 @@ mod tests {
             fs::read_to_string(&other_catalog).unwrap(),
             "{\"models\":[]}\n"
         );
+    }
+
+    #[test]
+    fn codex_reconciles_model_reasoning_effort_on_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(&dir);
+        let path = ctx.codex_dir.join("config.toml");
+        let original = "model = \"gpt-5\"\nprofile = \"fast\"\nmodel_reasoning_effort = \"xhigh\"\n\n[profiles.fast]\nmodel = \"gpt-5\"\nmodel_reasoning_effort = \"xhigh\"\n";
+        write(&path, original);
+        let models = vec![
+            test_model(
+                "demo/reasoner",
+                Some(256_000),
+                Some(64_000),
+                &["text"],
+                &["tools", "reasoning"],
+                &["low", "medium", "high", "max"],
+            ),
+            test_model(
+                "demo/plain",
+                Some(128_000),
+                Some(16_000),
+                &["text"],
+                &["tools"],
+                &[],
+            ),
+        ];
+
+        let switched = connect_agent_with_catalog(&ctx, "codex", "demo/reasoner", &models).unwrap();
+        assert_eq!(switched.model.as_deref(), Some("demo/reasoner"));
+        let text = fs::read_to_string(&path).unwrap();
+        let parsed: toml_edit::DocumentMut = text.parse().unwrap();
+        assert_eq!(parsed["model_reasoning_effort"].as_str(), Some("medium"));
+        assert_eq!(
+            parsed["profiles"]["fast"]["model_reasoning_effort"].as_str(),
+            Some("medium")
+        );
+
+        let switched = connect_agent_with_catalog(&ctx, "codex", "demo/plain", &models).unwrap();
+        assert_eq!(switched.model.as_deref(), Some("demo/plain"));
+        let text = fs::read_to_string(&path).unwrap();
+        let parsed: toml_edit::DocumentMut = text.parse().unwrap();
+        assert!(parsed.get("model_reasoning_effort").is_none());
+        assert!(parsed["profiles"]["fast"]
+            .get("model_reasoning_effort")
+            .is_none());
+        assert!(text.contains("profile = \"fast\""));
+
+        let restored = disconnect_agent(&ctx, "codex").unwrap();
+        assert!(!restored.connected);
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
     }
 
     #[test]
@@ -717,9 +877,26 @@ mod tests {
         let original_models = "{\"providers\":{\"openai\":{\"name\":\"OpenAI\",\"baseUrl\":\"https://api.openai.com/v1\",\"api\":\"openai-completions\",\"models\":[{\"id\":\"gpt-5\"}]}}}\n";
         write(&settings, original_settings);
         write(&models_path, original_models);
-        let models = vec!["alias-model".to_string(), "deepseek-chat".to_string()];
+        let models = vec![
+            test_model(
+                "alias-model",
+                Some(200_000),
+                Some(64_000),
+                &["text"],
+                &["tools"],
+                &[],
+            ),
+            test_model(
+                "deepseek-chat",
+                Some(922_000),
+                Some(128_000),
+                &["text", "image"],
+                &["tools", "reasoning"],
+                &["off", "low", "high", "max"],
+            ),
+        ];
 
-        let info = connect_agent_with_models(&ctx, "pi", "alias-model", &models).unwrap();
+        let info = connect_agent_with_catalog(&ctx, "pi", "alias-model", &models).unwrap();
         assert!(info.detected && info.connected && info.backup_available);
         assert_eq!(info.model.as_deref(), Some("alias-model"));
         assert_eq!(info.base_url.as_deref(), Some("http://127.0.0.1:3426/v1"));
@@ -738,13 +915,32 @@ mod tests {
             models_json["providers"]["agentx"]["apiKey"],
             "agentx-test-key-01234567"
         );
+        let entries = models_json["providers"]["agentx"]["models"]
+            .as_array()
+            .unwrap();
+        assert_eq!(entries[0]["id"], "alias-model");
+        assert_eq!(entries[0]["reasoning"], false);
+        assert!(entries[0].get("thinkingLevelMap").is_none());
+        assert_eq!(entries[0]["contextWindow"], 200_000);
+        assert_eq!(entries[0]["maxTokens"], 64_000);
+        assert!(entries[0].get("input").is_none());
+        assert_eq!(entries[1]["id"], "deepseek-chat");
+        assert_eq!(entries[1]["reasoning"], true);
+        assert_eq!(entries[1]["contextWindow"], 922_000);
+        assert_eq!(entries[1]["maxTokens"], 128_000);
+        assert_eq!(entries[1]["input"], serde_json::json!(["text", "image"]));
+        // thinkingLevelMap 精确控制 Pi 的 /thinking 可选项：不支持中档与 xhigh
         assert_eq!(
-            models_json["providers"]["agentx"]["models"][0]["id"],
-            "alias-model"
-        );
-        assert_eq!(
-            models_json["providers"]["agentx"]["models"][1]["id"],
-            "deepseek-chat"
+            entries[1]["thinkingLevelMap"],
+            serde_json::json!({
+                "off": "none",
+                "minimal": null,
+                "low": "low",
+                "medium": null,
+                "high": "high",
+                "xhigh": null,
+                "max": "max"
+            })
         );
         assert_eq!(models_json["providers"]["openai"]["name"], "OpenAI");
 
@@ -756,19 +952,20 @@ mod tests {
         assert_eq!(settings_json["enabledModels"][0], "openai/*");
         assert_eq!(settings_json["enabledModels"][1], "agentx/alias-model");
 
-        let switched = connect_agent_with_models(&ctx, "pi", "deepseek-chat", &models).unwrap();
+        let switched = connect_agent_with_catalog(&ctx, "pi", "deepseek-chat", &models).unwrap();
         assert_eq!(switched.model.as_deref(), Some("deepseek-chat"));
         let models_json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&models_path).unwrap()).unwrap();
+        let entries = models_json["providers"]["agentx"]["models"]
+            .as_array()
+            .unwrap();
         // 切换模型不再改变模型目录顺序，仍按传入的供应商顺序排列
-        assert_eq!(
-            models_json["providers"]["agentx"]["models"][0]["id"],
-            "alias-model"
-        );
-        assert_eq!(
-            models_json["providers"]["agentx"]["models"][1]["id"],
-            "deepseek-chat"
-        );
+        assert_eq!(entries[0]["id"], "alias-model");
+        assert_eq!(entries[1]["id"], "deepseek-chat");
+        let settings_json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(settings_json["defaultModel"], "deepseek-chat");
+        assert_eq!(settings_json["enabledModels"][2], "agentx/deepseek-chat");
 
         let restored = disconnect_agent(&ctx, "pi").unwrap();
         assert!(!restored.connected);
@@ -783,9 +980,26 @@ mod tests {
         let settings = ctx.qoder_dir.join("settings.json");
         let original = "{\"providers\":{\"deepseek\":{\"displayName\":\"DeepSeek\"}},\"model\":{\"name\":\"deepseek-chat\",\"reasoningEffort\":\"high\"},\"ui\":{\"theme\":\"dark\"}}\n";
         write(&settings, original);
-        let models = vec!["alias-model".to_string(), "deepseek-chat".to_string()];
+        let models = vec![
+            test_model(
+                "alias-model",
+                Some(200_000),
+                Some(64_000),
+                &["text"],
+                &["tools", "reasoning"],
+                &["low", "medium", "high", "max"],
+            ),
+            test_model(
+                "deepseek-chat",
+                Some(128_000),
+                Some(32_000),
+                &["text"],
+                &["tools"],
+                &[],
+            ),
+        ];
 
-        let info = connect_agent_with_models(&ctx, "qoder", "alias-model", &models).unwrap();
+        let info = connect_agent_with_catalog(&ctx, "qoder", "alias-model", &models).unwrap();
         assert!(info.detected && info.connected && info.backup_available);
         assert_eq!(info.model.as_deref(), Some("alias-model"));
         assert_eq!(info.base_url.as_deref(), Some("http://127.0.0.1:3426/v1"));
@@ -803,19 +1017,31 @@ mod tests {
             "agentx-test-key-01234567"
         );
         assert_eq!(json["providers"]["agentx"]["model"], "alias-model");
+        let entries = json["providers"]["agentx"]["models"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0]["model"], "alias-model");
+        assert_eq!(entries[1]["model"], "deepseek-chat");
+        assert_eq!(entries[0]["contextWindow"], 200_000);
+        assert_eq!(entries[0]["maxOutputTokens"], 64_000);
         assert_eq!(
-            json["providers"]["agentx"]["models"]
-                .as_array()
-                .unwrap()
-                .len(),
-            2
+            entries[0]["capabilities"]["thinking"]["supportedEffortLevels"],
+            serde_json::json!(["low", "medium", "high", "max"])
         );
+        assert!(entries[1]["capabilities"].get("thinking").is_none());
         assert_eq!(json["model"]["name"], "agentx/alias-model");
         assert_eq!(json["model"]["reasoningEffort"], "high");
         assert_eq!(json["ui"]["theme"], "dark");
 
-        let switched = connect_agent_with_models(&ctx, "qoder", "deepseek-chat", &models).unwrap();
+        let switched = connect_agent_with_catalog(&ctx, "qoder", "deepseek-chat", &models).unwrap();
         assert_eq!(switched.model.as_deref(), Some("deepseek-chat"));
+        let json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(json["model"]["name"], "agentx/deepseek-chat");
+        assert_eq!(json["providers"]["agentx"]["model"], "deepseek-chat");
+        // 切换当前模型不改变目录顺序，仍按供应商顺序排列
+        let entries = json["providers"]["agentx"]["models"].as_array().unwrap();
+        assert_eq!(entries[0]["model"], "alias-model");
+        assert_eq!(entries[1]["model"], "deepseek-chat");
         let restored = disconnect_agent(&ctx, "qoder").unwrap();
         assert!(!restored.connected);
         assert_eq!(fs::read_to_string(&settings).unwrap(), original);
@@ -825,20 +1051,31 @@ mod tests {
     fn qoder_writes_reasoning_and_context_metadata() {
         let dir = tempfile::tempdir().unwrap();
         let ctx = test_ctx(&dir);
-        let models = vec![AgentModel {
-            id: "qingxiang/gpt-6.2-sol".to_string(),
-            context_window: Some(922_000),
-            max_output: Some(128_000),
-            input_types: vec!["text".to_string(), "image".to_string()],
-            capabilities: vec!["tools".to_string(), "reasoning".to_string()],
-            reasoning_efforts: vec![
-                "off".to_string(),
-                "low".to_string(),
-                "medium".to_string(),
-                "high".to_string(),
-                "max".to_string(),
-            ],
-        }];
+        let models = vec![
+            AgentModel {
+                id: "qingxiang/gpt-6.2-sol".to_string(),
+                context_window: Some(922_000),
+                max_output: Some(128_000),
+                input_types: vec!["text".to_string(), "image".to_string()],
+                capabilities: vec!["tools".to_string(), "reasoning".to_string()],
+                reasoning_efforts: vec![
+                    "off".to_string(),
+                    "low".to_string(),
+                    "medium".to_string(),
+                    "high".to_string(),
+                    "max".to_string(),
+                ],
+            },
+            // 仅允许关闭思考的模型不应被 Qoder 强行补成思考模型
+            test_model(
+                "qingxiang/off-only",
+                Some(128_000),
+                Some(16_000),
+                &["text"],
+                &["tools", "reasoning"],
+                &["off"],
+            ),
+        ];
         let info =
             connect_agent_with_catalog(&ctx, "qoder", "qingxiang/gpt-6.2-sol", &models).unwrap();
         assert!(info.connected);
@@ -860,6 +1097,9 @@ mod tests {
             entry["capabilities"]["thinking"]["requiresBudgetForEnabled"],
             false
         );
+        let off_only = &json["providers"]["agentx"]["models"][1];
+        assert_eq!(off_only["model"], "qingxiang/off-only");
+        assert!(off_only["capabilities"].get("thinking").is_none());
     }
 
     #[test]
@@ -871,9 +1111,26 @@ mod tests {
         let original =
             "{\"provider\":{\"openai\":{\"kind\":\"openai\",\"options\":{\"apiKey\":\"k\"}}}}\n";
         write(&config, original);
-        let models = vec!["alias-model".to_string(), "deepseek-chat".to_string()];
+        let models = vec![
+            test_model(
+                "alias-model",
+                Some(128_000),
+                Some(16_000),
+                &["text"],
+                &["tools"],
+                &[],
+            ),
+            test_model(
+                "deepseek-chat",
+                Some(128_000),
+                Some(64_000),
+                &["text", "image"],
+                &["tools", "reasoning"],
+                &["low", "medium", "high", "max"],
+            ),
+        ];
 
-        let info = connect_agent_with_models(&ctx, "zcode", "alias-model", &models).unwrap();
+        let info = connect_agent_with_catalog(&ctx, "zcode", "alias-model", &models).unwrap();
         assert!(info.detected && info.connected && info.backup_available);
         assert_eq!(info.config_files.len(), 2);
         assert_eq!(info.model.as_deref(), Some("alias-model"));
@@ -910,28 +1167,103 @@ mod tests {
             provider_rules[0]["config"]["api"]["baseUrl"],
             "http://127.0.0.1:3426"
         );
-        assert_eq!(provider_rules[0]["config"]["modelOrder"][0], "alias-model");
+        assert_eq!(
+            provider_rules[0]["config"]["modelOrder"],
+            serde_json::json!(["alias-model", "deepseek-chat"])
+        );
         let model_rules = rules_json["config"]["modelConfigRules"]["providerModelRules"]
             .as_array()
             .unwrap();
         assert_eq!(model_rules.len(), 2);
         assert_eq!(model_rules[0]["modelId"], "alias-model");
+        assert_eq!(model_rules[1]["modelId"], "deepseek-chat");
 
-        let switched = connect_agent_with_models(&ctx, "zcode", "deepseek-chat", &models).unwrap();
+        let switched = connect_agent_with_catalog(&ctx, "zcode", "deepseek-chat", &models).unwrap();
         assert_eq!(switched.model.as_deref(), Some("deepseek-chat"));
         let rules_json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&provider_config).unwrap()).unwrap();
-        // ZCode 用顺序表示当前模型：选中的模型排在首位
+        // 目录顺序仍按供应商顺序排列，当前模型记录在侧车文件中
         assert_eq!(
-            rules_json["config"]["providerConfigRules"]["providerRules"][0]["config"]["modelOrder"]
-                [0],
-            "deepseek-chat"
+            rules_json["config"]["providerConfigRules"]["providerRules"][0]["config"]["modelOrder"],
+            serde_json::json!(["alias-model", "deepseek-chat"])
+        );
+        assert_eq!(
+            backup::selected_model(&ctx, AgentId::ZCode).as_deref(),
+            Some("deepseek-chat")
         );
 
         let restored = disconnect_agent(&ctx, "zcode").unwrap();
         assert!(!restored.connected);
         assert_eq!(fs::read_to_string(&config).unwrap(), original);
         assert!(!provider_config.exists());
+        assert!(backup::selected_model(&ctx, AgentId::ZCode).is_none());
+    }
+
+    #[test]
+    fn zcode_writes_reasoning_levels_and_provider_options() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(&dir);
+        let models = vec![test_model(
+            "demo/reasoner",
+            Some(1_000_000),
+            Some(384_000),
+            &["text", "image", "video"],
+            &["tools", "reasoning"],
+            &["off", "low", "high", "max"],
+        )];
+        let info = connect_agent_with_catalog(&ctx, "zcode", "demo/reasoner", &models).unwrap();
+        assert!(info.connected);
+        let config: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(ctx.zcode_dir.join("v2").join("config.json")).unwrap(),
+        )
+        .unwrap();
+        let entry = &config["provider"]["agentx"]["models"]["demo/reasoner"];
+        assert_eq!(entry["limit"]["context"], 1_000_000);
+        assert_eq!(entry["limit"]["output"], 384_000);
+        assert_eq!(
+            entry["modalities"]["input"],
+            serde_json::json!(["text", "image", "video"])
+        );
+        assert_eq!(
+            entry["reasoning"]["levels"],
+            serde_json::json!(["disabled", "low", "high", "max"])
+        );
+        assert_eq!(entry["reasoning"]["defaultLevel"], "high");
+        assert_eq!(
+            entry["reasoning"]["providerOptionsByLevel"]["disabled"],
+            serde_json::json!({"thinking": {"type": "disabled"}})
+        );
+        assert_eq!(
+            entry["reasoning"]["providerOptionsByLevel"]["low"],
+            serde_json::json!({"thinking": {"type": "enabled", "budget_tokens": 4096}})
+        );
+        assert_eq!(
+            entry["reasoning"]["providerOptionsByLevel"]["high"],
+            serde_json::json!({"thinking": {"type": "enabled", "budget_tokens": 24000}})
+        );
+        assert_eq!(
+            entry["reasoning"]["providerOptionsByLevel"]["max"],
+            serde_json::json!({"thinking": {"type": "enabled", "budget_tokens": 32000}})
+        );
+
+        let rules: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(ctx.zcode_dir.join("v2").join("provider_config.json")).unwrap(),
+        )
+        .unwrap();
+        let rule = &rules["config"]["modelConfigRules"]["providerModelRules"][0];
+        assert_eq!(rule["config"]["properties"]["contextWindow"], 1_000_000);
+        assert_eq!(
+            rule["config"]["properties"]["inputFormat"]["supportsImage"],
+            true
+        );
+        assert_eq!(
+            rule["config"]["optionSpecs"]["maxOutputTokens"]["max"],
+            384_000
+        );
+        assert_eq!(
+            rule["config"]["optionSpecs"]["reasoningLevel"]["values"],
+            serde_json::json!(["disabled", "low", "high", "max"])
+        );
     }
 
     #[test]
@@ -941,9 +1273,26 @@ mod tests {
         let path = ctx.workbuddy_dir.join("models.json");
         let original = "[{\"id\":\"local/llama\",\"name\":\"Llama\",\"vendor\":\"local\",\"apiKey\":\"local-key\",\"url\":\"http://localhost:11434/v1/chat/completions\"}]\n";
         write(&path, original);
-        let models = vec!["alias-model".to_string(), "deepseek-chat".to_string()];
+        let models = vec![
+            test_model(
+                "alias-model",
+                Some(128_000),
+                Some(16_000),
+                &["text"],
+                &["tools"],
+                &[],
+            ),
+            test_model(
+                "deepseek-chat",
+                Some(1_048_576),
+                Some(384_000),
+                &["text", "image"],
+                &["tools", "reasoning"],
+                &["off", "low", "high", "max"],
+            ),
+        ];
 
-        let info = connect_agent_with_models(&ctx, "workbuddy", "alias-model", &models).unwrap();
+        let info = connect_agent_with_catalog(&ctx, "workbuddy", "alias-model", &models).unwrap();
         assert!(info.detected && info.connected && info.backup_available);
         assert_eq!(info.model.as_deref(), Some("alias-model"));
         assert_eq!(
@@ -961,32 +1310,63 @@ mod tests {
         assert_eq!(list[1]["url"], "http://127.0.0.1:3426/v1/chat/completions");
         assert_eq!(list[1]["supportsToolCall"], true);
         assert_eq!(list[1]["maxInputTokens"], 128000);
+        assert!(list[1].get("contextWindow").is_none());
+        assert_eq!(list[1]["supportsReasoning"], false);
+        assert!(list[1].get("reasoning").is_none());
         assert_eq!(list[2]["id"], "deepseek-chat");
+        assert_eq!(list[2]["maxInputTokens"], 1_048_576);
+        assert_eq!(list[2]["maxOutputTokens"], 384_000);
+        assert_eq!(list[2]["supportsImages"], true);
+        assert_eq!(list[2]["supportsReasoning"], true);
+        // 上下文超过 200K 时提供上下文大小选择，默认用完整窗口
+        assert_eq!(
+            list[2]["contextWindow"],
+            serde_json::json!({
+                "supportedLengths": [200000, 1_048_576],
+                "defaultLength": 1_048_576
+            })
+        );
+        assert_eq!(
+            list[2]["reasoning"],
+            serde_json::json!({
+                "supportedEfforts": ["low", "high", "max"],
+                "canDisableThinking": true,
+                "defaultEffort": "high"
+            })
+        );
 
         let switched =
-            connect_agent_with_models(&ctx, "workbuddy", "deepseek-chat", &models).unwrap();
+            connect_agent_with_catalog(&ctx, "workbuddy", "deepseek-chat", &models).unwrap();
         assert_eq!(switched.model.as_deref(), Some("deepseek-chat"));
         let entries: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         let list = entries.as_array().unwrap();
         assert_eq!(list.len(), 3);
         assert_eq!(list[0]["id"], "local/llama");
-        // WorkBuddy 用首个 AgentX 条目表示当前模型：选中的模型排在首位
-        assert_eq!(list[1]["id"], "deepseek-chat");
-        assert_eq!(list[2]["id"], "alias-model");
+        // 模型目录顺序保持供应商顺序，当前模型由侧车文件记录
+        assert_eq!(list[1]["id"], "alias-model");
+        assert_eq!(list[2]["id"], "deepseek-chat");
+        assert_eq!(
+            backup::selected_model(&ctx, AgentId::WorkBuddy).as_deref(),
+            Some("deepseek-chat")
+        );
 
         let restored = disconnect_agent(&ctx, "workbuddy").unwrap();
         assert!(!restored.connected);
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        assert!(backup::selected_model(&ctx, AgentId::WorkBuddy).is_none());
 
         let original_object = "{\n  \"version\": 1,\n  \"models\": [],\n  \"availableModels\": [\"local/llama\"]\n}\n";
         write(&path, original_object);
-        let info = connect_agent_with_models(&ctx, "workbuddy", "alias-model", &models).unwrap();
+        let info = connect_agent_with_catalog(&ctx, "workbuddy", "alias-model", &models).unwrap();
         assert!(info.connected);
         let json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(json["version"], 1);
-        assert_eq!(json["models"].as_array().unwrap().len(), 2);
+        let entries = json["models"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0]["id"], "alias-model");
+        assert_eq!(entries[1]["id"], "deepseek-chat");
         assert_eq!(
             json["availableModels"],
             serde_json::json!(["local/llama", "alias-model", "deepseek-chat"])

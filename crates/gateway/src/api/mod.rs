@@ -1,6 +1,6 @@
 //! Management API, gateway auth middleware, and shared helpers.
 
-mod agents;
+pub(crate) mod agents;
 mod backup;
 mod providers;
 mod security_api;
@@ -281,19 +281,27 @@ fn enabled_agent_models_with_plugin_providers(
         for model in &provider.models {
             push_provider_model(&mut out, provider, model, false);
         }
-        for alias in provider.model_map.keys() {
-            push_provider_model(&mut out, provider, alias, false);
-        }
+        push_provider_aliases(&mut out, provider, false);
     }
     for provider in plugin_providers.iter().filter(|provider| provider.enabled) {
         for model in &provider.models {
             push_provider_model(&mut out, provider, model, true);
         }
-        for alias in provider.model_map.keys() {
-            push_provider_model(&mut out, provider, alias, true);
-        }
+        push_provider_aliases(&mut out, provider, true);
     }
     out
+}
+
+fn push_provider_aliases(
+    out: &mut Vec<AgentModel>,
+    provider: &agentx_config::ProviderConfig,
+    qualified: bool,
+) {
+    let mut aliases: Vec<&String> = provider.model_map.keys().collect();
+    aliases.sort();
+    for alias in aliases {
+        push_provider_model(out, provider, alias, qualified);
+    }
 }
 
 /// 已启用模型的 ID 列表（`/v1/models` 与旧版 Agent 接入使用）。

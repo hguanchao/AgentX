@@ -237,7 +237,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
       if (!provider.enabled) continue
       const candidates = [
         ...(provider.modelNames ?? []),
-        ...Object.keys(provider.modelMap ?? {}),
+        ...Object.keys(provider.modelMap ?? {}).sort(),
       ]
       for (const candidate of candidates) {
         const id = candidate.trim()

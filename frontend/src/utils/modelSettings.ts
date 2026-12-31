@@ -163,8 +163,8 @@ export function draftFromPluginModel(
     (catalog?.capabilities?.length
       ? catalog.capabilities
       : model.reasoning
-        ? ['reasoning']
-        : [])
+        ? ['tools', 'reasoning']
+        : ['tools'])
   const variants = model.variants
     .map((variant) => (variant === 'none' ? 'off' : variant))
     .filter((variant) => MODEL_REASONING_VALUES.includes(variant))
