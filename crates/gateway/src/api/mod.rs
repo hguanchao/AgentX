@@ -9,9 +9,10 @@ mod settings;
 mod usage;
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
+use agentx_agents::AgentModel;
 use agentx_config::ModelSettings;
-use agentx_core::ir::unique_models;
 use agentx_core::Protocol;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
@@ -19,6 +20,7 @@ use axum::middleware::{self, Next};
 use axum::response::{Json, Response};
 use axum::routing::{get, patch, post};
 use axum::Router;
+use regex::Regex;
 use serde_json::{json, Value};
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
@@ -261,37 +263,144 @@ async fn list_models(State(state): State<AppState>) -> Json<Value> {
 
 /// 已启用供应商的模型与别名（`供应商ID/模型ID`）+ 已登录插件供应商的虚拟模型，
 /// 供 `/v1/models` 与内置 Agent 接入写入模型目录共用。
+async fn enabled_agent_models_with_plugins(
+    state: &AppState,
+    cfg: &agentx_config::AppConfig,
+) -> Vec<AgentModel> {
+    let plugin_providers = crate::plugin_bridge::virtual_providers(state).await;
+    enabled_agent_models_with_plugin_providers(cfg, &plugin_providers)
+}
+
+fn enabled_agent_models_with_plugin_providers(
+    cfg: &agentx_config::AppConfig,
+    plugin_providers: &[agentx_config::ProviderConfig],
+) -> Vec<AgentModel> {
+    let mut out: Vec<AgentModel> = Vec::new();
+    for provider in cfg.providers.iter().filter(|provider| provider.enabled) {
+        for model in &provider.models {
+            push_provider_model(&mut out, provider, model, false);
+        }
+        for alias in provider.model_map.keys() {
+            push_provider_model(&mut out, provider, alias, false);
+        }
+    }
+    for provider in plugin_providers.iter().filter(|provider| provider.enabled) {
+        for model in &provider.models {
+            push_provider_model(&mut out, provider, model, true);
+        }
+        for alias in provider.model_map.keys() {
+            push_provider_model(&mut out, provider, alias, true);
+        }
+    }
+    out
+}
+
+/// 已启用模型的 ID 列表（`/v1/models` 与旧版 Agent 接入使用）。
 async fn enabled_models_with_plugins(
     state: &AppState,
     cfg: &agentx_config::AppConfig,
 ) -> Vec<String> {
-    let plugin_providers = crate::plugin_bridge::virtual_providers(state).await;
-    enabled_models_with_plugin_providers(cfg, &plugin_providers)
+    enabled_agent_models_with_plugins(state, cfg)
+        .await
+        .into_iter()
+        .map(|model| model.id)
+        .collect()
 }
 
-fn enabled_models_with_plugin_providers(
-    cfg: &agentx_config::AppConfig,
-    plugin_providers: &[agentx_config::ProviderConfig],
-) -> Vec<String> {
-    let mut names = enabled_models(cfg);
-    for provider in plugin_providers.iter().filter(|provider| provider.enabled) {
-        names.extend(provider.models.iter().cloned());
-        names.extend(provider.model_map.keys().cloned());
+fn push_provider_model(
+    out: &mut Vec<AgentModel>,
+    provider: &agentx_config::ProviderConfig,
+    name: &str,
+    qualified: bool,
+) {
+    let name = name.trim();
+    if name.is_empty() {
+        return;
     }
-    unique_models(names)
+    let id = if qualified {
+        name.to_string()
+    } else {
+        format!("{}/{}", provider.id, name)
+    };
+    if out.iter().any(|model| model.id == id) {
+        return;
+    }
+    let mapped = provider
+        .model_map
+        .get(name)
+        .map(String::as_str)
+        .unwrap_or(name);
+    let settings = provider
+        .model_settings
+        .get(name)
+        .or_else(|| provider.model_settings.get(mapped))
+        .or_else(|| provider.model_settings.get(&id));
+    out.push(build_agent_model(id, mapped, settings));
 }
 
-fn enabled_models(cfg: &agentx_config::AppConfig) -> Vec<String> {
-    let mut names = Vec::new();
-    for p in cfg.providers.iter().filter(|p| p.enabled) {
-        for m in &p.models {
-            names.push(format!("{}/{}", p.id, m));
-        }
-        for alias in p.model_map.keys() {
-            names.push(format!("{}/{}", p.id, alias));
-        }
+fn reasoning_pattern() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        Regex::new(r"(?i)(deepseek-v4|deepseek-r|gpt-5|gpt-6|(^|[^a-z0-9])o[134]([^0-9]|$)|claude-(3[.-]?7|4|5)|claude-(opus|sonnet|haiku|fable)|gemini|kimi-k[23]|glm-5|grok-4|qwen3|qwq|minimax-m|step-[3-5])").expect("valid reasoning regex")
+    })
+}
+
+fn vision_pattern() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        Regex::new(r"(?i)(deepseek-v4|gpt-4o|gpt-4\.1|gpt-5|gpt-6|claude-(3|4|5)|claude-(opus|sonnet|haiku|fable)|gemini|glm-4\.?6v|glm-5|qwen[34].*vl|qwen[34]|kimi.*vl|kimi-k3|grok.*vision)").expect("valid vision regex")
+    })
+}
+
+fn infer_model_defaults(model_id: &str) -> (Vec<String>, Vec<String>) {
+    let id = model_id.to_lowercase();
+    let reasoning = reasoning_pattern().is_match(&id);
+    let vision = vision_pattern().is_match(&id);
+    let input_types = if vision {
+        vec!["text".to_string(), "image".to_string()]
+    } else {
+        vec!["text".to_string()]
+    };
+    let capabilities = if reasoning {
+        vec!["tools".to_string(), "reasoning".to_string()]
+    } else {
+        vec!["tools".to_string()]
+    };
+    (input_types, capabilities)
+}
+
+fn build_agent_model(
+    id: String,
+    inference_id: &str,
+    settings: Option<&ModelSettings>,
+) -> AgentModel {
+    let settings = settings.cloned().unwrap_or_default().normalized();
+    let (inferred_inputs, inferred_caps) = infer_model_defaults(inference_id);
+    let input_types = if settings.input_types.is_empty() {
+        inferred_inputs
+    } else {
+        settings.input_types
+    };
+    let capabilities = if settings.capabilities.is_empty() {
+        inferred_caps
+    } else {
+        settings.capabilities
+    };
+    let reasoning_efforts = if !settings.reasoning_efforts.is_empty() {
+        settings.reasoning_efforts
+    } else if capabilities.iter().any(|item| item == "reasoning") {
+        vec!["low".to_string(), "medium".to_string(), "high".to_string()]
+    } else {
+        Vec::new()
+    };
+    AgentModel {
+        id,
+        context_window: settings.context_window,
+        max_output: settings.max_output,
+        input_types,
+        capabilities,
+        reasoning_efforts,
     }
-    unique_models(names)
 }
 
 fn clean_list(items: Vec<String>) -> Vec<String> {
@@ -375,7 +484,16 @@ mod tests {
                     "baseUrl": "https://example.test/v1",
                     "enabled": true,
                     "models": ["plain-model"],
-                    "modelMap": { "plain-alias": "plain-model" }
+                    "modelMap": { "plain-alias": "plain-model" },
+                    "modelSettings": {
+                        "plain-model": {
+                            "contextWindow": 922000,
+                            "maxOutput": 128000,
+                            "inputTypes": ["text", "image"],
+                            "capabilities": ["tools", "reasoning"],
+                            "reasoningEfforts": []
+                        }
+                    }
                 },
                 {
                     "id": "disabled",
@@ -407,14 +525,30 @@ mod tests {
                 "models": ["off/off-chat"]
             })),
         ];
-        let merged = enabled_models_with_plugin_providers(&cfg, &plugins);
+        let merged = enabled_agent_models_with_plugin_providers(&cfg, &plugins);
+        let ids: Vec<&str> = merged.iter().map(|model| model.id.as_str()).collect();
         assert_eq!(
-            merged,
-            vec![
-                "plain/plain-model".to_string(),
-                "plain/plain-alias".to_string(),
-                "mock/mock-chat".to_string()
-            ]
+            ids,
+            vec!["plain/plain-model", "plain/plain-alias", "mock/mock-chat"]
         );
+
+        let plain = &merged[0];
+        assert_eq!(plain.context_window, Some(922000));
+        assert_eq!(plain.max_output, Some(128000));
+        assert_eq!(plain.input_types, vec!["text", "image"]);
+        assert_eq!(plain.capabilities, vec!["tools", "reasoning"]);
+        assert_eq!(plain.reasoning_efforts, vec!["low", "medium", "high"]);
+
+        // 别名解析到目标模型的配置与推导结果
+        let alias = &merged[1];
+        assert_eq!(alias.context_window, Some(922000));
+        assert_eq!(alias.reasoning_efforts, vec!["low", "medium", "high"]);
+
+        // 未配置模型设置时按模型名推导
+        let plugin = &merged[2];
+        assert_eq!(plugin.context_window, None);
+        assert_eq!(plugin.input_types, vec!["text"]);
+        assert_eq!(plugin.capabilities, vec!["tools"]);
+        assert!(plugin.reasoning_efforts.is_empty());
     }
 }

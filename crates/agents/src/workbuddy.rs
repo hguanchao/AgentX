@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 
 use crate::fsutil::{read_optional, write_atomic};
-use crate::{empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
+use crate::{
+    empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
+};
 
 const PROVIDER_VENDOR: &str = "agentx";
 const MAX_INPUT_TOKENS: u64 = 128_000;
@@ -90,12 +92,67 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     Ok(info)
 }
 
-pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Result<(), AgentError> {
+fn model_entry(model: &AgentModel, ctx: &AgentContext, url: &str) -> Value {
+    let context = model.context_window.unwrap_or(MAX_INPUT_TOKENS).max(1);
+    let output = model
+        .max_output
+        .unwrap_or(MAX_OUTPUT_TOKENS)
+        .min(context)
+        .max(1);
+    let reasoning = model.supports_reasoning();
+    let mut entry = json!({
+        "id": model.id,
+        "name": model.id,
+        "vendor": PROVIDER_VENDOR,
+        "apiKey": ctx.api_key,
+        "url": url,
+        "maxInputTokens": context,
+        "maxOutputTokens": output,
+        "supportsToolCall": model.supports_tools(),
+        "supportsImages": model.supports_image(),
+        "supportsReasoning": reasoning,
+    });
+    if reasoning {
+        let mut efforts: Vec<&str> = ["low", "medium", "high"]
+            .into_iter()
+            .filter(|level| {
+                model
+                    .reasoning_efforts
+                    .iter()
+                    .any(|effort| effort.eq_ignore_ascii_case(level))
+            })
+            .collect();
+        if efforts.is_empty() {
+            efforts = vec!["low", "medium", "high"];
+        }
+        let default_effort = if efforts.contains(&"medium") {
+            "medium"
+        } else {
+            efforts[0]
+        };
+        entry["reasoning"] = json!({
+            "supportedEfforts": efforts,
+            "canDisableThinking": model
+                .reasoning_efforts
+                .iter()
+                .any(|effort| effort.eq_ignore_ascii_case("off")),
+            "defaultEffort": default_effort,
+        });
+    }
+    entry
+}
+
+pub(crate) fn apply(
+    ctx: &AgentContext,
+    model: &str,
+    models: &[AgentModel],
+) -> Result<(), AgentError> {
     let model = model.trim();
     if model.is_empty() {
         return Err(AgentError::InvalidModel);
     }
-    let ids = ordered_models(models, model);
+    let ordered = ordered_models(models, model);
+    let ids: Vec<String> = ordered.iter().map(|item| item.id.clone()).collect();
     let path = models_path(ctx);
     let (entries, rest) = read_doc(&path)?;
 
@@ -120,27 +177,9 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
     }
 
     let url = chat_url(ctx);
-    let ours: Vec<Value> = ids
+    let ours: Vec<Value> = ordered
         .iter()
-        .map(|id| {
-            json!({
-                "id": id,
-                "name": id,
-                "vendor": PROVIDER_VENDOR,
-                "apiKey": ctx.api_key,
-                "url": url,
-                "maxInputTokens": MAX_INPUT_TOKENS,
-                "maxOutputTokens": MAX_OUTPUT_TOKENS,
-                "supportsToolCall": true,
-                "supportsImages": false,
-                "supportsReasoning": true,
-                "reasoning": {
-                    "supportedEfforts": ["low", "medium", "high"],
-                    "canDisableThinking": true,
-                    "defaultEffort": "medium",
-                },
-            })
-        })
+        .map(|item| model_entry(item, ctx, &url))
         .collect();
     let at = insert_at.unwrap_or(kept.len());
     let mut combined: Vec<Value> = Vec::with_capacity(kept.len() + ours.len());

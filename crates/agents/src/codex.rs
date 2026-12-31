@@ -4,7 +4,7 @@ use serde::Serialize;
 use toml_edit::{value, DocumentMut, Item, Table};
 
 use crate::fsutil::{read_optional, write_atomic};
-use crate::{empty_info, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
+use crate::{empty_info, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel};
 
 const PROVIDER_ID: &str = "agentx";
 const PROVIDER_NAME: &str = "AgentX";
@@ -23,7 +23,7 @@ struct CatalogModel {
     display_name: String,
     description: String,
     base_instructions: &'static str,
-    default_reasoning_level: &'static str,
+    default_reasoning_level: String,
     supported_reasoning_levels: Vec<ReasoningLevel>,
     shell_type: &'static str,
     visibility: &'static str,
@@ -74,62 +74,99 @@ fn catalog_ref(ctx: &AgentContext) -> String {
     }
 }
 
-fn push_model(names: &mut Vec<String>, name: &str) {
-    let trimmed = name.trim();
-    if trimmed.is_empty() || names.iter().any(|item| item == trimmed) {
-        return;
+const REASONING_LEVELS: [(&str, &str); 5] = [
+    ("low", "Quick responses with lighter reasoning"),
+    ("medium", "Balanced reasoning for everyday coding tasks"),
+    ("high", "Deeper reasoning for complex tasks"),
+    ("xhigh", "Extra-high reasoning for harder problems"),
+    ("max", "Maximum reasoning effort for the hardest problems"),
+];
+
+fn reasoning_levels(model: &AgentModel) -> Vec<ReasoningLevel> {
+    let mut levels: Vec<(&'static str, &'static str)> = REASONING_LEVELS
+        .iter()
+        .copied()
+        .filter(|(effort, _)| {
+            model
+                .reasoning_efforts
+                .iter()
+                .any(|value| value.eq_ignore_ascii_case(effort))
+        })
+        .collect();
+    if levels.is_empty() {
+        // 未配置或非推理模型沿用基础三档，保持 Codex 模型目录兼容
+        levels.extend(REASONING_LEVELS[..3].iter().copied());
     }
-    names.push(trimmed.to_string());
+    levels
+        .into_iter()
+        .map(|(effort, description)| ReasoningLevel {
+            effort,
+            description,
+        })
+        .collect()
 }
 
-fn build_catalog(models: &[String], selected: &str) -> ModelCatalog {
-    let mut names = Vec::new();
-    for name in models {
-        push_model(&mut names, name);
+fn build_catalog(models: &[AgentModel], selected: &str) -> ModelCatalog {
+    let mut ordered: Vec<AgentModel> = Vec::new();
+    for model in models {
+        let id = model.id.trim();
+        if id.is_empty() || ordered.iter().any(|item| item.id == id) {
+            continue;
+        }
+        let mut normalized = model.clone();
+        normalized.id = id.to_string();
+        ordered.push(normalized);
     }
-    push_model(&mut names, selected);
+    let selected = selected.trim();
+    if !ordered.iter().any(|item| item.id == selected) {
+        ordered.push(AgentModel::simple(selected));
+    }
 
-    let models = names
-        .into_iter()
+    let models = ordered
+        .iter()
         .enumerate()
-        .map(|(index, id)| CatalogModel {
-            slug: id.clone(),
-            display_name: id,
-            description: "Model served through the AgentX local gateway".to_string(),
-            base_instructions: BASE_INSTRUCTIONS,
-            default_reasoning_level: "medium",
-            supported_reasoning_levels: vec![
-                ReasoningLevel {
-                    effort: "low",
-                    description: "Quick responses with lighter reasoning",
+        .map(|(index, model)| {
+            let levels = reasoning_levels(model);
+            let default_reasoning_level = if levels.iter().any(|level| level.effort == "medium") {
+                "medium".to_string()
+            } else {
+                levels
+                    .first()
+                    .map(|level| level.effort.to_string())
+                    .unwrap_or_else(|| "medium".to_string())
+            };
+            let context_window =
+                model.context_window.unwrap_or(128_000).min(u32::MAX as u64) as u32;
+            let mut input_modalities = vec!["text"];
+            if model.supports_image() {
+                input_modalities.push("image");
+            }
+            CatalogModel {
+                slug: model.id.clone(),
+                display_name: model.id.clone(),
+                description: "Model served through the AgentX local gateway".to_string(),
+                base_instructions: BASE_INSTRUCTIONS,
+                default_reasoning_level,
+                supported_reasoning_levels: levels,
+                shell_type: "unified_exec",
+                visibility: "list",
+                supported_in_api: true,
+                priority: index + 1,
+                support_verbosity: false,
+                apply_patch_tool_type: "freeform",
+                truncation_policy: TruncationPolicy {
+                    mode: "tokens",
+                    limit: 10_000,
                 },
-                ReasoningLevel {
-                    effort: "medium",
-                    description: "Balanced reasoning for everyday coding tasks",
-                },
-                ReasoningLevel {
-                    effort: "high",
-                    description: "Deeper reasoning for complex tasks",
-                },
-            ],
-            shell_type: "unified_exec",
-            visibility: "list",
-            supported_in_api: true,
-            priority: index + 1,
-            support_verbosity: false,
-            apply_patch_tool_type: "freeform",
-            truncation_policy: TruncationPolicy {
-                mode: "tokens",
-                limit: 10_000,
-            },
-            experimental_supported_tools: Vec::new(),
-            input_modalities: vec!["text"],
-            context_window: 128_000,
-            effective_context_window_percent: 95,
-            service_tiers: Vec::new(),
-            supports_search_tool: false,
-            supports_parallel_tool_calls: true,
-            supports_reasoning_summaries: true,
+                experimental_supported_tools: Vec::new(),
+                input_modalities,
+                context_window,
+                effective_context_window_percent: 95,
+                service_tiers: Vec::new(),
+                supports_search_tool: model.has_capability("web_search"),
+                supports_parallel_tool_calls: true,
+                supports_reasoning_summaries: true,
+            }
         })
         .collect();
 
@@ -195,7 +232,11 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     Ok(info)
 }
 
-pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Result<(), AgentError> {
+pub(crate) fn apply(
+    ctx: &AgentContext,
+    model: &str,
+    models: &[AgentModel],
+) -> Result<(), AgentError> {
     let path = config_path(ctx);
     let content = read_optional(&path)?;
     let mut doc = parse_document(content.as_deref())?;

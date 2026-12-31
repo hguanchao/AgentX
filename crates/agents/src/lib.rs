@@ -220,17 +220,71 @@ fn env_dir(name: &str, home: &Path) -> Option<PathBuf> {
     path.is_absolute().then_some(path)
 }
 
-pub(crate) fn ordered_models(models: &[String], selected: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let push = |out: &mut Vec<String>, value: &str| {
-        let trimmed = value.trim();
-        if !trimmed.is_empty() && !out.iter().any(|item| item == trimmed) {
-            out.push(trimmed.to_string());
+/// One model AgentX exposes to connected agents, with the metadata agents show in their pickers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentModel {
+    pub id: String,
+    #[serde(default)]
+    pub context_window: Option<u64>,
+    #[serde(default)]
+    pub max_output: Option<u64>,
+    #[serde(default)]
+    pub input_types: Vec<String>,
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    #[serde(default)]
+    pub reasoning_efforts: Vec<String>,
+}
+
+impl AgentModel {
+    /// A model with no metadata configured; agents fall back to their own defaults.
+    pub fn simple(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            context_window: None,
+            max_output: None,
+            input_types: Vec::new(),
+            capabilities: Vec::new(),
+            reasoning_efforts: Vec::new(),
         }
+    }
+
+    pub fn supports_image(&self) -> bool {
+        self.input_types.iter().any(|kind| kind == "image")
+    }
+
+    pub fn has_capability(&self, capability: &str) -> bool {
+        self.capabilities.iter().any(|item| item == capability)
+    }
+
+    pub fn supports_tools(&self) -> bool {
+        // 旧数据或未配置能力时默认支持工具调用
+        self.capabilities.is_empty() || self.has_capability("tools")
+    }
+
+    pub fn supports_reasoning(&self) -> bool {
+        self.has_capability("reasoning") || !self.reasoning_efforts.is_empty()
+    }
+}
+
+pub(crate) fn ordered_models(models: &[AgentModel], selected: &str) -> Vec<AgentModel> {
+    let mut out: Vec<AgentModel> = Vec::new();
+    let push = |out: &mut Vec<AgentModel>, mut model: AgentModel| {
+        let trimmed = model.id.trim().to_string();
+        if trimmed.is_empty() || out.iter().any(|item| item.id == trimmed) {
+            return;
+        }
+        model.id = trimmed;
+        out.push(model);
     };
-    push(&mut out, selected);
-    for name in models {
-        push(&mut out, name);
+    let selected = selected.trim();
+    match models.iter().find(|item| item.id.trim() == selected) {
+        Some(found) => push(&mut out, found.clone()),
+        None => push(&mut out, AgentModel::simple(selected)),
+    }
+    for model in models {
+        push(&mut out, model.clone());
     }
     out
 }
@@ -263,12 +317,26 @@ pub fn connect_agent(ctx: &AgentContext, id: &str, model: &str) -> Result<AgentI
     connect_agent_with_models(ctx, id, model, &[])
 }
 
-/// Connects an agent and, for Codex, writes the catalog of models AgentX serves.
+/// Connects an agent and writes the catalog of models AgentX serves (ids only, no metadata).
 pub fn connect_agent_with_models(
     ctx: &AgentContext,
     id: &str,
     model: &str,
     models: &[String],
+) -> Result<AgentInfo, AgentError> {
+    let catalog: Vec<AgentModel> = models
+        .iter()
+        .map(|item| AgentModel::simple(item.clone()))
+        .collect();
+    connect_agent_with_catalog(ctx, id, model, &catalog)
+}
+
+/// Connects an agent and writes the catalog of models AgentX serves, metadata included.
+pub fn connect_agent_with_catalog(
+    ctx: &AgentContext,
+    id: &str,
+    model: &str,
+    models: &[AgentModel],
 ) -> Result<AgentInfo, AgentError> {
     let id = AgentId::parse(id).ok_or_else(|| AgentError::UnknownAgent(id.to_string()))?;
     let model = model.trim();
@@ -351,7 +419,7 @@ fn apply_agent(
     ctx: &AgentContext,
     id: AgentId,
     model: &str,
-    models: &[String],
+    models: &[AgentModel],
 ) -> Result<(), AgentError> {
     match id {
         AgentId::ClaudeCode => claude::apply(ctx, model),
@@ -721,6 +789,47 @@ mod tests {
         let restored = disconnect_agent(&ctx, "qoder").unwrap();
         assert!(!restored.connected);
         assert_eq!(fs::read_to_string(&settings).unwrap(), original);
+    }
+
+    #[test]
+    fn qoder_writes_reasoning_and_context_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(&dir);
+        let models = vec![AgentModel {
+            id: "qingxiang/gpt-6.2-sol".to_string(),
+            context_window: Some(922_000),
+            max_output: Some(128_000),
+            input_types: vec!["text".to_string(), "image".to_string()],
+            capabilities: vec!["tools".to_string(), "reasoning".to_string()],
+            reasoning_efforts: vec![
+                "off".to_string(),
+                "low".to_string(),
+                "medium".to_string(),
+                "high".to_string(),
+                "max".to_string(),
+            ],
+        }];
+        let info =
+            connect_agent_with_catalog(&ctx, "qoder", "qingxiang/gpt-6.2-sol", &models).unwrap();
+        assert!(info.connected);
+        let json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(ctx.qoder_dir.join("settings.json")).unwrap())
+                .unwrap();
+        let entry = &json["providers"]["agentx"]["models"][0];
+        assert_eq!(entry["model"], "qingxiang/gpt-6.2-sol");
+        assert_eq!(entry["contextWindow"], 922_000);
+        assert_eq!(entry["maxOutputTokens"], 128_000);
+        assert_eq!(entry["capabilities"]["tools"], true);
+        assert_eq!(entry["capabilities"]["vision"], true);
+        assert_eq!(entry["capabilities"]["thinking"]["supportsEffort"], true);
+        assert_eq!(
+            entry["capabilities"]["thinking"]["supportedEffortLevels"],
+            serde_json::json!(["low", "medium", "high", "max"])
+        );
+        assert_eq!(
+            entry["capabilities"]["thinking"]["requiresBudgetForEnabled"],
+            false
+        );
     }
 
     #[test]

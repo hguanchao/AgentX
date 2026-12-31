@@ -6,7 +6,7 @@ use axum::extract::{Path, State};
 use axum::Json;
 use serde::Deserialize;
 
-use super::enabled_models_with_plugins;
+use super::enabled_agent_models_with_plugins;
 use crate::error::ApiError;
 use crate::AppState;
 
@@ -70,8 +70,8 @@ pub(super) async fn connect_agent(
 ) -> Result<Json<AgentInfo>, ApiError> {
     let cfg = state.config_snapshot().await;
     let ctx = agent_context(&state, &cfg).await;
-    let models = enabled_models_with_plugins(&state, &cfg).await;
-    Ok(Json(agentx_agents::connect_agent_with_models(
+    let models = enabled_agent_models_with_plugins(&state, &cfg).await;
+    Ok(Json(agentx_agents::connect_agent_with_catalog(
         &ctx,
         &id,
         &input.model,
@@ -86,8 +86,8 @@ pub(super) async fn set_agent_model(
 ) -> Result<Json<AgentInfo>, ApiError> {
     let cfg = state.config_snapshot().await;
     let ctx = agent_context(&state, &cfg).await;
-    let models = enabled_models_with_plugins(&state, &cfg).await;
-    Ok(Json(agentx_agents::connect_agent_with_models(
+    let models = enabled_agent_models_with_plugins(&state, &cfg).await;
+    Ok(Json(agentx_agents::connect_agent_with_catalog(
         &ctx,
         &id,
         &input.model,

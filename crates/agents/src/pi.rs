@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 
 use crate::json_file::{read_object, write_object};
-use crate::{empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
+use crate::{
+    empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
+};
 
 const PROVIDER_ID: &str = "agentx";
 
@@ -62,12 +64,38 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     Ok(info)
 }
 
-pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Result<(), AgentError> {
+fn model_entry(model: &AgentModel) -> Value {
+    let mut entry = json!({
+        "id": model.id,
+        "name": model.id,
+        "reasoning": model.supports_reasoning(),
+    });
+    if model.supports_image() {
+        entry["input"] = json!(["text", "image"]);
+    }
+    if let Some(context) = model.context_window.filter(|value| *value > 0) {
+        entry["contextWindow"] = json!(context);
+    }
+    if let Some(output) = model.max_output.filter(|value| *value > 0) {
+        let bounded = match model.context_window.filter(|value| *value > 0) {
+            Some(context) => output.min(context),
+            None => output,
+        };
+        entry["maxTokens"] = json!(bounded);
+    }
+    entry
+}
+
+pub(crate) fn apply(
+    ctx: &AgentContext,
+    model: &str,
+    models: &[AgentModel],
+) -> Result<(), AgentError> {
     let model = model.trim();
     if model.is_empty() {
         return Err(AgentError::InvalidModel);
     }
-    let ids = ordered_models(models, model);
+    let ordered = ordered_models(models, model);
 
     let mut models_object = read_object(&models_path(ctx), "Pi models.json")?;
     let providers_value = models_object
@@ -76,10 +104,7 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
     let providers = providers_value
         .as_object_mut()
         .ok_or_else(|| AgentError::config("Pi models.json 的 providers 字段必须是对象"))?;
-    let entries: Vec<Value> = ids
-        .iter()
-        .map(|id| json!({ "id": id, "name": id, "reasoning": false }))
-        .collect();
+    let entries: Vec<Value> = ordered.iter().map(model_entry).collect();
     providers.insert(
         PROVIDER_ID.to_string(),
         json!({

@@ -3,10 +3,13 @@ use std::path::PathBuf;
 use serde_json::{json, Map, Value};
 
 use crate::json_file::{read_object, write_object};
-use crate::{empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
+use crate::{
+    empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
+};
 
 const PROVIDER_ID: &str = "agentx";
-const OUTPUT_LIMIT: u32 = 32_000;
+const OUTPUT_LIMIT: u64 = 32_000;
+const ZCODE_REASONING_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 fn v2_dir(ctx: &AgentContext) -> PathBuf {
     ctx.zcode_dir.join("v2")
@@ -120,7 +123,8 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     Ok(info)
 }
 
-fn provider_config_rule(ctx: &AgentContext, ids: &[String]) -> Value {
+fn provider_config_rule(ctx: &AgentContext, models: &[AgentModel]) -> Value {
+    let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
     json!({
         "providerId": PROVIDER_ID,
         "providerName": "AgentX",
@@ -138,41 +142,104 @@ fn provider_config_rule(ctx: &AgentContext, ids: &[String]) -> Value {
     })
 }
 
-fn model_rule(id: &str) -> Value {
+fn reasoning_levels(model: &AgentModel) -> Vec<&'static str> {
+    let mut levels: Vec<&'static str> = ZCODE_REASONING_LEVELS
+        .iter()
+        .copied()
+        .filter(|level| {
+            model
+                .reasoning_efforts
+                .iter()
+                .any(|effort| effort.eq_ignore_ascii_case(level))
+        })
+        .collect();
+    if levels.is_empty() && model.has_capability("reasoning") {
+        levels.extend(["low", "medium", "high"]);
+    }
+    levels
+}
+
+fn bounded_output(model: &AgentModel) -> Option<u64> {
+    let output = model.max_output.filter(|value| *value > 0)?;
+    Some(match model.context_window.filter(|value| *value > 0) {
+        Some(context) => output.min(context),
+        None => output,
+    })
+}
+
+fn model_rule(model: &AgentModel) -> Value {
+    let mut properties = Map::new();
+    properties.insert(
+        "inputFormat".to_string(),
+        json!({ "supportsImage": model.supports_image() }),
+    );
+    if let Some(context) = model.context_window.filter(|value| *value > 0) {
+        properties.insert("contextWindow".to_string(), json!(context));
+    }
+    let mut option_specs = Map::new();
+    option_specs.insert(
+        "maxOutputTokens".to_string(),
+        json!({ "max": bounded_output(model).unwrap_or(OUTPUT_LIMIT) }),
+    );
+    let levels = reasoning_levels(model);
+    if !levels.is_empty() {
+        option_specs.insert("reasoningLevel".to_string(), json!({ "values": levels }));
+    }
     json!({
         "providerId": PROVIDER_ID,
-        "modelId": id,
+        "modelId": model.id,
         "config": {
-            "properties": { "inputFormat": { "supportsImage": false } },
-            "optionSpecs": {
-                "maxOutputTokens": { "max": OUTPUT_LIMIT },
-                "reasoningLevel": { "values": ["low", "medium", "high"] },
-            },
+            "properties": Value::Object(properties),
+            "optionSpecs": Value::Object(option_specs),
         },
     })
 }
 
-fn config_models(ids: &[String]) -> Map<String, Value> {
-    let mut models = Map::new();
-    for id in ids {
-        models.insert(
-            id.clone(),
-            json!({
-                "name": id,
-                "limit": { "context": 128000, "output": OUTPUT_LIMIT },
-                "modalities": { "input": ["text"], "output": ["text"] },
-            }),
-        );
+fn config_models(models: &[AgentModel]) -> Map<String, Value> {
+    let mut out = Map::new();
+    for model in models {
+        let context = model
+            .context_window
+            .filter(|value| *value > 0)
+            .unwrap_or(128_000);
+        let output = bounded_output(model).unwrap_or(OUTPUT_LIMIT).min(context);
+        let mut input = vec!["text"];
+        if model.supports_image() {
+            input.push("image");
+        }
+        let mut entry = json!({
+            "name": model.id,
+            "limit": { "context": context, "output": output },
+            "modalities": { "input": input, "output": ["text"] },
+        });
+        let levels = reasoning_levels(model);
+        if !levels.is_empty() {
+            let default_level = if levels.contains(&"medium") {
+                "medium"
+            } else {
+                levels[0]
+            };
+            entry["reasoning"] = json!({
+                "enabled": true,
+                "levels": levels,
+                "defaultLevel": default_level,
+            });
+        }
+        out.insert(model.id.clone(), entry);
     }
-    models
+    out
 }
 
-pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Result<(), AgentError> {
+pub(crate) fn apply(
+    ctx: &AgentContext,
+    model: &str,
+    models: &[AgentModel],
+) -> Result<(), AgentError> {
     let model = model.trim();
     if model.is_empty() {
         return Err(AgentError::InvalidModel);
     }
-    let ids = ordered_models(models, model);
+    let ordered = ordered_models(models, model);
 
     let mut config = read_object(&config_path(ctx), "ZCode config.json")?;
     {
@@ -193,7 +260,7 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
                     "apiKey": ctx.api_key,
                     "baseURL": trim_url(&ctx.gateway_base_url),
                 },
-                "models": Value::Object(config_models(&ids)),
+                "models": Value::Object(config_models(&ordered)),
             }),
         );
     }
@@ -228,7 +295,7 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
                 .ok_or_else(|| {
                     AgentError::config("ZCode provider_config.json 的 providerRules 字段必须是数组")
                 })?;
-            let replacement = provider_config_rule(ctx, &ids);
+            let replacement = provider_config_rule(ctx, &ordered);
             replace_provider_rule(provider_rules, replacement);
         }
 
@@ -253,7 +320,7 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
                 })?;
             model_rules
                 .retain(|rule| rule.get("providerId").and_then(Value::as_str) != Some(PROVIDER_ID));
-            model_rules.extend(ids.iter().map(|id| model_rule(id)));
+            model_rules.extend(ordered.iter().map(model_rule));
             model_config_rules
                 .entry("manualProviderModelRules".to_string())
                 .or_insert_with(|| Value::Array(Vec::new()));

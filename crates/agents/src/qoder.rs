@@ -3,9 +3,13 @@ use std::path::PathBuf;
 use serde_json::{json, Map, Value};
 
 use crate::json_file::{read_object, write_object};
-use crate::{empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
+use crate::{
+    empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
+};
 
 const PROVIDER_ID: &str = "agentx";
+/// 推理强度按 Qoder 支持的范围与顺序输出。
+const QODER_REASONING_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const APP_STATUS_FILES: [&str; 3] = [
     ".qoder-app-status.json",
     ".qoder-app-canary-status.json",
@@ -88,12 +92,63 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     Ok(info)
 }
 
-pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Result<(), AgentError> {
+fn model_entry(model: &AgentModel) -> Value {
+    let mut capabilities = Map::new();
+    capabilities.insert("tools".to_string(), Value::Bool(model.supports_tools()));
+    capabilities.insert("vision".to_string(), Value::Bool(model.supports_image()));
+    let mut levels: Vec<&str> = Vec::new();
+    // 通用配置里可能有 off，Qoder 只接受能映射到思考强度的档位
+    for level in QODER_REASONING_LEVELS {
+        if model
+            .reasoning_efforts
+            .iter()
+            .any(|effort| effort.eq_ignore_ascii_case(level))
+        {
+            levels.push(level);
+        }
+    }
+    if levels.is_empty() && model.has_capability("reasoning") {
+        levels.extend(["low", "medium", "high"]);
+    }
+    if !levels.is_empty() {
+        capabilities.insert(
+            "thinking".to_string(),
+            json!({
+                "modes": ["enabled"],
+                "supportsEffort": true,
+                "supportedEffortLevels": levels,
+                "requiresBudgetForEnabled": false,
+            }),
+        );
+    }
+    let mut entry = json!({
+        "model": model.id,
+        "displayName": model.id,
+        "capabilities": Value::Object(capabilities),
+    });
+    if let Some(context) = model.context_window.filter(|value| *value > 0) {
+        entry["contextWindow"] = json!(context);
+    }
+    if let Some(output) = model.max_output.filter(|value| *value > 0) {
+        let bounded = match model.context_window.filter(|value| *value > 0) {
+            Some(context) => output.min(context),
+            None => output,
+        };
+        entry["maxOutputTokens"] = json!(bounded);
+    }
+    entry
+}
+
+pub(crate) fn apply(
+    ctx: &AgentContext,
+    model: &str,
+    models: &[AgentModel],
+) -> Result<(), AgentError> {
     let model = model.trim();
     if model.is_empty() {
         return Err(AgentError::InvalidModel);
     }
-    let ids = ordered_models(models, model);
+    let ordered = ordered_models(models, model);
     let mut settings = read_object(&settings_path(ctx), "Qoder settings.json")?;
 
     let providers_value = settings
@@ -102,16 +157,7 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
     let providers = providers_value
         .as_object_mut()
         .ok_or_else(|| AgentError::config("Qoder settings.json 的 providers 字段必须是对象"))?;
-    let model_entries: Vec<Value> = ids
-        .iter()
-        .map(|id| {
-            json!({
-                "model": id,
-                "displayName": id,
-                "capabilities": { "tools": true, "vision": false },
-            })
-        })
-        .collect();
+    let model_entries: Vec<Value> = ordered.iter().map(model_entry).collect();
     providers.insert(
         PROVIDER_ID.to_string(),
         json!({
