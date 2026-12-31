@@ -294,6 +294,30 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
     )
   }
 
+  // 旧版接入写入的是不带供应商前缀的模型名；若在限定模型中唯一匹配，自动迁移为「供应商ID/模型ID」。
+  const migratedModelRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (!agents || models.length === 0) return
+    for (const agent of agents) {
+      if (!agent.detected || !agent.connected) continue
+      const current = agent.model?.trim() ?? ''
+      if (!current || models.includes(current)) continue
+      const matches = models.filter((item) => {
+        const slash = item.indexOf('/')
+        return slash >= 0 && item.slice(slash + 1) === current
+      })
+      if (matches.length !== 1) continue
+      const target = matches[0]
+      if (!target) continue
+      const key = `${agent.id}:${current}:${target}`
+      if (migratedModelRef.current.has(key)) continue
+      migratedModelRef.current.add(key)
+      void setAgentModel(agent.id, target)
+        .then(updateAgent)
+        .catch(() => undefined)
+    }
+  }, [agents, models])
+
   const applyModel = async (agent: AgentInfo, model: string, previous: string) => {
     setBusy({ id: agent.id, action: 'model' })
     try {
