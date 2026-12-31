@@ -1,0 +1,67 @@
+.contextMenu {
+  position: fixed;
+  z-index: 70;
+  min-width: 212px;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--modal-bg);
+  box-shadow: var(--shadow-pop);
+  transform-origin: top left;
+  animation: ctx-in 0.13s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.ctxItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--txt-2);
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.ctxItem svg {
+  flex: none;
+  color: var(--txt-3);
+  transition: color 0.12s ease;
+}
+
+.ctxItem:hover:not(:disabled),
+.ctxItem:focus-visible {
+  outline: none;
+  background: var(--hover);
+  color: var(--txt);
+}
+
+.ctxItem:hover:not(:disabled) svg,
+.ctxItem:focus-visible svg {
+  color: var(--acc);
+}
+
+.ctxItem:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ctxSep {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--line);
+}
+
+@keyframes ctx-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

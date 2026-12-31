@@ -9,6 +9,7 @@ import {
 import { TrendingUp } from 'lucide-react'
 import type { UsageRange, UsageTimelinePoint } from '@/api/client'
 import {
+  clamp,
   formatCompact,
   formatInteger,
   formatLocalDate,
@@ -45,10 +46,6 @@ const MARGIN = { top: 22, right: 18, bottom: 34, left: 52 }
 interface Point {
   x: number
   y: number
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
 }
 
 function niceCeil(value: number): number {

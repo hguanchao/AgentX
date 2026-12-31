@@ -40,13 +40,39 @@ import {
   type PluginProviderModelSettings,
   type PluginProvidersCatalog,
   type PluginProviderUsage,
-  type PluginProviderUsageWindow,
 } from '@/api/client'
 import { PluginIcon } from '@/components/PluginIcon'
 import { Toggle } from '@/components/Toggle'
 import { useToast } from '@/components/Toast'
 import { groupModelsByKindAndMaker, modelGroupFor } from '@/utils/modelGroups'
 import { lookupModelsDev } from '@/utils/modelsDev'
+import { copyText } from '@/utils/clipboard'
+import { errorText } from '@/utils/errors'
+import {
+  MODEL_CAPABILITIES,
+  MODEL_INPUT_TYPES,
+  MODEL_REASONING_EFFORTS,
+  buildModelSettings,
+  draftFromPluginModel,
+  type ModelSettingsDraft,
+  type ModelSettingsMultiField,
+  type ModelSettingsNumberField,
+} from '@/utils/modelSettings'
+import {
+  checkinSummary,
+  formatContext,
+  formatNumber,
+  formatReset,
+  formatUntil,
+  isCheckinDone,
+  localizedUnit,
+  localizedWindowName,
+  notifyCatalogCheckin,
+  providerAccountTitle,
+  signInExpiredError,
+  usageDisplay,
+  usagePercent,
+} from '@/utils/pluginProvider'
 import { providerIconValue } from '@/utils/pluginIcons'
 import styles from './PluginProviderDialog.module.css'
 import providerStyles from './ProviderDialog.module.css'
@@ -72,350 +98,6 @@ interface ModelMenuState {
   modelId: string
   x: number
   y: number
-}
-
-interface ModelSettingsDraft {
-  contextWindow: string
-  maxOutput: string
-  priceInput: string
-  priceOutput: string
-  inputTypes: string[]
-  capabilities: string[]
-  reasoningEfforts: string[]
-}
-
-type ModelSettingsMultiField = 'inputTypes' | 'capabilities' | 'reasoningEfforts'
-type ModelSettingsNumberField = 'contextWindow' | 'maxOutput' | 'priceInput' | 'priceOutput'
-
-const MODEL_INPUT_TYPES: Array<[string, string]> = [
-  ['text', '文本'],
-  ['image', '图片'],
-  ['audio', '音频'],
-  ['video', '视频'],
-  ['pdf', 'PDF'],
-]
-
-const MODEL_CAPABILITIES: Array<[string, string]> = [
-  ['tools', '工具调用'],
-  ['structured_output', '结构化输出'],
-  ['reasoning', '推理'],
-  ['prompt_cache', '提示缓存'],
-  ['web_search', '联网搜索'],
-]
-
-const MODEL_REASONING_EFFORTS: Array<[string, string]> = [
-  ['off', '关闭'],
-  ['low', '低'],
-  ['medium', '中'],
-  ['high', '高'],
-  ['max', '最高'],
-]
-
-const MODEL_REASONING_VALUES = MODEL_REASONING_EFFORTS.map(([value]) => value)
-
-function draftFromModel(
-  model: PluginProviderModel,
-  settings?: PluginProviderModelSettings,
-): ModelSettingsDraft {
-  const catalog = lookupModelsDev(model.id)
-  const contextWindow =
-    settings?.contextWindow ?? (model.context > 0 ? model.context : (catalog?.context ?? null))
-  const maxOutput =
-    settings?.maxOutput ?? (model.output > 0 ? model.output : (catalog?.maxOutput ?? null))
-  const inputTypes =
-    settings?.inputTypes ??
-    (model.inputs.length > 0
-      ? model.inputs
-      : catalog?.inputTypes?.length
-        ? catalog.inputTypes
-        : model.image
-          ? ['text', 'image']
-          : ['text'])
-  const capabilities =
-    settings?.capabilities ??
-    (catalog?.capabilities?.length
-      ? catalog.capabilities
-      : model.reasoning
-        ? ['reasoning']
-        : [])
-  const variants = model.variants
-    .map((variant) => (variant === 'none' ? 'off' : variant))
-    .filter((variant) => MODEL_REASONING_VALUES.includes(variant))
-  const reasoningEfforts =
-    settings?.reasoningEfforts ??
-    (variants.length > 0 ? variants : (catalog?.reasoningEfforts ?? []))
-  return {
-    contextWindow: contextWindow != null ? String(contextWindow) : '',
-    maxOutput: maxOutput != null ? String(maxOutput) : '',
-    priceInput:
-      settings?.priceInput != null
-        ? String(settings.priceInput)
-        : catalog?.priceInput != null
-          ? String(catalog.priceInput)
-          : '',
-    priceOutput:
-      settings?.priceOutput != null
-        ? String(settings.priceOutput)
-        : catalog?.priceOutput != null
-          ? String(catalog.priceOutput)
-          : '',
-    inputTypes,
-    capabilities,
-    reasoningEfforts,
-  }
-}
-
-function buildModelSettings(
-  modelId: string,
-  draft: ModelSettingsDraft,
-):
-  | { ok: true; value: PluginProviderModelSettings }
-  | { ok: false; error: string } {
-  const parsePositive = (raw: string, label: string): number | null | string => {
-    const trimmed = raw.trim()
-    if (!trimmed) return null
-    if (!/^[1-9]\d*$/.test(trimmed) || !Number.isFinite(Number(trimmed))) {
-      return `模型「${modelId}」${label}需为正整数`
-    }
-    return Number(trimmed)
-  }
-  const parsePrice = (raw: string, label: string): number | null | string => {
-    const trimmed = raw.trim()
-    if (!trimmed) return null
-    if (!/^\d+(\.\d+)?$/.test(trimmed) || !Number.isFinite(Number(trimmed))) {
-      return `模型「${modelId}」${label}格式无效`
-    }
-    return Number(trimmed)
-  }
-  const contextWindow = parsePositive(draft.contextWindow, '上下文窗口')
-  if (typeof contextWindow === 'string') return { ok: false, error: contextWindow }
-  const maxOutput = parsePositive(draft.maxOutput, '最大输出')
-  if (typeof maxOutput === 'string') return { ok: false, error: maxOutput }
-  const priceInput = parsePrice(draft.priceInput, '输入价格')
-  if (typeof priceInput === 'string') return { ok: false, error: priceInput }
-  const priceOutput = parsePrice(draft.priceOutput, '输出价格')
-  if (typeof priceOutput === 'string') return { ok: false, error: priceOutput }
-  return {
-    ok: true,
-    value: {
-      contextWindow,
-      maxOutput,
-      priceInput,
-      priceOutput,
-      inputTypes: [...draft.inputTypes],
-      capabilities: [...draft.capabilities],
-      reasoningEfforts: [...draft.reasoningEfforts],
-    },
-  }
-}
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    // Fall back for WebViews without async clipboard access.
-  }
-  try {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.position = 'fixed'
-    area.style.opacity = '0'
-    document.body.appendChild(area)
-    area.select()
-    const ok = document.execCommand('copy')
-    area.remove()
-    return ok
-  } catch {
-    return false
-  }
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
-
-function signInExpiredError(message?: string | null): boolean {
-  if (!message) return false
-  return /(security token has expired|token (?:has )?expired|refresh token.*(?:invalid|revoked|expired)|invalid_grant|sign-in has (?:expired|lapsed)|sign in again|登录已过期|登录过期|未登录|重新登录)/i.test(
-    message,
-  )
-}
-
-function formatNumber(value: number): string {
-  if (!Number.isFinite(value)) return '0'
-  return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(value)
-}
-
-function formatContext(tokens: number): string {
-  if (!tokens || tokens <= 0) return ''
-  if (tokens >= 1_000_000) {
-    const millions = tokens / 1_000_000
-    return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`
-  }
-  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`
-  return String(tokens)
-}
-
-function formatReset(value: string): string {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  const deltaMs = date.getTime() - Date.now()
-  if (deltaMs <= 0) return '即将重置'
-  const minutes = Math.max(1, Math.round(deltaMs / 60_000))
-  if (minutes < 60) return `${minutes} 分钟后重置`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours} 小时后重置`
-  return `${new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)} 重置`
-}
-
-function formatUntil(value: string): string {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
-
-function localizedWindowName(name: string): string {
-  const raw = name.trim()
-  if (!raw) return '用量'
-  switch (raw.toLowerCase()) {
-    case 'credits':
-      return '积分'
-    case 'extra credits':
-      return '额外积分'
-    case 'total credits':
-      return '总积分'
-    default:
-      return raw
-  }
-}
-
-function localizedUnit(unit: string): string {
-  const raw = unit.trim()
-  if (!raw) return ''
-  if (raw.toLowerCase() === 'credits') return '积分'
-  return raw
-}
-
-function usagePercent(window: PluginProviderUsageWindow): number | null {
-  if (window.used == null || !Number.isFinite(window.used)) return null
-  return Math.max(0, Math.min(100, window.used))
-}
-
-function usageDisplay(window: PluginProviderUsageWindow): string {
-  const display = window.display.trim()
-  if (display) {
-    const unit = localizedUnit(window.unit)
-    return unit ? `${display} ${unit}` : display
-  }
-  if (window.limit > 0) {
-    const unit = localizedUnit(window.unit)
-    return `${formatNumber(window.amount)} / ${formatNumber(window.limit)}${unit ? ` ${unit}` : ''}`
-  }
-  return ''
-}
-
-function isCheckinDone(record: PluginProviderCheckinRecord | null | undefined): boolean {
-  return record?.outcome === 'claimed' || record?.outcome === 'done'
-}
-
-function checkinSummary(record: PluginProviderCheckinRecord): {
-  label: string
-  tone: 'ok' | 'warn' | 'error'
-} {
-  const message = record.message.trim()
-  switch (record.outcome) {
-    case 'claimed':
-    case 'done': {
-      const credit = record.credit > 0 ? ` +${formatNumber(record.credit)}` : ''
-      const streak = record.streak > 0 ? ` · 连续 ${record.streak} 天` : ''
-      return { label: `今日已签到${credit}${streak}`, tone: 'ok' }
-    }
-    case 'ineligible':
-      return { label: message ? `当前不可签到：${message}` : '当前不可签到', tone: 'warn' }
-    case 'inactive':
-      return { label: message ? `当前无签到活动：${message}` : '当前无签到活动', tone: 'warn' }
-    case 'captcha':
-      return {
-        label: message ? `需要验证码：${message}` : '需要验证码，请在供应商页面签到',
-        tone: 'warn',
-      }
-    case 'action_required':
-      return {
-        label: message ? `需在供应商页面完成：${message}` : '需在供应商页面完成签到',
-        tone: 'warn',
-      }
-    default:
-      return { label: message ? `签到失败：${message}` : '签到失败', tone: 'error' }
-  }
-}
-
-function notifyCatalogCheckin(
-  showToast: (tone: 'success' | 'info' | 'warn' | 'error', message: string) => void,
-  providerName: string,
-  record: PluginProviderCheckinRecord | null | undefined,
-  single: boolean,
-) {
-  if (!record) {
-    showToast(single ? 'info' : 'success', single ? `${providerName} 已提交签到` : `${providerName} 签到完成`)
-    return
-  }
-  switch (record.outcome) {
-    case 'claimed': {
-      const credit = record.credit > 0 ? ` +${formatNumber(record.credit)}` : ''
-      const streak = record.streak > 0 ? `，连续 ${record.streak} 天` : ''
-      showToast('success', `签到成功${credit}${streak}`)
-      return
-    }
-    case 'done': {
-      const credit = record.credit > 0 ? ` +${formatNumber(record.credit)}` : ''
-      showToast('info', `今日已签到${credit}`)
-      return
-    }
-    case 'ineligible':
-      showToast('info', record.message ? `当前不可签到：${record.message}` : '当前不可签到')
-      return
-    case 'inactive':
-      showToast('info', record.message ? `当前无签到活动：${record.message}` : '当前无签到活动')
-      return
-    case 'captcha':
-      showToast(
-        'warn',
-        record.message ? `签到需要验证码：${record.message}` : '签到需要验证码，请在供应商页面完成签到',
-      )
-      return
-    case 'action_required':
-      showToast(
-        'warn',
-        record.message
-          ? `签到需在供应商页面完成：${record.message}`
-          : '签到需在供应商页面完成',
-      )
-      return
-    default:
-      showToast('error', record.message ? `签到失败：${record.message}` : '签到失败')
-  }
-}
-
-function providerAccountTitle(account: PluginProviderAccount): string {
-  return account.label || account.accountId || account.key
 }
 
 export function PluginProviderDialog({
@@ -579,14 +261,14 @@ export function PluginProviderDialog({
   }
 
   const handleCopyModelId = async (modelId: string) => {
-    const ok = await copyToClipboard(`${provider.id}/${modelId}`)
+    const ok = await copyText(`${provider.id}/${modelId}`)
     showToast(ok ? 'success' : 'error', ok ? '已复制模型 ID' : '复制模型 ID 失败')
   }
 
   const openModelSettings = (modelId: string) => {
     const model = models.find((item) => item.id === modelId)
     if (!model) return
-    const initial = draftFromModel(model, provider.modelSettings?.[modelId])
+    const initial = draftFromPluginModel(model, provider.modelSettings?.[modelId])
     setContextMenu(null)
     setModelSettingsId(modelId)
     setModelSettingsDraft(initial)

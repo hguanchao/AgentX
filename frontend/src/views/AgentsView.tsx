@@ -36,6 +36,8 @@ import {
 import { useToast } from '@/components/Toast'
 import { Toggle } from '@/components/Toggle'
 import { prefersReducedMotion } from '@/utils/motion'
+import { copyText } from '@/utils/clipboard'
+import { errorText } from '@/utils/errors'
 import styles from './AgentsView.module.css'
 
 interface AgentsViewProps {
@@ -106,34 +108,6 @@ function getInstallCommands(id: string): InstallCommand[] {
     ]
   }
   return []
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    // Fall back for WebViews where the async clipboard API is unavailable.
-  }
-  try {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.position = 'fixed'
-    area.style.top = '-1000px'
-    area.style.opacity = '0'
-    document.body.appendChild(area)
-    area.select()
-    const ok = document.execCommand('copy')
-    area.remove()
-    return ok
-  } catch {
-    return false
-  }
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
 }
 
 function AgentLogo({ id, size = 22 }: { id: string; size?: number }) {

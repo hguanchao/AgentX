@@ -2,27 +2,22 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react'
-import { createPortal } from 'react-dom'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   Activity,
   Check,
   ChevronDown,
-  CircleHelp,
   Copy,
   Eye,
   EyeOff,
   KeyRound,
   LoaderCircle,
-  Play,
   Plus,
   Radar,
   RefreshCw,
@@ -41,7 +36,7 @@ import {
   updateProvider,
   type ClientIdentity,
   type CreateProviderInput,
-  type ModelSettings as ApiModelSettings,
+  type ModelSettings,
   type PublicProvider,
   type TestProviderModelResult,
   type UpdateProviderInput,
@@ -58,6 +53,23 @@ import {
 import { lookupModelsDev } from '@/utils/modelsDev'
 import { Toggle } from '@/components/Toggle'
 import { useToast } from '@/components/Toast'
+import { HelpTip } from '@/components/HelpTip'
+import { ModelContextMenu } from '@/components/ModelContextMenu'
+import { copyText } from '@/utils/clipboard'
+import { errorText } from '@/utils/errors'
+import {
+  MODEL_CAPABILITIES,
+  MODEL_INPUT_TYPES,
+  MODEL_REASONING_EFFORTS,
+  buildModelSettings,
+  defaultModelSettingsDraft,
+  draftFromModelSettings,
+  formatContextLabel,
+  hasMeaningfulModelSettings,
+  type ModelSettingsDraft,
+  type ModelSettingsMultiField,
+  type ModelSettingsNumberField,
+} from '@/utils/modelSettings'
 import { CLIENT_IDENTITY_OPTIONS } from '@/constants/clientIdentity'
 import { PROTOCOL_LABELS, PROTOCOL_ORDER } from '@/constants/protocols'
 import type { Protocol } from '@/types'
@@ -104,30 +116,6 @@ const PROTOCOL_META: Record<Protocol, { placeholder: string; hint: string }> = {
   },
 }
 
-const MODEL_INPUT_TYPES: Array<[string, string]> = [
-  ['text', '文本'],
-  ['image', '图片'],
-  ['audio', '音频'],
-  ['video', '视频'],
-  ['pdf', 'PDF'],
-]
-
-const MODEL_CAPABILITIES: Array<[string, string]> = [
-  ['tools', '工具调用'],
-  ['structured_output', '结构化输出'],
-  ['reasoning', '推理'],
-  ['prompt_cache', '提示缓存'],
-  ['web_search', '联网搜索'],
-]
-
-const MODEL_REASONING_EFFORTS: Array<[string, string]> = [
-  ['off', '关闭'],
-  ['low', '低'],
-  ['medium', '中'],
-  ['high', '高'],
-  ['max', '最高'],
-]
-
 type ProtocolUrls = Record<Protocol, string>
 type InvalidField = 'id' | 'name' | 'endpoint' | null
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -150,19 +138,6 @@ interface DraftKey {
   revealed: boolean
 }
 
-interface ModelConfigDraft {
-  contextWindow: string
-  maxOutput: string
-  priceInput: string
-  priceOutput: string
-  inputTypes: string[]
-  capabilities: string[]
-  reasoningEfforts: string[]
-}
-
-type ModelConfigMultiField = 'inputTypes' | 'capabilities' | 'reasoningEfforts'
-type ModelConfigNumberField = 'contextWindow' | 'maxOutput' | 'priceInput' | 'priceOutput'
-
 type TestState =
   | { state: 'testing' }
   | { state: 'ok'; latencyMs: number }
@@ -183,146 +158,6 @@ interface ProviderDialogProps {
 
 function emptyProtocolUrls(): ProtocolUrls {
   return { openai: '', responses: '', anthropic: '', gemini: '' }
-}
-
-function emptyModelConfig(): ModelConfigDraft {
-  return {
-    contextWindow: '',
-    maxOutput: '',
-    priceInput: '',
-    priceOutput: '',
-    inputTypes: ['text'],
-    capabilities: [],
-    reasoningEfforts: [],
-  }
-}
-
-function inferredModelDefaults(modelId: string): Pick<ModelConfigDraft, 'inputTypes' | 'capabilities' | 'reasoningEfforts'> {
-  const catalog = lookupModelsDev(modelId)
-  if (
-    catalog?.inputTypes?.length ||
-    catalog?.capabilities?.length ||
-    catalog?.reasoningEfforts?.length
-  ) {
-    return {
-      inputTypes: catalog?.inputTypes?.length ? [...catalog.inputTypes] : ['text'],
-      capabilities: catalog?.capabilities?.length ? [...catalog.capabilities] : [],
-      reasoningEfforts: catalog?.reasoningEfforts?.length ? [...catalog.reasoningEfforts] : [],
-    }
-  }
-  const id = modelId.toLowerCase()
-  const reasoning =
-    /(deepseek-v4|deepseek-r|gpt-5|gpt-6|(^|[^a-z0-9])o[134]([^0-9]|$)|claude-(3[.-]?7|4|5)|claude-(opus|sonnet|haiku|fable)|gemini|kimi-k[23]|glm-5|grok-4|qwen3|qwq|minimax-m|step-[3-5])/.test(
-      id,
-    )
-  const vision =
-    /(deepseek-v4|gpt-4o|gpt-4\.1|gpt-5|gpt-6|claude-(3|4|5)|claude-(opus|sonnet|haiku|fable)|gemini|glm-4\.?6v|glm-5|qwen[34].*vl|qwen[34]|kimi.*vl|kimi-k3|grok.*vision)/.test(
-      id,
-    )
-  return {
-    inputTypes: vision ? ['text', 'image'] : ['text'],
-    capabilities: reasoning ? ['tools', 'reasoning'] : ['tools'],
-    reasoningEfforts: reasoning ? ['low', 'medium', 'high'] : [],
-  }
-}
-
-function defaultModelConfig(modelId: string): ModelConfigDraft {
-  const catalog = lookupModelsDev(modelId)
-  return {
-    ...emptyModelConfig(),
-    ...inferredModelDefaults(modelId),
-    contextWindow: catalog?.context ? String(catalog.context) : '',
-    maxOutput: catalog?.maxOutput ? String(catalog.maxOutput) : '',
-    priceInput: catalog?.priceInput != null ? String(catalog.priceInput) : '',
-    priceOutput: catalog?.priceOutput != null ? String(catalog.priceOutput) : '',
-  }
-}
-
-function draftFromApi(settings: ApiModelSettings | undefined, modelId: string): ModelConfigDraft {
-  const defaults = defaultModelConfig(modelId)
-  if (!settings) return defaults
-  return {
-    contextWindow: settings.contextWindow != null ? String(settings.contextWindow) : '',
-    maxOutput: settings.maxOutput != null ? String(settings.maxOutput) : '',
-    priceInput: settings.priceInput != null ? String(settings.priceInput) : '',
-    priceOutput: settings.priceOutput != null ? String(settings.priceOutput) : '',
-    inputTypes: settings.inputTypes?.length ? [...settings.inputTypes] : defaults.inputTypes,
-    capabilities: settings.capabilities?.length ? [...settings.capabilities] : defaults.capabilities,
-    reasoningEfforts: settings.reasoningEfforts?.length
-      ? [...settings.reasoningEfforts]
-      : defaults.reasoningEfforts,
-  }
-}
-
-function formatContextLabel(raw: string | undefined): string {
-  const value = Number(raw)
-  if (!raw || !Number.isFinite(value) || value <= 0) return ''
-  if (value >= 1_000_000) return `${Number((value / 1_000_000).toFixed(1))}M`
-  if (value >= 1_000) return `${Math.round(value / 1_000)}K`
-  return String(Math.round(value))
-}
-
-
-function hasMeaningfulConfig(draft: ModelConfigDraft): boolean {
-  const hasNumbers = [
-    draft.contextWindow,
-    draft.maxOutput,
-    draft.priceInput,
-    draft.priceOutput,
-  ].some((value) => value.trim() !== '')
-  const defaultInputs = draft.inputTypes.length === 1 && draft.inputTypes[0] === 'text'
-  return (
-    hasNumbers ||
-    draft.capabilities.length > 0 ||
-    draft.reasoningEfforts.length > 0 ||
-    !defaultInputs
-  )
-}
-
-function parseOptionalNumber(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  const value = Number(trimmed)
-  return Number.isFinite(value) ? value : null
-}
-
-function toApiModelSettings(draft: ModelConfigDraft): ApiModelSettings {
-  const contextWindow = parseOptionalNumber(draft.contextWindow)
-  const maxOutput = parseOptionalNumber(draft.maxOutput)
-  return {
-    contextWindow: contextWindow === null ? null : Math.trunc(contextWindow),
-    maxOutput: maxOutput === null ? null : Math.trunc(maxOutput),
-    priceInput: parseOptionalNumber(draft.priceInput),
-    priceOutput: parseOptionalNumber(draft.priceOutput),
-    inputTypes: [...draft.inputTypes],
-    capabilities: [...draft.capabilities],
-    reasoningEfforts: [...draft.reasoningEfforts],
-  }
-}
-
-function validateModelConfigDraft(
-  modelId: string,
-  draft: ModelConfigDraft,
-): string | null {
-  for (const [label, raw] of [
-    ['上下文窗口', draft.contextWindow],
-    ['最大输出', draft.maxOutput],
-  ] as const) {
-    if (raw.trim() && (!/^[1-9]\d*$/.test(raw.trim()) || !Number.isFinite(Number(raw)))) {
-      return `模型「${modelId}」${label}需为正整数`
-    }
-  }
-  for (const [label, raw] of [
-    ['输入价格', draft.priceInput],
-    ['输出价格', draft.priceOutput],
-  ] as const) {
-    const trimmed = raw.trim()
-    if (!trimmed) continue
-    if (!/^\d+(\.\d+)?$/.test(trimmed) || !Number.isFinite(Number(trimmed))) {
-      return `模型「${modelId}」${label}格式无效`
-    }
-  }
-  return null
 }
 
 function splitKeyValues(raw: string): string[] {
@@ -349,35 +184,6 @@ function maskDraftKey(value: string): string {
   const trimmed = value.trim()
   if (trimmed.length <= 6) return '••••••'
   return `${trimmed.slice(0, 3)}••••••••${trimmed.slice(-4)}`
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    // Fall back for WebViews without async clipboard access.
-  }
-  try {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.position = 'fixed'
-    area.style.opacity = '0'
-    document.body.appendChild(area)
-    area.select()
-    const ok = document.execCommand('copy')
-    area.remove()
-    return ok
-  } catch {
-    return false
-  }
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
 }
 
 function collectHeaders(rows: HeaderRow[]): Result<Record<string, string>> {
@@ -458,237 +264,6 @@ async function runPool<T>(
   )
 }
 
-function HelpTip({ text, label }: { text: string; label: string }) {
-  const [open, setOpen] = useState(false)
-  const [pinned, setPinned] = useState(false)
-  const [pos, setPos] = useState<{
-    left: number
-    top: number
-    placement: 'top' | 'bottom'
-    arrowX: number
-  } | null>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const tipRef = useRef<HTMLDivElement>(null)
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPos(null)
-      return
-    }
-    const trigger = buttonRef.current
-    const tip = tipRef.current
-    if (!trigger || !tip) return
-    const triggerRect = trigger.getBoundingClientRect()
-    const tipRect = tip.getBoundingClientRect()
-    const pad = 8
-    const gap = 7
-    let placement: 'top' | 'bottom' = 'top'
-    let top = triggerRect.top - tipRect.height - gap
-    if (top < pad) {
-      placement = 'bottom'
-      top = triggerRect.bottom + gap
-    }
-    if (top + tipRect.height > window.innerHeight - pad) {
-      top = Math.max(pad, window.innerHeight - pad - tipRect.height)
-    }
-    let left = triggerRect.left + triggerRect.width / 2 - tipRect.width / 2
-    left = Math.min(Math.max(pad, left), window.innerWidth - tipRect.width - pad)
-    const arrowX = Math.min(
-      Math.max(12, triggerRect.left + triggerRect.width / 2 - left),
-      tipRect.width - 12,
-    )
-    setPos({
-      left: Math.round(left),
-      top: Math.round(top),
-      placement,
-      arrowX: Math.round(arrowX),
-    })
-  }, [open, text])
-
-  useEffect(() => {
-    if (!open) return
-    const close = () => {
-      setPinned(false)
-      setOpen(false)
-    }
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null
-      if (buttonRef.current?.contains(target) || tipRef.current?.contains(target)) return
-      close()
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      close()
-    }
-    const onScroll = () => close()
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown, true)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onScroll)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown, true)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onScroll)
-    }
-  }, [open])
-
-  const hide = () => {
-    if (!pinned) setOpen(false)
-  }
-
-  const tipStyle = {
-    left: pos?.left ?? 0,
-    top: pos?.top ?? 0,
-    visibility: pos ? 'visible' : 'hidden',
-    '--help-arrow-x': `${pos?.arrowX ?? 0}px`,
-  } as CSSProperties
-
-  return (
-    <>
-      <button
-        ref={buttonRef}
-        type="button"
-        className={styles.helpBtn}
-        data-open={open}
-        aria-label={label}
-        onMouseEnter={() => {
-          if (!pinned) setOpen(true)
-        }}
-        onMouseLeave={hide}
-        onFocus={() => {
-          if (!pinned) setOpen(true)
-        }}
-        onBlur={hide}
-        onClick={(event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          if (pinned) {
-            setPinned(false)
-            setOpen(false)
-          } else {
-            setPinned(true)
-            setOpen(true)
-          }
-        }}
-      >
-        <CircleHelp size={13} strokeWidth={1.9} aria-hidden="true" />
-      </button>
-      {open
-        ? createPortal(
-            <div
-              ref={tipRef}
-              className={styles.helpTip}
-              role="tooltip"
-              data-placement={pos?.placement ?? 'top'}
-              style={tipStyle}
-            >
-              {text}
-            </div>,
-            document.body,
-          )
-        : null}
-    </>
-  )
-}
-
-interface ModelContextMenuProps {
-  x: number
-  y: number
-  modelId: string
-  testing: boolean
-  canTest: boolean
-  onTest: () => void
-  onCopy: () => void
-  onSettings: () => void
-  onClose: () => void
-}
-
-function ModelContextMenu({
-  x,
-  y,
-  modelId,
-  testing,
-  canTest,
-  onTest,
-  onCopy,
-  onSettings,
-  onClose,
-}: ModelContextMenuProps) {
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ left: x, top: y })
-
-  useLayoutEffect(() => {
-    const menu = menuRef.current
-    if (!menu) return
-    const rect = menu.getBoundingClientRect()
-    const pad = 8
-    setPos({
-      left: Math.round(Math.min(Math.max(pad, x), window.innerWidth - rect.width - pad)),
-      top: Math.round(Math.min(Math.max(pad, y), window.innerHeight - rect.height - pad)),
-    })
-  }, [x, y, modelId])
-
-  useEffect(() => {
-    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({
-      preventScroll: true,
-    })
-    const onPointerDown = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node | null)) onClose()
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      onClose()
-    }
-    const onScroll = () => onClose()
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown, true)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onScroll)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown, true)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onScroll)
-    }
-  }, [onClose])
-
-  return (
-    <div
-      ref={menuRef}
-      className={styles.contextMenu}
-      role="menu"
-      aria-label={`模型 ${modelId} 操作`}
-      style={{ left: pos.left, top: pos.top }}
-      onContextMenu={(event) => event.preventDefault()}
-    >
-      <button
-        type="button"
-        className={styles.ctxItem}
-        role="menuitem"
-        disabled={testing || !canTest}
-        onClick={onTest}
-      >
-        <Play size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span>{testing ? '测试中…' : '测试此模型'}</span>
-      </button>
-      <button type="button" className={styles.ctxItem} role="menuitem" onClick={onCopy}>
-        <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span>复制模型 ID</span>
-      </button>
-      <div className={styles.ctxSep} role="separator" />
-      <button type="button" className={styles.ctxItem} role="menuitem" onClick={onSettings}>
-        <SlidersHorizontal size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span>模型高级设置</span>
-      </button>
-    </div>
-  )
-}
-
 export function ProviderDialog({
   open,
   provider,
@@ -723,7 +298,7 @@ export function ProviderDialog({
   const [clientIdentity, setClientIdentity] = useState<ClientIdentity>('passthrough')
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [mappings, setMappings] = useState<MappingRow[]>([])
-  const [modelConfigs, setModelConfigs] = useState<Record<string, ModelConfigDraft>>({})
+  const [modelConfigs, setModelConfigs] = useState<Record<string, ModelSettingsDraft>>({})
   const [modelSettingsId, setModelSettingsId] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -756,9 +331,9 @@ export function ProviderDialog({
       urls[provider.protocol] = provider.baseUrl || urls[provider.protocol] || ''
       setBaseUrls(urls)
       setSelectedModels(cleanModelIds(provider.modelNames ?? []))
-      const drafts: Record<string, ModelConfigDraft> = {}
+      const drafts: Record<string, ModelSettingsDraft> = {}
       for (const [modelId, settings] of Object.entries(provider.modelSettings ?? {})) {
-        drafts[modelId] = draftFromApi(settings, modelId)
+        drafts[modelId] = draftFromModelSettings(settings, modelId)
       }
       setModelConfigs(drafts)
       setMappings(
@@ -876,9 +451,9 @@ export function ProviderDialog({
   const closeContextMenu = useCallback(() => setContextMenu(null), [])
 
   const updateModelConfig = useCallback(
-    (modelId: string, updater: (current: ModelConfigDraft) => ModelConfigDraft) => {
+    (modelId: string, updater: (current: ModelSettingsDraft) => ModelSettingsDraft) => {
       setModelConfigs((prev) => {
-        const current = prev[modelId] ?? defaultModelConfig(modelId)
+        const current = prev[modelId] ?? defaultModelSettingsDraft(modelId)
         return { ...prev, [modelId]: updater(current) }
       })
     },
@@ -889,7 +464,7 @@ export function ProviderDialog({
     setContextMenu(null)
     setModelConfigs((prev) => {
       if (prev[modelId]) return prev
-      return { ...prev, [modelId]: defaultModelConfig(modelId) }
+      return { ...prev, [modelId]: defaultModelSettingsDraft(modelId) }
     })
     setModelSettingsId(modelId)
   }, [])
@@ -1229,7 +804,7 @@ export function ProviderDialog({
     setMappings((rows) => rows.filter((row) => row.key !== key))
   }
 
-  const toggleConfigMulti = (modelId: string, field: ModelConfigMultiField, value: string) => {
+  const toggleConfigMulti = (modelId: string, field: ModelSettingsMultiField, value: string) => {
     updateModelConfig(modelId, (current) => {
       const list = current[field]
       const next = list.includes(value)
@@ -1239,7 +814,7 @@ export function ProviderDialog({
     })
   }
 
-  const updateConfigNumber = (modelId: string, field: ModelConfigNumberField, raw: string) => {
+  const updateConfigNumber = (modelId: string, field: ModelSettingsNumberField, raw: string) => {
     if (field === 'contextWindow' || field === 'maxOutput') {
       const digits = raw.replace(/\D/g, '')
       updateModelConfig(modelId, (current) => ({ ...current, [field]: digits }))
@@ -1315,16 +890,16 @@ export function ProviderDialog({
       return null
     }
 
-    const apiModelSettings: Record<string, ApiModelSettings> = {}
+    const apiModelSettings: Record<string, ModelSettings> = {}
     for (const [modelId, draft] of Object.entries(modelConfigs)) {
-      if (!hasMeaningfulConfig(draft)) continue
-      const validation = validateModelConfigDraft(modelId, draft)
-      if (validation) {
+      if (!hasMeaningfulModelSettings(draft)) continue
+      const built = buildModelSettings(modelId, draft)
+      if (!built.ok) {
         setModelSettingsId(modelId)
-        showToast('error', validation)
+        showToast('error', built.error)
         return null
       }
-      apiModelSettings[modelId] = toApiModelSettings(draft)
+      apiModelSettings[modelId] = built.value
     }
 
     const payloadUrls: Record<string, string> = {}
@@ -1414,12 +989,12 @@ export function ProviderDialog({
     ? mappings.filter((row) => row.target === modelSettingsId)
     : []
   const activeConfig = modelSettingsId
-    ? (modelConfigs[modelSettingsId] ?? defaultModelConfig(modelSettingsId))
+    ? (modelConfigs[modelSettingsId] ?? defaultModelSettingsDraft(modelSettingsId))
     : null
 
   const renderChoiceGroup = (
     modelId: string,
-    field: ModelConfigMultiField,
+    field: ModelSettingsMultiField,
     options: Array<[string, string]>,
     selected: string[],
     ariaLabel: string,

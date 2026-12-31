@@ -61,3 +61,6 @@ export function formatDateKey(dateKey: string): string {
   if (!year || !month || !day) return dateKey
   return `${year}年${Number(month)}月${Number(day)}日`
 }
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}

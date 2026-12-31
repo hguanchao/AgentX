@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { UsageHeatmapDay } from '@/api/client'
-import { formatCompact, formatDateKey, formatInteger } from '@/utils/usage'
+import { clamp, formatCompact, formatDateKey, formatInteger } from '@/utils/usage'
 import styles from './UsageHeatmapCard.module.css'
 
 type HeatMetric = 'tokens' | 'requests'
@@ -20,10 +20,6 @@ function shortDate(dateKey: string): string {
   const [, month, day] = dateKey.split('-')
   if (!month || !day) return dateKey
   return `${Number(month)}月${Number(day)}日`
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
 }
 
 interface HeatTip {
