@@ -71,6 +71,7 @@ import {
   type ModelSettingsNumberField,
 } from '@/utils/modelSettings'
 import { deriveProviderId } from '@/utils/providerId'
+import { baseUrlForProtocol } from '@/utils/providerUrl'
 import { CLIENT_IDENTITY_OPTIONS } from '@/constants/clientIdentity'
 import { PROTOCOL_LABELS, PROTOCOL_ORDER } from '@/constants/protocols'
 import type { Protocol } from '@/types'
@@ -160,6 +161,10 @@ interface ProviderDialogProps {
 
 function emptyProtocolUrls(): ProtocolUrls {
   return { openai: '', responses: '', anthropic: '', gemini: '' }
+}
+
+function emptyTouchedUrls(): Record<Protocol, boolean> {
+  return { openai: false, responses: false, anthropic: false, gemini: false }
 }
 
 function splitKeyValues(raw: string): string[] {
@@ -315,6 +320,7 @@ export function ProviderDialog({
   const urlInputRef = useRef<HTMLInputElement>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
   const modelSheetRef = useRef<HTMLDivElement>(null)
+  const urlTouchedRef = useRef<Record<Protocol, boolean>>(emptyTouchedUrls())
   const protocolLabelId = useId()
 
   const protocolMeta = PROTOCOL_META[protocol]
@@ -338,6 +344,17 @@ export function ProviderDialog({
       }
       urls[provider.protocol] = provider.baseUrl || urls[provider.protocol] || ''
       setBaseUrls(urls)
+      const primaryUrl = urls[provider.protocol] ?? ''
+      const touched = emptyTouchedUrls()
+      touched[provider.protocol] = Boolean(primaryUrl.trim())
+      for (const key of PROTOCOL_ORDER) {
+        if (key === provider.protocol) continue
+        const value = (urls[key] ?? '').trim()
+        touched[key] =
+          Boolean(value) &&
+          (!primaryUrl.trim() || value !== baseUrlForProtocol(primaryUrl, key))
+      }
+      urlTouchedRef.current = touched
       setSelectedModels(cleanModelIds(provider.modelNames ?? []))
       const drafts: Record<string, ModelSettingsDraft> = {}
       for (const [modelId, settings] of Object.entries(provider.modelSettings ?? {})) {
@@ -370,6 +387,7 @@ export function ProviderDialog({
       setProtocol('openai')
       setEnabled(true)
       setBaseUrls(emptyProtocolUrls())
+      urlTouchedRef.current = emptyTouchedUrls()
       setSelectedModels([])
       setModelConfigs({})
       setMappings([])
@@ -544,6 +562,7 @@ export function ProviderDialog({
         const detected = result.detected
         if (detected !== previousProtocol && !(baseUrls[detected] ?? '').trim()) {
           setBaseUrls((prev) => ({ ...prev, [detected]: urlResult.value }))
+          urlTouchedRef.current = { ...urlTouchedRef.current, [detected]: true }
         }
         setProtocol(detected)
         setInvalidField(null)
@@ -1191,11 +1210,11 @@ export function ProviderDialog({
                 <div className={styles.field}>
                   <div className={styles.labelWithHelp}>
                     <span id={protocolLabelId} className={styles.label}>
-                      协议与 Base URL
+                      Base URL
                     </span>
                     <HelpTip
-                      text={`每个协议独立保存地址。${protocolMeta.hint}`}
-                      label="协议与 Base URL 说明"
+                      text={`填写任一协议的地址会自动填充其他协议，也可分别修改。${protocolMeta.hint}`}
+                      label="Base URL 说明"
                     />
                   </div>
                   <div
@@ -1220,6 +1239,16 @@ export function ProviderDialog({
                             data-selected={active}
                             aria-pressed={active}
                             onClick={() => {
+                              if (
+                                protocol !== value &&
+                                !urlTouchedRef.current[value] &&
+                                activeUrl.trim()
+                              ) {
+                                const derived = baseUrlForProtocol(activeUrl, value)
+                                if (derived) {
+                                  setBaseUrls((prev) => ({ ...prev, [value]: derived }))
+                                }
+                              }
                               setProtocol(value)
                               setInvalidField(null)
                             }}
@@ -1241,7 +1270,21 @@ export function ProviderDialog({
                         value={activeUrl}
                         onChange={(event) => {
                           const value = event.target.value
-                          setBaseUrls((prev) => ({ ...prev, [protocol]: value }))
+                          urlTouchedRef.current = {
+                            ...urlTouchedRef.current,
+                            [protocol]: value.trim() !== '',
+                          }
+                          setBaseUrls((prev) => {
+                            const next = { ...prev, [protocol]: value }
+                            if (!value.trim()) return next
+                            for (const target of PROTOCOL_ORDER) {
+                              if (target === protocol) continue
+                              if (!urlTouchedRef.current[target]) {
+                                next[target] = baseUrlForProtocol(value, target)
+                              }
+                            }
+                            return next
+                          })
                           setInvalidField(null)
                         }}
                         placeholder={protocolMeta.placeholder}
