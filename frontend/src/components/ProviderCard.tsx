@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react'
-import { Pencil } from 'lucide-react'
 import type { PublicProvider } from '@/api/client'
 import { ClaudeLogo, CodexLogo } from '@/components/BrandLogos'
 import { Toggle } from '@/components/Toggle'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
+import { useProviderFavicon } from '@/utils/providerFavicon'
 import styles from './ProviderCard.module.css'
 
 interface ProviderCardProps {
@@ -42,9 +42,23 @@ export function ProviderCard({
     Object.keys(provider.headers).length > 0 || Object.keys(provider.extraBody).length > 0
   const subscriptionBrand =
     provider.authMode === 'subscription' ? provider.subscriptionKind : null
+  const faviconSrc = useProviderFavicon(provider)
 
   return (
-    <article className={`anim ${styles.row}`} style={style} data-enabled={provider.enabled}>
+    <article
+      className={`anim ${styles.row}`}
+      style={style}
+      data-enabled={provider.enabled}
+      tabIndex={0}
+      onClick={() => onEdit(provider.id)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onEdit(provider.id)
+        }
+      }}
+    >
       <div
         className={styles.avatar}
         style={
@@ -63,6 +77,8 @@ export function ProviderCard({
           <ClaudeLogo size={26} />
         ) : subscriptionBrand === 'codex' ? (
           <CodexLogo size={26} />
+        ) : faviconSrc ? (
+          <img className={styles.favicon} src={faviconSrc} alt="" />
         ) : (
           provider.name.charAt(0).toUpperCase()
         )}
@@ -121,24 +137,14 @@ export function ProviderCard({
         </div>
       </div>
 
-      <div className={styles.actions}>
+      <div className={styles.actions} onClick={(event) => event.stopPropagation()}>
         <div className={styles.toggleWrap}>
-          <span className={styles.toggleLabel}>{provider.enabled ? '已启用' : '已停用'}</span>
           <Toggle
             checked={provider.enabled}
             onChange={() => onToggle(provider.id)}
             label={`${provider.enabled ? '停用' : '启用'} ${provider.name}`}
           />
         </div>
-        <button
-          type="button"
-          className={styles.editBtn}
-          onClick={() => onEdit(provider.id)}
-          aria-label={`编辑 ${provider.name}`}
-        >
-          <Pencil size={13.5} strokeWidth={1.8} aria-hidden="true" />
-          编辑
-        </button>
       </div>
     </article>
   )

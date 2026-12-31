@@ -5,7 +5,10 @@ use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::Mutex;
 
-use crate::record::{summarize, summarize_report, UsageRange, UsageRecord, UsageSummary};
+use crate::record::{
+    range_start_ms, summarize, summarize_report, UsageRange, UsageRecord, UsageRequestsPage,
+    UsageSummary,
+};
 
 #[derive(Debug, Error)]
 pub enum UsageError {
@@ -105,6 +108,24 @@ impl UsageStore {
         Ok(summarize_report(&records, range, now_ms, tz_offset_minutes))
     }
 
+    /// Lists usage records in the selected range, newest first.
+    pub async fn requests(
+        &self,
+        range: UsageRange,
+        now_ms: i64,
+        tz_offset_minutes: i32,
+        limit: usize,
+        offset: usize,
+    ) -> Result<UsageRequestsPage, UsageError> {
+        let _guard = self.write_lock.lock().await;
+        let since = range_start_ms(range, now_ms, tz_offset_minutes);
+        let mut records = self.read_matching(since).await?;
+        records.reverse();
+        let total = records.len() as u64;
+        let items = records.into_iter().skip(offset).take(limit).collect();
+        Ok(UsageRequestsPage { total, items })
+    }
+
     async fn read_matching(&self, since_ms: Option<i64>) -> Result<Vec<UsageRecord>, UsageError> {
         let file = match tokio::fs::File::open(&self.path).await {
             Ok(f) => f,
@@ -150,6 +171,10 @@ mod tests {
             cache_read_tokens: 0,
             cache_write_tokens: 0,
             error: None,
+            agent: None,
+            account: None,
+            first_token_ms: None,
+            security: None,
         }
     }
 
@@ -180,6 +205,34 @@ mod tests {
         assert_eq!(store.summary_since(None).await.unwrap().total_requests, 0);
         store.append(&rec(300, "p2", 5)).await.unwrap();
         assert_eq!(store.summary_since(None).await.unwrap().total_requests, 1);
+    }
+
+    #[tokio::test]
+    async fn requests_are_newest_first_and_paginated() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = UsageStore::new(dir.path().join("usage.jsonl"));
+        for ts in [100, 200, 300] {
+            store.append(&rec(ts, "p1", 10)).await.unwrap();
+        }
+        let now = 400;
+        let first = store
+            .requests(UsageRange::All, now, 0, 2, 0)
+            .await
+            .unwrap();
+        assert_eq!(first.total, 3);
+        assert_eq!(
+            first.items.iter().map(|item| item.timestamp_ms).collect::<Vec<_>>(),
+            vec![300, 200]
+        );
+        let second = store
+            .requests(UsageRange::All, now, 0, 2, 2)
+            .await
+            .unwrap();
+        assert_eq!(second.total, 3);
+        assert_eq!(
+            second.items.iter().map(|item| item.timestamp_ms).collect::<Vec<_>>(),
+            vec![100]
+        );
     }
 
     #[tokio::test]

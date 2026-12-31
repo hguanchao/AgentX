@@ -34,6 +34,7 @@ fn sample_provider(id: &str, base_url: &str) -> ProviderConfig {
         accent: "#6E73F7".to_string(),
         headers: HashMap::new(),
         extra_body: HashMap::new(),
+        client_identity: Default::default(),
     }
 }
 

@@ -902,3 +902,203 @@
     grid-template-columns: 1fr;
   }
 }
+.reqTable {
+  min-width: 1080px;
+}
+
+.reqTable th {
+  padding: 9px 6px;
+  font-size: 11px;
+}
+
+.reqTable td {
+  padding: 9px 6px;
+  font-size: 12px;
+}
+
+.reqTable th:first-child,
+.reqTable td:first-child {
+  padding-left: 14px;
+}
+
+.reqTable th:last-child,
+.reqTable td:last-child {
+  padding-right: 14px;
+}
+
+.reqRow {
+  cursor: pointer;
+}
+
+.reqRow:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+  background: var(--hover-subtle);
+}
+
+.reqTime {
+  color: var(--txt-2) !important;
+  font-family: var(--font-mono);
+  font-size: 11px !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reqModel {
+  max-width: 128px;
+  overflow: hidden;
+  color: var(--txt-2) !important;
+  font-family: var(--font-mono);
+  font-size: 10.5px !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reqProviderMeta {
+  min-width: 0;
+}
+
+.reqProviderName {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 138px;
+  overflow: hidden;
+  color: var(--txt);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.reqProviderName > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reqProviderSub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin-top: 3px;
+  line-height: 1.35;
+}
+
+.reqAccount {
+  max-width: 92px;
+  overflow: hidden;
+  color: var(--txt-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agentTag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--txt-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.statusChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.statusOk {
+  color: var(--acc-2);
+}
+
+.statusFail {
+  color: var(--rose);
+}
+
+.costText {
+  color: var(--acc-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.reqFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.reqCount {
+  color: var(--txt-3);
+  font-size: 12px;
+}
+
+.reqError {
+  color: var(--rose);
+  font-size: 12px;
+}
+
+.loadMoreBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--txt);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.loadMoreBtn:hover:not(:disabled) {
+  background: var(--hover-subtle);
+}
+
+.loadMoreBtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.tableEmpty .loadMoreBtn {
+  margin-top: 4px;
+}
+
+.statusCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.protectionBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--acc-2) 30%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--acc-2) 10%, transparent);
+  color: var(--acc-2);
+  font-size: 10.5px;
+  line-height: 1;
+}

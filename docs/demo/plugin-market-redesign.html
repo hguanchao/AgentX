@@ -1,0 +1,2343 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AntX · 插件市场改版演示</title>
+  <style>
+    /* ===== AntX tokens ===== */
+    :root {
+      color-scheme: dark;
+      --bg: #090b10;
+      --panel: #11141b;
+      --panel-2: #161a23;
+      --modal-bg: #12161e;
+      --sidebar-bg: #0c0f15;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-2: rgba(255, 255, 255, 0.14);
+      --txt: #f2f4f8;
+      --txt-2: #b3bccb;
+      --txt-3: #7f8a9c;
+      --acc: #6e73f7;
+      --acc-2: #33d6c0;
+      --amber: #f0b24a;
+      --rose: #f26d8d;
+      --on-acc: #ffffff;
+      --backdrop: rgba(5, 7, 12, 0.66);
+      --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+      --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.55);
+      --acc-shadow: 0 4px 12px rgba(110, 115, 247, 0.28);
+      --hover: rgba(255, 255, 255, 0.07);
+      --hover-subtle: rgba(255, 255, 255, 0.045);
+      --focus-ring: rgba(110, 115, 247, 0.22);
+      --toggle-track: rgba(255, 255, 255, 0.14);
+      --toggle-knob: #ffffff;
+      --toggle-knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+      --nav-active-bg: rgba(110, 115, 247, 0.15);
+      --warn-bg: rgba(240, 178, 74, 0.1);
+      --warn-border: rgba(240, 178, 74, 0.32);
+      --danger-bg: rgba(242, 109, 141, 0.1);
+      --danger-border: rgba(242, 109, 141, 0.34);
+      --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI",
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+        "Noto Sans SC", sans-serif;
+      --font-mono: "Fragment Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f3f5f9;
+      --panel: #ffffff;
+      --panel-2: #f6f8fb;
+      --modal-bg: #ffffff;
+      --sidebar-bg: #ffffff;
+      --line: rgba(17, 24, 39, 0.08);
+      --line-2: rgba(17, 24, 39, 0.15);
+      --txt: #111827;
+      --txt-2: #4b5563;
+      --txt-3: #687386;
+      --acc: #5458e8;
+      --acc-2: #0b8577;
+      --amber: #9a5f08;
+      --rose: #cf3f63;
+      --on-acc: #ffffff;
+      --backdrop: rgba(17, 24, 39, 0.3);
+      --panel-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+      --shadow-modal: 0 24px 64px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.06);
+      --acc-shadow: 0 4px 12px rgba(84, 88, 232, 0.24);
+      --hover: rgba(17, 24, 39, 0.055);
+      --hover-subtle: rgba(17, 24, 39, 0.035);
+      --focus-ring: rgba(84, 88, 232, 0.18);
+      --toggle-track: rgba(17, 24, 39, 0.16);
+      --toggle-knob: #ffffff;
+      --toggle-knob-shadow: 0 1px 3px rgba(17, 24, 39, 0.22);
+      --scrollbar-thumb: rgba(17, 24, 39, 0.18);
+      --nav-active-bg: rgba(84, 88, 232, 0.1);
+      --warn-bg: rgba(245, 181, 68, 0.14);
+      --warn-border: rgba(176, 111, 13, 0.28);
+      --danger-bg: rgba(207, 63, 99, 0.08);
+      --danger-border: rgba(207, 63, 99, 0.28);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+    }
+
+    body {
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--txt);
+      font-family: var(--font-body);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button,
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+
+    input,
+    textarea {
+      outline: none;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .icon {
+      display: inline-block;
+      flex: none;
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .icon.sm { width: 14px; height: 14px; }
+    .icon.xs { width: 12px; height: 12px; }
+
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 10px;
+      background: var(--scrollbar-thumb);
+      background-clip: content-box;
+    }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    /* ===== App shell ===== */
+    .app {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .sidebar {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      width: 220px;
+      height: 100%;
+      padding: 20px 14px 16px;
+      border-right: 1px solid var(--line);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 24px;
+      padding: 2px 8px;
+    }
+
+    .brandLogo {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      color: var(--acc);
+    }
+
+    .brandStrong {
+      display: block;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .brandSmall {
+      display: block;
+      margin-top: 2px;
+      color: var(--txt-3);
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+
+    .navGroup + .navGroup { margin-top: 18px; }
+
+    .navLabel {
+      margin-bottom: 8px;
+      padding: 0 10px;
+      color: var(--txt-3);
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+
+    .navItem {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      height: 40px;
+      padding: 0 10px;
+      border-radius: 10px;
+      color: var(--txt-2);
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+    }
+
+    .navItem + .navItem { margin-top: 2px; }
+
+    .navItem.active {
+      background: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--acc) 16%, transparent),
+        color-mix(in srgb, var(--acc) 3%, transparent)
+      );
+      color: var(--txt);
+      font-weight: 600;
+    }
+
+    .navItem.active::before {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 3px;
+      height: 20px;
+      border-radius: 3px;
+      background: var(--acc);
+      content: '';
+      transform: translateY(-50%);
+    }
+
+    .gateway {
+      margin-top: auto;
+      padding: 12px 12px 11px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+    }
+
+    .gatewayTop {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--txt);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .gatewayTop i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--acc-2);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc-2) 18%, transparent);
+    }
+
+    .gateway small {
+      display: block;
+      margin-top: 8px;
+      color: var(--txt-3);
+      font-size: 11px;
+    }
+
+    .gateway code {
+      display: block;
+      margin-top: 1px;
+      color: var(--txt-2);
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+
+    .shell {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+      height: 100%;
+    }
+
+    .topbar {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 62px 32px 18px;
+    }
+
+    .pageTitle {
+      color: var(--txt);
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.25;
+    }
+
+    .pageSub {
+      max-width: 620px;
+      margin-top: 5px;
+      color: var(--txt-2);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .main {
+      flex: 1;
+      min-height: 0;
+      padding: 0 32px 24px;
+      overflow-y: auto;
+    }
+
+    /* ===== Page cards ===== */
+    .page {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      width: 100%;
+      max-width: 1120px;
+    }
+
+    .card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+      box-shadow: var(--panel-shadow);
+    }
+
+    .cardHead {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 18px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .cardTitle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--txt);
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .cardSub {
+      margin-top: 3px;
+      max-width: 760px;
+      color: var(--txt-3);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .countBadge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--hover);
+      color: var(--txt-2);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 400;
+    }
+
+    /* ===== Install form ===== */
+    .installForm {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 16px 18px 0;
+    }
+
+    .inputWrap {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .inputIcon {
+      position: absolute;
+      top: 50%;
+      left: 12px;
+      color: var(--txt-3);
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+
+    .input {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px 0 36px;
+      border: 1px solid var(--line-2);
+      border-radius: 9px;
+      background: var(--bg);
+      color: var(--txt);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.4;
+      transition:
+        border-color 0.18s ease,
+        box-shadow 0.18s ease;
+    }
+
+    .input::placeholder {
+      color: var(--txt-3);
+      font-family: var(--font-body);
+    }
+
+    .input:focus,
+    .input:focus-visible {
+      border-color: var(--acc);
+      box-shadow: 0 0 0 3px var(--focus-ring);
+    }
+
+    .input:disabled { opacity: 0.6; }
+
+    .primaryBtn,
+    .secondaryBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 38px;
+      padding: 0 15px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition:
+        filter 0.18s ease,
+        background 0.18s ease,
+        border-color 0.18s ease,
+        opacity 0.18s ease;
+    }
+
+    .primaryBtn {
+      background: var(--acc);
+      color: var(--on-acc);
+      box-shadow: var(--acc-shadow);
+    }
+
+    .primaryBtn:hover:not(:disabled) { filter: brightness(1.08); }
+    .primaryBtn:disabled { opacity: 0.5; box-shadow: none; }
+
+    .secondaryBtn {
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid var(--line-2);
+      color: var(--txt);
+    }
+
+    .secondaryBtn:hover:not(:disabled) { background: var(--hover); }
+    .secondaryBtn:disabled { opacity: 0.5; }
+
+    .ghostBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 10px;
+      border: 1px solid var(--line-2);
+      border-radius: 8px;
+      color: var(--txt-2);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition:
+        background 0.16s ease,
+        border-color 0.16s ease,
+        color 0.16s ease,
+        opacity 0.16s ease;
+    }
+
+    .ghostBtn:hover:not(:disabled) {
+      background: var(--hover);
+      color: var(--txt);
+    }
+
+    .ghostBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .dangerBtn:hover:not(:disabled) {
+      border-color: var(--danger-border);
+      background: var(--danger-bg);
+      color: var(--rose);
+    }
+
+    .installHints {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 18px 16px;
+      color: var(--txt-3);
+      font-size: 12px;
+    }
+
+    .hintsLabel {
+      color: var(--txt-3);
+      font-size: 11.5px;
+    }
+
+    .hintChip {
+      height: 24px;
+      padding: 0 9px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel-2);
+      color: var(--txt-2);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      transition:
+        border-color 0.16s ease,
+        color 0.16s ease,
+        background 0.16s ease;
+    }
+
+    .hintChip:hover:not(:disabled) {
+      border-color: var(--acc);
+      background: var(--nav-active-bg);
+      color: var(--txt);
+    }
+
+    .hintChip:disabled { opacity: 0.5; }
+
+    .hintsNote {
+      margin-left: auto;
+      color: var(--txt-3);
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+
+    /* ===== Installed list ===== */
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 34px 18px;
+      text-align: center;
+    }
+
+    .emptyIcon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      margin-bottom: 4px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--panel-2);
+      color: var(--txt-3);
+    }
+
+    .emptyTitle {
+      color: var(--txt);
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .emptyText {
+      max-width: 420px;
+      color: var(--txt-3);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 15px 18px;
+      transition: background 0.16s ease;
+    }
+
+    .row + .row { border-top: 1px solid var(--line); }
+    .row:hover { background: var(--hover-subtle); }
+    .row[data-off='true'] .rowMain { opacity: 0.72; }
+
+    .rowMain {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rowHead {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rowIcon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel-2);
+      color: var(--txt-2);
+    }
+
+    .rowTitle {
+      color: var(--txt);
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .kindChip {
+      padding: 1px 8px;
+      border-radius: 999px;
+      background: var(--nav-active-bg);
+      color: var(--acc);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1.55;
+      white-space: nowrap;
+    }
+
+    .metaChip {
+      padding: 1px 7px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--txt-3);
+      font-size: 11px;
+      line-height: 1.55;
+      white-space: nowrap;
+    }
+
+    .specCode {
+      color: var(--txt-3);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+
+    .rowDesc {
+      display: -webkit-box;
+      max-width: 780px;
+      overflow: hidden;
+      color: var(--txt-2);
+      font-size: 12.5px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    .rowMeta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hookChip {
+      padding: 1px 6px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--panel-2);
+      color: var(--txt-2);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .muted {
+      color: var(--txt-3);
+      font-size: 11.5px;
+    }
+
+    .statsNote {
+      margin-left: 4px;
+      color: var(--txt-3);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.5;
+    }
+
+    .rowActions {
+      display: flex;
+      flex: none;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 1px;
+    }
+
+    .toggleWrap {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 2px;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      width: 38px;
+      height: 22px;
+      padding: 2px;
+      border-radius: 999px;
+      background: var(--toggle-track);
+      transition: background 0.18s ease;
+    }
+
+    .switch::after {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--toggle-knob);
+      box-shadow: var(--toggle-knob-shadow);
+      content: '';
+      transition: transform 0.18s ease;
+    }
+
+    .switch[aria-checked='true'] { background: var(--acc); }
+    .switch[aria-checked='true']::after { transform: translateX(16px); }
+    .switch:disabled { opacity: 0.5; cursor: not-allowed; }
+    .switch:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring); }
+
+    /* ===== Market ===== */
+    .marketHeadRight {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: 10px;
+      padding-top: 2px;
+    }
+
+    .updatedNote {
+      color: var(--txt-3);
+      font-size: 11.5px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .marketToolbar {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px 0;
+    }
+
+    .searchWrap {
+      position: relative;
+      flex: 0 0 260px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .searchInput {
+      width: 100%;
+      height: 36px;
+      padding: 0 32px 0 34px;
+      border: 1px solid var(--line-2);
+      border-radius: 9px;
+      background: var(--bg);
+      color: var(--txt);
+      font-size: 12.5px;
+      line-height: 1.4;
+      transition:
+        border-color 0.18s ease,
+        box-shadow 0.18s ease;
+    }
+
+    .searchInput::placeholder { color: var(--txt-3); }
+
+    .searchInput:focus,
+    .searchInput:focus-visible {
+      border-color: var(--acc);
+      box-shadow: 0 0 0 3px var(--focus-ring);
+    }
+
+    .searchClear {
+      position: absolute;
+      top: 50%;
+      right: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      color: var(--txt-3);
+      transform: translateY(-50%);
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .searchClear:hover {
+      background: var(--hover);
+      color: var(--txt);
+    }
+
+    .filterRow {
+      display: flex;
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-x: auto;
+    }
+
+    .segmented {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+    }
+
+    .segBtn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 7px;
+      color: var(--txt-2);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .segBtn:hover:not(.active) { background: var(--hover); color: var(--txt); }
+
+    .segBtn.active {
+      background: var(--acc);
+      color: var(--on-acc);
+      font-weight: 600;
+      box-shadow: var(--acc-shadow);
+    }
+
+    .segCount {
+      color: inherit;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 400;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.72;
+    }
+
+    .notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 12px 18px 0;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel-2);
+      color: var(--txt-2);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .notice svg {
+      flex: none;
+      margin-top: 2px;
+      color: var(--acc);
+    }
+
+    .resultLine {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px 0;
+      color: var(--txt-3);
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+
+    .onlyUninstalled {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: 8px;
+      color: var(--txt-3);
+      font-size: 11.5px;
+      line-height: 1.5;
+      white-space: nowrap;
+      transition: color 0.16s ease;
+    }
+
+    .onlyUninstalled:hover { color: var(--txt-2); }
+    .onlyUninstalled .switch { pointer-events: none; }
+
+    .switch.small { width: 32px; height: 18px; }
+    .switch.small::after { width: 14px; height: 14px; }
+    .switch.small[aria-checked='true']::after { transform: translateX(14px); }
+
+    .catalogGrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 12px;
+      padding: 12px 18px 18px;
+    }
+
+    .catalogCard {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel-2);
+      transition: border-color 0.18s ease;
+    }
+
+    .catalogCard:hover { border-color: var(--line-2); }
+
+    .catalogCard[data-unsupported='true'] {
+      background: color-mix(in srgb, var(--panel) 55%, transparent);
+    }
+
+    .catalogCard[data-unsupported='true'] .catalogHeading,
+    .catalogCard[data-unsupported='true'] .catalogSummary,
+    .catalogCard[data-unsupported='true'] .catalogStats,
+    .catalogCard[data-unsupported='true'] .cardIcon {
+      opacity: 0.62;
+    }
+
+    .catalogTop {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .cardIcon {
+      position: relative;
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--panel);
+      color: var(--txt-3);
+    }
+
+    .cardIcon img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: var(--panel);
+    }
+
+    .catalogHeading {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .catalogTitleRow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .catalogTitle {
+      color: var(--txt);
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .typeChip {
+      padding: 1px 7px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--txt-3);
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: nowrap;
+    }
+
+    .typeChipAcc {
+      border-color: transparent;
+      background: var(--nav-active-bg);
+      color: var(--acc);
+      font-weight: 500;
+    }
+
+    .catalogSubRow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 3px 8px;
+      margin-top: 3px;
+    }
+
+    .communityTag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      color: var(--acc-2);
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: nowrap;
+    }
+
+    .catalogPkg {
+      display: block;
+      color: var(--txt-3);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .catalogSummary {
+      display: -webkit-box;
+      min-height: 3.2em;
+      overflow: hidden;
+      color: var(--txt-2);
+      font-size: 12px;
+      line-height: 1.6;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    .catalogStats {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+      color: var(--txt-3);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.5;
+    }
+
+    .statItem {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .catalogAction { flex: none; }
+
+    .unsupportedTag {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      padding: 0 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--txt-3);
+      font-size: 11.5px;
+      white-space: nowrap;
+      cursor: not-allowed;
+    }
+
+    .installedTag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 30px;
+      padding: 0 9px;
+      border: 1px solid color-mix(in srgb, var(--acc-2) 34%, transparent);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--acc-2) 10%, transparent);
+      color: var(--acc-2);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .marketEmpty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 36px 18px 40px;
+      text-align: center;
+    }
+
+    .marketEmpty .ghostBtn { margin-top: 4px; height: 32px; }
+
+    .marketFoot {
+      padding: 11px 18px 13px;
+      border-top: 1px solid var(--line);
+      color: var(--txt-3);
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+
+    .spinner {
+      display: inline-block;
+      flex: none;
+      width: 12px;
+      height: 12px;
+      border: 1.6px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ===== Bottom install bar ===== */
+    .installBar {
+      flex: none;
+      padding: 12px 32px;
+      border-top: 1px solid var(--line);
+      background: var(--panel);
+    }
+
+    .installBarInner {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .installBar .installForm {
+      flex-wrap: nowrap;
+      padding: 0;
+    }
+
+    .installBar .inputWrap { flex: 1; }
+
+    .installBar .input {
+      height: 36px;
+      font-size: 12.5px;
+    }
+
+    .installBar .primaryBtn {
+      height: 36px;
+      padding: 0 16px;
+    }
+
+    .installBar .installHints { padding: 0; }
+
+    .installLabel {
+      flex: none;
+      color: var(--txt-2);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    /* ===== Modal ===== */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: var(--backdrop);
+      backdrop-filter: blur(3px);
+      animation: fadeIn 0.18s ease both;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .modal {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      z-index: 51;
+      display: flex;
+      flex-direction: column;
+      width: min(620px, calc(100vw - 32px));
+      max-height: calc(100vh - 48px);
+      overflow: hidden;
+      border: 1px solid var(--line-2);
+      border-radius: 16px;
+      outline: none;
+      background: var(--modal-bg);
+      box-shadow: var(--shadow-modal);
+      transform: translate(-50%, -50%);
+    }
+
+    .confirmModal { width: min(460px, calc(100vw - 32px)); }
+
+    .modalHead {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .modalTitle {
+      color: var(--txt);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.35;
+    }
+
+    .modalSub {
+      margin-top: 4px;
+      color: var(--txt-3);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .closeBtn {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      color: var(--txt-3);
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .closeBtn:hover:not(:disabled) { background: var(--hover); color: var(--txt); }
+
+    .modalBody {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px 20px;
+      overflow-y: auto;
+    }
+
+    .textarea {
+      width: 100%;
+      min-height: 240px;
+      padding: 10px 12px;
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--txt);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      resize: vertical;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .textarea:focus,
+    .textarea:focus-visible {
+      border-color: var(--acc);
+      box-shadow: 0 0 0 3px var(--focus-ring);
+    }
+
+    .textarea::placeholder { color: var(--txt-3); }
+
+    .inlineError {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      color: var(--rose);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .inlineError svg { flex: none; margin-top: 1px; }
+
+    .modalHint {
+      color: var(--txt-3);
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+
+    .modalFoot {
+      display: flex;
+      flex: none;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--line);
+      background: color-mix(in srgb, var(--modal-bg) 92%, var(--panel-2));
+    }
+
+    .modalFootLeft,
+    .modalFootRight {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .confirmBody {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px 20px 18px;
+      color: var(--txt-2);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .confirmSpec {
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel-2);
+      color: var(--txt-3);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+      word-break: break-all;
+    }
+
+    .dangerPrimary {
+      background: var(--rose);
+      box-shadow: none;
+    }
+
+    /* ===== Toast ===== */
+    .toastStack {
+      position: fixed;
+      top: 60px;
+      left: 50%;
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    .toast {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: min(520px, calc(100vw - 48px));
+      padding: 9px 14px;
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      background: var(--modal-bg);
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
+      color: var(--txt);
+      font-size: 13px;
+      line-height: 1.45;
+      animation: toastIn 0.2s ease both;
+    }
+
+    .toast.success svg { color: var(--acc-2); }
+    .toast.warn svg { color: var(--amber); }
+    .toast.error svg { color: var(--rose); }
+
+    .toast.leaving {
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ===== Demo bar ===== */
+    .demoBar {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      z-index: 70;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 38px;
+      padding: 4px 6px 4px 10px;
+      transform: translateX(-50%);
+      border: 1px solid var(--line-2);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--panel) 88%, transparent);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+      backdrop-filter: blur(14px);
+    }
+
+    .demoBrand {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-right: 2px;
+      color: var(--txt-2);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .demoMark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: var(--acc);
+      color: var(--on-acc);
+      box-shadow: var(--acc-shadow);
+    }
+
+    .demoGroup {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--bg);
+    }
+
+    .demoGroup button {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 7px;
+      color: var(--txt-2);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .demoGroup button.active {
+      background: var(--acc);
+      color: var(--on-acc);
+      font-weight: 600;
+      box-shadow: var(--acc-shadow);
+    }
+
+    @media (max-width: 900px) {
+      .sidebar { display: none; }
+      .topbar { padding: 62px 18px 16px; }
+      .main { padding: 0 18px 36px; }
+      .row { flex-direction: column; gap: 12px; }
+      .rowActions { justify-content: flex-start; padding-top: 0; }
+      .statsNote { margin-left: 0; }
+      .hintsNote { margin-left: 0; width: 100%; }
+      .marketHeadRight { flex-wrap: wrap; justify-content: flex-end; }
+      .searchWrap { flex-basis: 210px; }
+      .installBar { padding: 12px 18px; }
+      .installLabel { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ===== SVG symbols ===== -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 32 32"><path d="M5 8c4 0 7 3 7 7 0 4-3 7-7 7M27 8c-4 0-7 3-7 7 0 4 3 7 7 7M10 20l4-8 4 8M12 17h4"/></symbol>
+    <symbol id="i-boxes" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 8V4M8 4h8"/><circle cx="8.5" cy="14" r="1"/><circle cx="15.5" cy="14" r="1"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></symbol>
+    <symbol id="i-package-plus" viewBox="0 0 24 24"><path d="M16 16h6M19 13v6M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14M7.5 4.27l9 5.15M3.29 7 12 12l8.71-5M12 22V12"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16M16 16h5v5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5M12 17.5h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+    <symbol id="i-circle-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></symbol>
+  </svg>
+
+  <!-- ===== App shell ===== -->
+  <div class="app">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <span class="brandLogo"><svg class="icon" style="width:30px;height:30px" aria-hidden="true"><use href="#i-logo"></use></svg></span>
+        <div>
+          <span class="brandStrong">AntX</span>
+          <span class="brandSmall">本地 AI 网关</span>
+        </div>
+      </div>
+
+      <div class="navGroup">
+        <div class="navLabel">工作台</div>
+        <div class="navItem"><svg class="icon" aria-hidden="true"><use href="#i-boxes"></use></svg>供应商</div>
+        <div class="navItem"><svg class="icon" aria-hidden="true"><use href="#i-bot"></use></svg>智能体</div>
+      </div>
+      <div class="navGroup">
+        <div class="navLabel">运行</div>
+        <div class="navItem"><svg class="icon" aria-hidden="true"><use href="#i-server"></use></svg>网关</div>
+        <div class="navItem"><svg class="icon" aria-hidden="true"><use href="#i-message"></use></svg>会话</div>
+        <div class="navItem"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg>用量</div>
+      </div>
+      <div class="navGroup">
+        <div class="navLabel">系统</div>
+        <div class="navItem active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-puzzle"></use></svg>插件</div>
+        <div class="navItem"><svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>设置</div>
+      </div>
+
+      <div class="gateway">
+        <div class="gatewayTop"><i></i>网关运行中</div>
+        <small>监听地址</small>
+        <code>http://127.0.0.1:3426</code>
+      </div>
+    </aside>
+
+    <div class="shell">
+      <header class="topbar">
+        <div>
+          <h1 class="pageTitle">插件</h1>
+          <p class="pageSub">安装和管理 Magpie 兼容的网关中间件，按请求改写、过滤或转发。</p>
+        </div>
+      </header>
+
+      <main class="main">
+        <div class="page">
+          <!-- ===== Installed ===== -->
+          <section class="card">
+            <div class="cardHead">
+              <div>
+                <div class="cardTitle">
+                  <svg class="icon" aria-hidden="true"><use href="#i-puzzle"></use></svg>
+                  已安装
+                  <span class="countBadge" id="installedCount">0</span>
+                </div>
+                <p class="cardSub">
+                  启停、编辑选项或卸载网关中间件；调用与失败统计为本次 AntX 运行期间的数据。
+                </p>
+              </div>
+            </div>
+            <ul class="list" id="installedList"></ul>
+            <div class="empty" id="installedEmpty" hidden>
+              <span class="emptyIcon" aria-hidden="true"><svg class="icon" style="width:20px;height:20px"><use href="#i-puzzle"></use></svg></span>
+              <div class="emptyTitle">还没有安装插件</div>
+              <p class="emptyText">在下方「Magpie 插件市场」一键安装网关中间件，或在底部输入 npm 包、GitHub 仓库或本地 .middleware.js 路径。</p>
+            </div>
+          </section>
+
+          <!-- ===== Market ===== -->
+          <section class="card">
+            <div class="cardHead">
+              <div>
+                <div class="cardTitle">
+                  <svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg>
+                  发现 · Magpie 插件市场
+                </div>
+                <p class="cardSub">
+                  同步自 Magpie 社区插件市场 registry.json，按类型标注 AntX 是否支持。
+                </p>
+              </div>
+              <div class="marketHeadRight">
+                <span class="updatedNote" id="updatedNote">刚刚更新</span>
+                <button type="button" class="ghostBtn" id="refreshBtn">
+                  <svg class="icon xs" aria-hidden="true"><use href="#i-refresh"></use></svg>
+                  刷新
+                </button>
+              </div>
+            </div>
+
+            <div class="marketToolbar">
+              <div class="filterRow">
+                <div class="segmented" id="filterTabs" role="group" aria-label="插件类型"></div>
+              </div>
+              <div class="searchWrap">
+                <svg class="icon sm inputIcon" aria-hidden="true"><use href="#i-search"></use></svg>
+                <input
+                  class="searchInput"
+                  id="marketSearch"
+                  placeholder="搜索插件名称、包名或简介"
+                  aria-label="搜索插件"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button type="button" class="searchClear" id="searchClear" aria-label="清除搜索" hidden>
+                  <svg class="icon xs" aria-hidden="true"><use href="#i-x"></use></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="notice">
+              <svg class="icon xs" aria-hidden="true"><use href="#i-info"></use></svg>
+              <span id="noticeText"></span>
+            </div>
+
+            <div class="resultLine">
+              <span id="resultSummary"></span>
+              <button type="button" class="onlyUninstalled" id="onlyUninstalledBtn" role="switch" aria-checked="false">
+                <span>只看未安装</span>
+                <i class="switch small" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div class="catalogGrid" id="catalogGrid"></div>
+
+            <div class="marketEmpty" id="marketEmpty" hidden>
+              <span class="emptyIcon" aria-hidden="true"><svg class="icon" style="width:20px;height:20px"><use href="#i-search"></use></svg></span>
+              <div class="emptyTitle">没有匹配的插件</div>
+              <p class="emptyText">换个关键词，或清除筛选查看全部插件。</p>
+              <button type="button" class="ghostBtn" id="resetFiltersBtn">清除筛选</button>
+            </div>
+
+            <div class="marketFoot">
+              列表来源：magpie-community/plugins registry.json · 使用人数与点赞数来自 Magpie 官方统计接口 GET /api/plugins/stats（近 7 天使用设备数与点赞数）· 未收录的插件可在底部输入 npm 包名、GitHub 仓库或本地路径安装。
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="installBar">
+        <div class="installBarInner">
+          <form class="installForm" id="installForm">
+            <span class="installLabel">已有想装的？</span>
+            <div class="inputWrap">
+              <svg class="icon sm inputIcon" aria-hidden="true"><use href="#i-terminal"></use></svg>
+              <input
+                class="input"
+                id="installInput"
+                placeholder="npm 包名、GitHub 仓库（owner/repo）或本地 .middleware.js 路径"
+                spellcheck="false"
+                aria-label="插件来源"
+                autocomplete="off"
+              />
+            </div>
+            <button type="submit" class="primaryBtn" id="installBtn" disabled>
+              <svg class="icon sm" aria-hidden="true"><use href="#i-download"></use></svg>
+              <span id="installBtnLabel">安装</span>
+            </button>
+          </form>
+          <div class="installHints">
+            <span class="hintsLabel">社区短名</span>
+            <button type="button" class="hintChip" data-chip="model-map">model-map</button>
+            <button type="button" class="hintChip" data-chip="system-prompt">system-prompt</button>
+            <button type="button" class="hintChip" data-chip="word-guard">word-guard</button>
+            <span class="hintsNote">兼容 Magpie 网关中间件：package.json 的 magpie.middleware / magpie.gateway，或单文件 *.middleware.js</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ===== Demo bar ===== -->
+  <div class="demoBar">
+    <span class="demoBrand">
+      <span class="demoMark"><svg class="icon xs" aria-hidden="true"><use href="#i-spark"></use></svg></span>
+      <span>插件市场改版</span>
+    </span>
+    <div class="demoGroup" id="themeSwitch" role="group" aria-label="演示主题">
+      <button type="button" data-theme="light" class="active">浅色</button>
+      <button type="button" data-theme="dark">深色</button>
+    </div>
+  </div>
+
+  <!-- ===== Options modal ===== -->
+  <div class="backdrop" id="optionsBackdrop" hidden></div>
+  <section class="modal" id="optionsModal" role="dialog" aria-modal="true" aria-labelledby="optionsTitle" hidden>
+    <div class="modalHead">
+      <div>
+        <h2 class="modalTitle" id="optionsTitle">插件选项</h2>
+        <p class="modalSub" id="optionsSub"></p>
+      </div>
+      <button type="button" class="closeBtn" id="optionsClose" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="modalBody">
+      <textarea class="textarea" id="optionsText" rows="14" spellcheck="false" aria-label="插件选项 JSON" placeholder={'{\n  "mapping": {}\n}'}></textarea>
+      <div class="inlineError" id="optionsError" role="alert" hidden>
+        <svg class="icon sm" aria-hidden="true"><use href="#i-circle-x"></use></svg>
+        <span id="optionsErrorText"></span>
+      </div>
+      <p class="modalHint">留空并保存会清空选项；各插件支持的字段见其说明文档，例如 model-map 的 mapping。</p>
+    </div>
+    <div class="modalFoot">
+      <div class="modalFootLeft">
+        <button type="button" class="ghostBtn" id="fillExampleBtn" hidden><svg class="icon xs" aria-hidden="true"><use href="#i-refresh"></use></svg>填入示例</button>
+        <button type="button" class="ghostBtn" id="clearOptionsBtn" hidden>清空</button>
+      </div>
+      <div class="modalFootRight">
+        <button type="button" class="secondaryBtn" id="optionsCancel">取消</button>
+        <button type="button" class="primaryBtn" id="optionsSave">保存</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Uninstall modal ===== -->
+  <div class="backdrop" id="uninstallBackdrop" hidden></div>
+  <section class="modal confirmModal" id="uninstallModal" role="dialog" aria-modal="true" aria-labelledby="uninstallTitle" hidden>
+    <div class="modalHead">
+      <div><h2 class="modalTitle" id="uninstallTitle">卸载插件</h2></div>
+      <button type="button" class="closeBtn" id="uninstallClose" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="confirmBody">
+      <span id="uninstallText">将移除插件记录并删除已安装到 AntX 插件目录的文件。</span>
+      <div class="confirmSpec" id="uninstallSpec"></div>
+    </div>
+    <div class="modalFoot">
+      <div class="modalFootLeft"></div>
+      <div class="modalFootRight">
+        <button type="button" class="secondaryBtn" id="uninstallCancel">取消</button>
+        <button type="button" class="primaryBtn dangerPrimary" id="uninstallConfirm">卸载</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Toasts ===== -->
+  <div class="toastStack" id="toastStack" role="status" aria-live="polite"></div>
+
+  <script>
+    const MARKET = [{"name":"Freefall","package":"@magpie-community/agent-freefall","kind":"agent","zh":"在 Magpie 中为 Freefall 屏幕助手选择视觉模型。打开 Mac 应用前请重启 freefall serve。屏幕截图可能会发送给所选模型的服务商。","en":"Pick a vision model for Freefall's screen planner. Restart freefall serve before opening the Mac app. Screenshots may reach the selected provider.","users":291,"likes":0,"icon":"https://raw.githubusercontent.com/walidboulanouar/freefall/main/docs/favicon.svg"},{"name":"ElevenLabs","package":"@magpie-community/opencode-elevenlabs-auth","kind":"provider","zh":"用你的 API key 接入 ElevenLabs 语音合成：按账号列出 TTS 模型，经 OpenAI 的 /v1/audio/speech 朗读。","en":"ElevenLabs text-to-speech with your API key: the account's TTS models on OpenAI's /v1/audio/speech.","users":52,"likes":0,"icon":"https://elevenlabs.io/favicon.ico"},{"name":"Vercel v0","package":"@magpie-community/opencode-v0-auth","kind":"provider","zh":"通过 v0 官方 Platform API 接入 Mini、Pro、Max 和 Max Fast。","en":"Vercel v0 Mini, Pro, Max and Max Fast through the official v0 Platform API.","users":23,"likes":1},{"name":"Gumloop","package":"@magpie-community/opencode-gumloop-auth","kind":"provider","zh":"使用 API key 和用户 ID 接入 Gumloop：按账号发现模型，支持流式响应、工具调用和本地校准的积分估算。","en":"Gumloop with your API key and user ID: account models, streaming, tool calls and a locally calibrated credit estimate.","users":49,"likes":1,"icon":"https://www.gumloop.com/favicon.ico"},{"name":"InferYard","package":"@magpie-community/inferyard","kind":"provider","zh":"接入 InferYard Studio（v0.0.55+）启动的本机与远端隧道模型：仅只读本机 InferYard Studio/mcp-endpoint.json（限回环地址、拒绝符号链接），调用本地 MCP 发现运行中的本机及已映射隧道模型，并按模型将请求动态路由到对应本地端口。","en":"Local and remote-tunneled models started in InferYard Studio (v0.0.55+): reads only the local InferYard Studio/mcp-endpoint.json file (loopback-only, rejecting symlinks), discovers running local and tunneled remote services through Studio's local MCP server, and routes each request dynamically to the matching local port.","users":22,"likes":0,"icon":"https://raw.githubusercontent.com/evolocal/inferyard/061b07664ff04231d3a0c0052dbc03b168038a76/assets/logo-mark-light.svg"},{"name":"Agnes AI","package":"@magpie-community/opencode-agnes-auth","kind":"provider","zh":"通过浏览器登录 Agnes AI 国际版（Chrome / Edge / Chromium / Brave，装了两个及以上时先选）：动态发现 OpenAI 兼容文本模型，显示 Token Plan、Agent Plan 用量与美元余额，无需手动复制会话 token。中国站（agnes-ai.cn）是单独的提供商 agnes-cn，用 API Key 添加。","en":"Agnes AI international with a browser sign-in (Chrome, Edge, Chromium or Brave; when several are installed it asks which): live OpenAI-compatible text models, Token Plan and Agent Plan usage, and the USD wallet balance. The China site (agnes-ai.cn) is a provider of its own, agnes-cn, with an API key.","users":1955,"likes":1,"icon":"https://www.agnes-ai.com/images/biglogo.png"},{"name":"AtomCode","package":"@magpie-community/opencode-atomcode-auth","kind":"provider","zh":"非官方接入 AtomGit CodingPlan：支持浏览器 OAuth 或复用本机 AtomCode CLI 登录，发送签名请求，显示实时模型与额度窗口，并提供只读诊断页。","en":"Unofficial AtomGit CodingPlan access for magpie and OpenCode: browser OAuth or local AtomCode CLI sign-in, signed OpenAI-compatible requests, live models, quota windows, and a read-only diagnostics page.","users":601,"likes":0,"icon":"https://atomgit.com/favicon.ico"},{"name":"Hindsight Memory","package":"@magpie-community/gateway-hindsight","kind":"middleware","zh":"每个用户轮次只召回一次 Hindsight 记忆，附加到该轮用户消息并在工具循环中保持不变。可选采集（默认关闭）。复用现有 hermes 记忆库；自带注入的 Hermes/DSH 默认跳过。隐私：recall 会把最新用户消息（最多 8KB）发往你配置的 Hindsight 服务器；采集时还会发送助手回答。","en":"Automatic Hindsight recall once per user turn, attached to that user message and kept sticky through the tool loop. Optional capture (off by default). Reuses your existing hermes bank; Hermes/DSH with native injection are skipped by default. Privacy: recall sends the latest user message (up to 8 KB) to your configured Hindsight server; capture also sends the assistant's answer.","users":41,"likes":0},{"name":"PowerContext","package":"@magpie-community/gateway-powercontext","kind":"middleware","zh":"从自己的 PowerContext 服务召回记忆，并按需存回完整对话。先配置服务地址；对话存回默认关闭。","en":"Recall from your PowerContext service and optionally save complete conversations. Configure the service URL first; capture is off by default.","users":192,"likes":1,"icon":"https://raw.githubusercontent.com/oceanbase/powercontext/master/src/powercontext/server/dashboard/static/brand/favicon-color.svg"},{"name":"Nowledge Mem","package":"@magpie-community/gateway-nowledge-mem","kind":"middleware","zh":"让 Magpie 后面的每个 harness 自动接入 Nowledge Mem：每次请求前召回记忆与 Context Bundle（缺失时用 Working Memory），记录来自哪个 harness，按需把已完成的对话导入为 Mem Thread，并在页面中提供真实的连接测试。本机或远端 Mem 都可用；对话导入默认关闭。","en":"Give every harness behind Magpie Nowledge Mem automatically: recall and the Context Bundle (or Working Memory) before each request, per-harness provenance, optional import of completed conversations as Mem Threads, and a real connection test in the page. A local or remote Mem; saving conversations is off by default.","users":248,"likes":0},{"name":"Aelios","package":"@magpie-community/gateway-aelios","kind":"middleware","zh":"接入你自己部署在 Cloudflare 上的 Aelios 长期记忆：magpie 后面的每个 agent 每轮自动召回，按需把对话交给 Aelios 记住。在插件自己的页面里配置，可选择连接测试，并按模型或客户端分流到不同的助手。记录默认关闭。","en":"Long-term memory from your own Aelios on Cloudflare: recall before each turn for every agent behind magpie, and optionally record the conversation so Aelios can learn it. Set it up on the plugin's own page, with a connection test and per-model or per-agent routing to separate assistants. Recording is off by default.","users":60,"likes":0},{"name":"respire-memory","package":"@magpie-community/gateway-respire-memory","kind":"middleware","zh":"让 AI Agent 通过经验积累持续自进化：每轮召回并读完整政策，自动保存过程日记与整理长期记忆，写后回读。先配置已有本地 Runtime 和生成模型；归档默认开启，原始采集关闭。宿主限制下存储在回复完成后执行。","en":"Help AI agents evolve through experience: per-turn recall and complete engine-policy reads, automatic process diaries and grounded archival with write readback. Configure an existing local Runtime and generation model first. Archival defaults on; raw capture off. Background storage happens after reply completion.","users":322,"likes":0,"icon":"https://raw.githubusercontent.com/risense-ai/respire-magpie/v0.3.0/page/icon.svg"},{"name":"GitHub Copilot","package":"@magpie-community/opencode-copilot-auth","kind":"provider","zh":"GitHub Copilot：支持 GitHub.com 与 GitHub Enterprise，显示高级请求或积分用量、剩余额度和重置时间；并把它的决策模型（microsoft-decision-1-1、gpt-6-luna-decisions）接成 System One 决策 provider，可用作路由组分类器和 /v1/systemone。","en":"GitHub Copilot on GitHub.com or GitHub Enterprise, with premium request or credit usage, remaining allowance and quota reset dates, and its decision models (microsoft-decision-1-1, gpt-6-luna-decisions) as System One classifiers for routing groups and /v1/systemone.","users":2224,"likes":0,"icon":"githubcopilot"},{"name":"JoyCode","package":"@magpie-community/opencode-joycode-auth","kind":"provider","zh":"非官方 JoyCode 插件：京东账号浏览器登录，动态模型与积分倍率、套餐额度及流式工具调用。","en":"Unofficial JoyCode provider: JD account browser sign-in, live models and credit multipliers, plan credits and streaming tool calls.","users":1563,"likes":4},{"name":"豆包工作","package":"@magpie-community/opencode-doubao-work-auth","kind":"provider","zh":"不是模型接口：豆包工作没有给第三方客户端用的模型接口。本插件像人一样操作豆包工作（或豆包）桌面版，每个请求是豆包云端智能体在一个新任务里的一次执行，客户端的工具以文本方式调用。macOS 和 Windows；非官方。","en":"Not a model API: Doubao Work has none for other clients. This drives its desktop app (or Doubao's) the way a person does, so each request is one run of Doubao's cloud agent in a new task, with the client's tools asked for as text. macOS and Windows; unofficial.","users":7589,"likes":14,"icon":"doubao-color"},{"name":"Gemini 网页版","package":"@magpie-community/opencode-gemini-web-auth","kind":"provider","zh":"Gemini 网页版（gemini.google.com），使用网页接口。支持通过本机浏览器或显式外部 Chromium（回环 CDP）登录，也可使用访客模式。每个请求是对网页版自己接口的一次流式调用（临时对话，不进历史），客户端的工具以文本方式调用。非官方。已登录账号的卡片可打开 Google 的每月 API 抵扣金领取说明。","en":"Not Google's API: the Gemini web app (gemini.google.com), with local or external-CDP browser sign-in, or guest access. Each request is one streamed call to the app's own endpoint, in a temporary chat, with the client's tools asked for as text. Unofficial. Signed-in account cards link to Google’s instructions for monthly API credits.","users":1901,"likes":2,"icon":"gemini-color"},{"name":"Gemini Decision","package":"@magpie-community/opencode-gemini-decision-auth","kind":"provider","zh":"把 Google Gemini Decision 2（及 1）接到独立 key/项目上跑 System One 决策：决策独享免费层配额（200 RPM / 每天 1 万次）与多 key 池化，不影响 google 预设的聊天流量。支持多模态 state（图片/音频/视频/PDF），按 OpenRouter schema 适配。","en":"Google Gemini Decision 2 (and 1) as a System One decision model on a separate key or project: a dedicated free-tier quota (200 RPM / 10,000 RPD) and pooled keys for decisions without touching the google preset. Multimodal states (image, audio, video, PDF), OpenRouter-schema adaptation.","users":153,"likes":0,"icon":"gemini-color"},{"name":"Google AI Plan (OpenCode)","package":"@magpie-community/opencode-gemini-acp-auth","kind":"provider","zh":"仅面向 Google AI Ultra 的非官方桥接插件（Google 公告所述为 1 个月试用/预览期，提供第三方应用月度额度，未公布具体上限）：通过本机 OpenCode CLI 的 ACP 协议（opencode acp）调用 OpenCode 的“Connect with Gemini”（google-ai-plan）客户端，向任意 Agent 开放 google-ai-plan/* 模型（如 Gemini 4 Hydrogen、Gemini 4 Neon、Gemini 4 Carbon、Gemini 3.5 Flash Lite），使用 Gemini API 单用户 Google AI Ultra 第三方应用月度额度，独立于 Antigravity（agy-tui）、Vertex AI（gcp-ai）与网页版（gemini-web）。虽然通过 ACP 协议桥接/反向代理，但面向第三方 Agent 属于非官方用法，不保证不会封号。Google AI Ultra 请求适用 Google 无偿服务条款（Unpaid Services Terms）——Google 会记录提示词、代码与回复用于改进模型（含人工审核），且本插件会把当前 Agent 的完整对话经该通道发送。本插件会对本机 OpenCode 登录执行 `opencode auth export google-ai-plan`，将凭据（含 refresh token 与 DPoP 密钥）复制/导入到 `~/.local/state/magpie-google-ai-plan/accounts/` 下的隔离 OpenCode 目录；在 Windows 上会从注册表读取 WinINET 系统代理；每个活跃账号复用 1 个共享 `opencode acp` 进程（默认每账号最多复用 3 个热会话、全局最多 6 个，采用进程内 HTTP MCP 桥接并支持 stdio 回退；空闲 5 分钟后自动退出；推测性预热待机默认关闭，可通过 `OPENCODE_ACP_STANDBY=1` 开启）。","en":"Unofficial bridge for Google AI Ultra only (Google's announcement describes a 1-month trial/preview with a monthly third-party app allowance and no published quota limits): exposes OpenCode's google-ai-plan/* models (Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon, Gemini 3.5 Flash Lite) in any agent through your local OpenCode CLI over ACP (opencode acp), using the Gemini API per-user Google AI Ultra quota via OpenCode's \"Connect with Gemini\" (google-ai-plan) client — separate from Antigravity (agy-tui), Vertex AI (gcp-ai) and gemini.google.com (gemini-web). Although bridged over OpenCode's ACP protocol, this is an unofficial reverse-proxy for third-party agents with no guarantee against account suspension or ban. Requests on Google AI Ultra follow Google's Unpaid Services Terms (Google logs prompts, code and responses to improve its models, including through human review), and this plugin sends each agent's full conversation through that channel. Runs `opencode auth export google-ai-plan` on your local OpenCode sign-in and copies/imports credentials (including refresh token and DPoP key) into isolated OpenCode profiles under `~/.local/state/magpie-google-ai-plan/accounts/`; on Windows, reads the WinINET system proxy from the registry; keeps 1 shared `opencode acp` worker per active account (multiplexing up to 3 warm sessions per account and 6 total by default with in-process HTTP MCP and stdio fallback; idle workers automatically exit after 5 minutes; speculative standby is off by default and opt-in via `OPENCODE_ACP_STANDBY=1`).","users":86,"likes":0,"icon":"gemini-color"},{"name":"Kimi Work","package":"@magpie-community/opencode-kimi-work-auth","kind":"provider","zh":"使用本机普通 Kimi 桌面版的 Work 登录，自动读取 Work 模型和会员共享用量；独立于 Kimi Code。","en":"Kimi desktop Work subscription through its local sign-in, with live Work models and shared membership usage. Separate from Kimi Code.","users":2370,"likes":0,"icon":"kimi"},{"name":"OpenCode Zen Free","package":"@magpie-community/opencode-zen-free-auth","kind":"provider","zh":"使用 public 凭证接入 OpenCode Zen 免费模型，自动发现模型并支持原生流式协议。","en":"OpenCode Zen's free models with the public credential, automatic discovery and native streaming protocols.","users":29693,"likes":13,"icon":"opencode"},{"name":"ZCode","package":"@magpie-community/opencode-zcode-auth","kind":"provider","zh":"Z.ai 与智谱 GLM Coding Plan，支持团队席位和 ZCode 免费 Start Plan，可每日领取 ZCode 活动包。","en":"Z.ai and BigModel GLM Coding Plan, team seats and ZCode's free Start Plan, with a daily claim of its gift plans.","users":51528,"likes":32,"icon":"zcode"},{"name":"Qoder · 千问办公","package":"@magpie-community/opencode-qoder-auth","kind":"provider","zh":"用 Qoder 自己的设备登录使用 Qoder 订阅：国际版（qoder.com，自动发现个人和企业模型）、Qoder 中国版（Qoder CN，qoder.cn，阿里云账号 / 手机号登录）与 Qoder 中国版团队版（qoder.com.cn，账号带上所属组织）各是一个 provider；也接入千问办公：公有云、国际站 qwenwork.ai（QwenWork Intl，走国际站网关自己的设备登录）与企业旗舰版（输入企业自己的域名）。千问办公部分非官方。","en":"Your Qoder subscription: international (qoder.com, personal and Enterprise models), Qoder CN (qoder.cn, Alibaba Cloud or phone sign-in) or Qoder CN Teams (qoder.com.cn, the organization kept on the account), each its own provider. Also QwenWork (千问办公): the public cloud, the international site qwenwork.ai (QwenWork Intl, signed in through its own gateway device wrapper) or the enterprise flagship with its own domain. Unofficial for QwenWork.","users":34556,"likes":25,"icon":"qoder"},{"name":"Devin","package":"@magpie-community/opencode-devin-auth","kind":"provider","zh":"用 Devin 账号使用 Devin 的模型：浏览器登录，或沿用 devin CLI 的登录。","en":"Devin's models with your Devin account — a browser sign-in or the devin CLI's.","users":6586,"likes":5,"icon":"devin"},{"name":"Zed","package":"@magpie-community/opencode-zed-auth","kind":"provider","zh":"用 Zed 订阅使用 Zed 托管的 Claude、GPT、Gemini 和 Grok。","en":"Claude, GPT, Gemini and Grok hosted by Zed, on your Zed plan.","users":1829,"likes":0,"icon":"zed"},{"name":"Factory","package":"@magpie-community/opencode-factory-auth","kind":"provider","zh":"Factory Droid 订阅：Anthropic、OpenAI、xAI 及开源模型。","en":"Factory's Droid subscription: models from Anthropic, OpenAI, xAI and open labs.","users":1599,"likes":0,"icon":"factory"},{"name":"Grok","package":"@magpie-community/opencode-grok-auth","kind":"provider","zh":"通过 Grok Build CLI 的登录使用 SuperGrok 和 X Premium+。","en":"SuperGrok and X Premium+, through the Grok Build CLI's sign-in.","users":15025,"likes":2,"icon":"xai"},{"name":"Command Code","package":"@magpie-community/opencode-commandcode-auth","kind":"provider","zh":"Command Code 各档套餐：Pro、GOAT、Max、Ultra、Go 和 Teams。","en":"Command Code plans — Pro, GOAT, Max, Ultra, Go and Teams.","users":5841,"likes":7,"icon":"commandcode"},{"name":"Xiaomi MiMo","package":"@magpie-community/opencode-mimo-auth","kind":"provider","zh":"用小米账号使用小米 MiMo 模型。","en":"Xiaomi MiMo models with your Xiaomi account.","users":2705,"likes":0,"icon":"mimocode"},{"name":"Cursor","package":"@magpie-community/opencode-cursor-auth","kind":"provider","zh":"Cursor Pro、Pro+、Ultra 与 Teams：套餐里的所有模型，支持工具调用。","en":"Cursor Pro, Pro+, Ultra and Teams — every model your plan has, with tool calls.","users":14585,"likes":2,"icon":"cursor"},{"name":"Kiro","package":"@magpie-community/opencode-kiro-auth","kind":"provider","zh":"Kiro Free、Pro、Pro+ 与 Power：Kiro 登录、沿用 kiro-cli 的登录、API key，或按 refresh token 导入账号。","en":"Kiro Free, Pro, Pro+ and Power — Kiro's sign-in, kiro-cli's, an API key, or accounts imported by refresh token.","users":20985,"likes":5,"icon":"kiro-color"},{"name":"MiniMax Code","package":"@magpie-community/opencode-minimax-auth","kind":"provider","zh":"MiniMax Code 积分与 M Plan、设备登录，提供原生网络搜索、生图、生视频及多模态 MCP 工具。","en":"MiniMax Code credits and M Plan with device sign-in, native web search, image/video generation and media tools through Magpie MCP.","users":12503,"likes":14,"icon":"minimax-color"},{"name":"MiniMax Design","package":"@magpie-community/opencode-minimax-design-auth","kind":"provider","zh":"非官方 MiniMax Design 桌面端供应商（中国区与国际版）：只读复用本机登录态或粘贴 accessToken，接入实时对话、原生图像/视频/语音模型与积分余额。","en":"Unofficial MiniMax Design desktop provider (China and Global): reuses your local sign-in or a pasted accessToken for live chat, native image/video/speech/ASR models, and credit balance.","users":74,"likes":0,"icon":"https://design.minimax.io/favicon.ico"},{"name":"Warp","package":"@magpie-community/opencode-warp-auth","kind":"provider","zh":"用 Warp 终端应用的登录使用 Warp AI 请求额度：auto 路由与账户可用的全部模型家族。","en":"Warp (the terminal) AI request credits through the Warp app's sign-in: the auto routers and every model family the account lists.","users":187,"likes":0,"icon":"warp"},{"name":"WorkBuddy","package":"@magpie-community/opencode-workbuddy-auth","kind":"provider","zh":"WorkBuddy 国内版（CodeBuddy 套餐）与国际版。","en":"WorkBuddy's China build (CodeBuddy plan) and its international build.","users":103318,"likes":272,"icon":"workbuddy-color"},{"name":"Cline","package":"@magpie-community/opencode-cline-auth","kind":"provider","zh":"用自己的 Cline 账号使用 Cline 的模型——用量计费、ClinePass 与免费模型——支持 Cline 设备登录或 API key。","en":"Cline's models on your own Cline account — usage billing, ClinePass and Cline's free models — with Cline's device sign-in or an API key.","users":3827,"likes":0,"icon":"cline"},{"name":"Trae","package":"@magpie-community/opencode-trae-auth","kind":"provider","zh":"用 Trae CN（trae.cn）与 Trae 国际版（trae.ai）账号使用各自的模型，含免费版，支持 Trae 自己的浏览器登录与 JSON 账号导入。实验性。","en":"Trae CN (trae.cn) and Trae international (trae.ai) models with your own account, free tier included — Trae's own browser sign-in or a JSON account import. Experimental.","users":37322,"likes":55,"icon":"trae"},{"name":"Open Design","package":"@magpie-community/opencode-opendesign-auth","kind":"provider","zh":"Open Design Cloud 的 Design Plan：账号设备登录、聊天模型、原生 Seedance / Wan / MAGI 视频生成，以及 5 小时与 7 天额度、钱包余额。","en":"Open Design Cloud's Design Plan: device sign-in, chat models, native Seedance / Wan / MAGI video generation, and the plan's 5-hour and 7-day allowance and wallet balance.","users":3932,"likes":5},{"name":"CatPaw","package":"@magpie-community/opencode-catpaw-auth","kind":"provider","zh":"美团妙手 CatPaw 插件：支持浏览器网页登录或妙手桌面端登录态，经 round/event/turn 协议对话，提供模型与积分余额。","en":"Meituan 妙手 CatPaw provider: browser web sign-in or the desktop client's saved login, round/event/turn chat, models and credit balance.","users":1508,"likes":2,"icon":"https://s3plus.meituan.net/catpaw-external-resources/login/logo.png"},{"name":"Loomy","package":"@magpie-community/opencode-loomy-auth","kind":"provider","zh":"讯飞 Loomy（loomyad.xunfei.cn）：短信验证码登录与 JSON 批量导入，OpenAI 兼容对话（思考档折叠与图片标记适配），实时模型目录、双积分钱包与每日签到（需网页会话）。","en":"iFlytek's Loomy (loomyad.xunfei.cn): SMS sign-in, JSON import, OpenAI-compatible chat with reasoning-effort folding and image markers, the live model catalog, two point wallets and the daily check-in (with the website session).","users":7214,"likes":6,"icon":"https://loomy.xunfei.cn/icon.png"},{"name":"Nous Portal (OAuth)","package":"@magpie-community/opencode-nous-auth","kind":"provider","zh":"通过 Nous Portal 自己的设备码登录使用 Nous Portal 模型。","en":"Nous Portal models, with Nous Portal's device sign-in.","users":596,"likes":0,"icon":"nousresearch"},{"name":"OMP Pass","package":"@magpie-community/opencode-omp-pass-auth","kind":"provider","zh":"OMP Pass（pass.omp.sh，oh-my-pi 的 Stencil Cloud 订阅）：浏览器登录或 sk-omp- Key，各模型走各自的协议，并显示 5 小时与每周窗口。","en":"OMP Pass (pass.omp.sh), oh-my-pi's Stencil Cloud subscription: browser sign-in or an sk-omp- key, every model on its own protocol, and the 5-hour and weekly windows.","users":54,"likes":0,"icon":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZjg0ZmNjIiAvPgogICAgICA8c3RvcCBvZmZzZXQ9Ii41IiBzdG9wLWNvbG9yPSIjOTM2MmY0IiAvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwMGRiZTQiIC8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxMiIgZmlsbD0iIzBmMGExNCIgLz4KICA8cGF0aCBmaWxsPSJ1cmwoI2cpIiBkPSJNMTAgMTRoNDV2OWgtOXYzM2gtOVYyM2gtOXYyMmgtOVYyM2gtOXoiIC8+Cjwvc3ZnPgo="},{"name":"商汤小浣熊","package":"@magpie-community/opencode-raccoon-auth","kind":"provider","zh":"商汤小浣熊（xiaohuanxiong.com）模型、积分余额与每日签到，支持浏览器登录或直接复用小浣熊桌面端登录态。","en":"SenseTime Raccoon (xiaohuanxiong.com) models, account credits and daily check-in, with browser sign-in or Raccoon desktop's live sign-in.","users":20724,"likes":46,"icon":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjUwIDAgMjAwIDIwMCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTI0NC41MiwxMDMuNjhsLTIyLTIyQTUuNDIsNS40MiwwLDAsMSwyMjEsNzcuMTNsMy45Mi0yOC45NWE4LjMxLDguMzEsMCwwLDAtOC4yMy05LjQySDE5NS40YTEyLjM3LDEyLjM3LDAsMCwwLTEyLjE0LDkuNTgsMy45MiwzLjkyLDAsMCwxLTMuNzksM0gxMjAuNTNhMy45MiwzLjkyLDAsMCwxLTMuNzktMywxMi4zNywxMi4zNywwLDAsMC0xMi4xNC05LjU4SDgzLjMzYTguMzEsOC4zMSwwLDAsMC04LjIzLDkuNDJMNzksNzcuMTNhNS40Miw1LjQyLDAsMCwxLTEuNTMsNC41NGwtMjIsMjJhMTUuMDksMTUuMDksMCwwLDAsMCwyMS4zMWwzMy4xOCwzMy4xOUExMC40MywxMC40MywwLDAsMCw5NiwxNjEuMjRIMjA0YTEwLjQzLDEwLjQzLDAsMCwwLDcuMzgtMy4wNkwyNDQuNTIsMTI1QTE1LjA5LDE1LjA5LDAsMCwwLDI0NC41MiwxMDMuNjhaIi8+PHBhdGggZmlsbD0iIzE5Mjg0MiIgZD0iTTE2MS42NSwxMTAuNThhNC4yMyw0LjIzLDAsMCwwLTIuNzktNy40MUgxNDEuMTRhNC4yMyw0LjIzLDAsMCwwLTIuNzksNy40MWw2LjEyLDUuMzZhOC4zOCw4LjM4LDAsMCwwLDExLjA2LDBaIi8+PHBhdGggZmlsbD0iIzE5Mjg0MiIgZD0iTTIxMS4zMyw3MC40OWwyLjUyLTE4LjU5YTMuNDksMy40OSwwLDAsMC0zLjQ2LTRIMTk3LjIxYTMuNDksMy40OSwwLDAsMC0yLjQ3LDZaIi8+PHBhdGggZmlsbD0iIzE5Mjg0MiIgZD0iTTg4LjYxLDcwLjQ5LDEwNS4yLDUzLjlhMy40OSwzLjQ5LDAsMCwwLTIuNDctNkg4OS41NWEzLjUsMy41LDAsMCwwLTMuNDYsNFoiLz48cGF0aCBmaWxsPSIjMTkyODQyIiBkPSJNMjM0Ljc3LDEwOC40NSwxOTIuMzYsNjYuMTJhMTQuOTMsMTQuOTMsMCwwLDAtMTAuNTYtNC4zN0gxNjQuNTVhMTMuMjUsMTMuMjUsMCwwLDAtOC4xMywyLjc5bC00LjE5LDMuMjZhMy42MywzLjYzLDAsMCwxLTQuNDYsMGwtNC4xOS0zLjI2YTEzLjI1LDEzLjI1LDAsMCwwLTguMTMtMi43OUgxMTguMmExNC45MywxNC45MywwLDAsMC0xMC41Niw0LjM3TDY1LjIzLDEwOC40NWE4LjMyLDguMzIsMCwwLDAsMCwxMS43NUw5NCwxNDguOTRhNi42MSw2LjYxLDAsMCwwLDQuNjgsMS45NEgxMjEuOGwtMTYuNjQtMTYuNjRhNi43Myw2LjczLDAsMCwxLDAtOS41MmwzOS40NS0zOS40M2E3LjYzLDcuNjMsMCwwLDEsMTAuNzgsMGwzMS40OCwzMS40Ny0zNC4xMywzNC4xMmgxNC42NWwyNi44LTI2LjguNjUuNjRhNi43Myw2LjczLDAsMCwxLDAsOS41MkwxNzguMiwxNTAuODhoMjMuMTRhNi42MSw2LjYxLDAsMCwwLDQuNjgtMS45NGwyOC43NS0yOC43NEE4LjMyLDguMzIsMCwwLDAsMjM0Ljc3LDEwOC40NVpNMTE4LjM2LDkzLjI2YTUuNDgsNS40OCwwLDEsMSw1LjQ4LTUuNDhBNS40OSw1LjQ5LDAsMCwxLDExOC4zNiw5My4yNlptNjMuMjgsMGE1LjQ4LDUuNDgsMCwxLDEsNS40OC01LjQ4QTUuNDgsNS40OCwwLDAsMSwxODEuNjQsOTMuMjZaIi8+PC9zdmc+"},{"name":"SenseNova","package":"@magpie-community/opencode-sensenova-auth","kind":"provider","zh":"商汤日日新 Token Plan：浏览器登录（或控制台账号密码）读取积分池、5 小时 / 7 天窗口与将过期的返赠余额，并直接调用计划内模型——浏览器登录会自动复用或创建 Token Plan API Key。","en":"SenseNova (SenseTime 日日新) Token Plan: a browser sign-in (or the console account and password) reads the credit pools, their 5-hour and 7-day windows and the expiring grants, and serves the plan's own models — the browser sign-in reuses or creates a Token Plan API key for you.","users":3999,"likes":7,"icon":"sensenova-color"},{"name":"书生·端砚","package":"@magpie-community/opencode-inkstone-auth","kind":"provider","zh":"非官方：书生·端砚（Intern InkStone）墨点计划：浏览器登录读取墨点余额、5 小时 / 7 天窗口与墨点包，并创建 ink-* API Key（或复用现有 Key）直接调用计划内模型对话。","en":"Unofficial: Intern InkStone(书生·端砚) Token Plan: a browser sign-in reads the ink-credit balance, the 5-hour and 7-day windows and the credit packs, and creates an ink-* API key (or reuses a pasted one) to serve the plan's models for chat.","users":2934,"likes":5,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/inkstone/icon.svg"},{"name":"AutoClaw","package":"@magpie-community/opencode-autoclaw-auth","kind":"provider","zh":"AutoClaw（智谱澳龙/OpenClaw）云端账号：国际版网页登录（Google/z.ai）、国内手机验证码或粘贴 accessToken，积分余额与每日签到。","en":"AutoClaw (Zhipu OpenClaw) cloud accounts: oversea web sign-in (Google/z.ai), CN phone SMS or a pasted access token, credit balance and daily check-in.","users":7320,"likes":5},{"name":"CodeArts / OfficeAce","package":"@magpie-community/opencode-codearts-auth","kind":"provider","zh":"非官方：华为云码道（CodeArts）编码套餐与 OfficeAce（AgentArts），两张卡各自用华为云 OAuth 登录；GLM、DeepSeek、openPangu 与 OfficeAce 的 MaaS 模型，实时模型与积分倍率、分桶积分用量和每日签到。取代 officeace-auth，原已登录的账号继续可用。","en":"Unofficial: Huawei Cloud CodeArts (码道) coding plans and OfficeAce (AgentArts), each signed in with Huawei Cloud OAuth on its own card — GLM, DeepSeek, openPangu and OfficeAce's MaaS models, live models and credit rates, credit usage by bucket and the daily check-in. Replaces officeace-auth; accounts signed in there keep working.","users":11675,"likes":22},{"name":"DevEco Code","package":"@magpie-community/opencode-deveco-auth","kind":"provider","zh":"非官方：华为 DevEco Code 的内置模型，用华为账号按 DevEco Code 的方式登录，列出账号自己的模型、对话补全与积分。仅限完成实名认证的中国大陆账号。浏览器登录需先在同一台电脑上的 DevEco Code 里同意产品协议；粘贴 JWT 登录则要求该 JWT 来自已同意产品协议的账号。不是华为云 MaaS（那是 CodeArts）。","en":"Unofficial: the built-in models of Huawei's DevEco Code, signed in with your HUAWEI ID as DevEco Code signs in, with the account's own model list, chat completions and credits. Mainland China accounts with real-name verification. The browser sign-in requires DevEco Code's agreements accepted on the same computer; a pasted JWT must come from an account that has accepted them. Not Huawei Cloud MaaS (see CodeArts).","users":3001,"likes":7,"icon":"deveco-color"},{"name":"GCP AI","package":"@magpie-community/opencode-gcp-ai-auth","kind":"provider","zh":"用本机 gcloud / ADC 登录使用 Vertex AI 模型，并读取 Google Cloud 促销赠金；只列出项目实际能调用的模型。","en":"Vertex AI models and Google Cloud promotional credits, signed with your own gcloud or ADC login. Lists only the models your project can call.","users":581,"likes":1},{"name":"Colab","package":"@magpie-community/opencode-colab-auth","kind":"provider","zh":"用官方 Colab CLI 在你自己的 Google Colab 运行时上跑开源权重模型：一个 Magpie 账号对应一个隔离的 ADC 配置档，仅本机回环的 OpenAI 兼容 /v1 隧道。新运行时会从 abetlen 的 wheel 索引安装预编译的 llama-cpp-python（服务端依赖来自 PyPI），并从 Hugging Face 下载预设 GGUF（Qwen 2.5 Instruct GGUF）。","en":"Open-weight models on your own Google Colab runtime via the official Colab CLI: one Magpie account is one isolated ADC profile, a localhost-only OpenAI-compatible /v1 tunnel. A new runtime installs a prebuilt llama-cpp-python wheel from abetlen's index (its server packages from PyPI) and downloads the preset GGUF from Hugging Face (Qwen 2.5 Instruct GGUF).","users":13,"likes":0,"icon":"https://colab.research.google.com/img/favicon.ico"},{"name":"StepCode","package":"@magpie-community/opencode-stepcode-auth","kind":"provider","zh":"非官方：StepCode 的 StepFun 登录，复用本机 StepCode 已登录的账号或走国内站 / 国际站的浏览器登录，不用先复制 key。请求走 StepCode 自己的客户端通道，所以在 StepCode 领取的活动额度与它单独提供的模型（step-5 等）都能用，并显示 Step Plan 的 5 小时与 7 天窗口、月度积分与按量付费余额。与 magpie 内置的 StepFun / StepFun (China) 是不同供应商：内置的两个用粘贴的 key，既看不到活动额度，也调不到活动模型；同一个账号两边同时登录，花的是同一份额度。","en":"Unofficial: StepCode's StepFun sign-in, reusing the StepCode desktop's own login on this machine or a browser sign-in on the Chinese or international site — no key to copy. Requests go on StepCode's own client lane, so the campaign credits claimed in StepCode and the models it alone offers (step-5 and the rest) work, beside live Step Plan models, the 5-hour and 7-day windows, monthly credits and the pay-as-you-go balance. A different provider from magpie's built-in StepFun / StepFun (China), which take a pasted key and see neither the campaign credits nor the campaign models; one account signed in both ways spends one pool.","users":452,"likes":0,"icon":"stepfun-color"},{"name":"Param Override","package":"@magpie-community/middleware-param-override","kind":"middleware","zh":"New API 的参数覆盖：按模型或条件设置、删除、移动或改写每个请求的字段。","en":"New API's parameter override: set, delete, move or rewrite fields of every request, by model or by condition.","users":778,"likes":0},{"name":"Model Map","package":"@magpie-community/middleware-model-map","kind":"middleware","zh":"New API 的模型重定向：按名称或正则把模型换成另一个发出，回复里仍是原来的名字。","en":"New API's model redirection: send a model under another name, by name or pattern; replies keep the name asked for.","users":996,"likes":0},{"name":"Session Title","package":"@magpie-community/middleware-session-title","kind":"middleware","zh":"按内置预设或自定义规则（{date}、{verb}、{topic}）格式化自动会话标题，支持时区日期与带实时预览的可视化设置页。默认仅改写 Claude Desktop Code 标题；Claude Code、Codex、DeepSeek Harness (dsh)、Chat、自定义匹配器及非流式回复清洗均可按需开启。","en":"Format automatic session titles with presets or your own rule ({date}, {verb}, {topic}), timezone-aware dates, and a visual settings page. Rewrites Claude Desktop Code titles by default; Claude Code, Codex, DeepSeek Harness (dsh), Chat, custom matchers, and non-streamed reply sanitization are opt-in.","users":34,"likes":0,"icon":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IlNlc3Npb24gVGl0bGUiPgogIDxyZWN0IHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgcng9IjE1IiBmaWxsPSIjMWUyMjJhIi8+CiAgPHBhdGggZD0iTTE0IDIwYTYgNiAwIDAgMSA2LTZoMjRhNiA2IDAgMCAxIDYgNnYxOWE2IDYgMCAwIDEtNiA2SDI5bC05IDZ2LTZhNiA2IDAgMCAxLTYtNlYyMHoiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPHBhdGggZD0iTTI1IDI1aDE0TTMyIDI1djExIiBmaWxsPSJub25lIiBzdHJva2U9IiMzOGJkZjgiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+Cjwvc3ZnPgo="},{"name":"System Prompt","package":"@magpie-community/middleware-system-prompt","kind":"middleware","zh":"给每个请求（或指定 agent、模型）加上自己的系统提示词，放在各 API 自己的位置。","en":"Add your own system prompt to every request, or only some agents' or models', in each API's own place.","users":2411,"likes":8},{"name":"Output Strategy","package":"@magpie-community/middleware-output-strategy","kind":"middleware","zh":"七种可组合的输出样式，全部默认关闭；带选择面板，注入不破坏提示缓存，也不改写 Codex instructions。由 manjughosa 独立开发并维护，非官方出品。","en":"Seven composable output styles, all off by default, with a selection panel and prompt-cache-stable injection that preserves Codex instructions. Unofficial; by manjughosa.","users":105,"likes":2},{"name":"Word Guard","package":"@magpie-community/middleware-word-guard","kind":"middleware","zh":"New API 的敏感词过滤：拒绝或替换你发出的内容和回复里的词与正则。","en":"New API's sensitive-word filter: turn away or mask words and patterns in what you send, and in replies.","users":583,"likes":1},{"name":"Company Guard","package":"@magpie-community/middleware-company-guard","kind":"middleware","zh":"识别公司名称并使用会话内稳定代号，回复返回本机时还原，提供本地回执与需明确确认的 Codex 会话授权。区别于 Word Guard 的词表拒绝或替换，支持名称还原；仅处理文字，采用规则识别。","en":"Recognize and mask company names with stable session aliases, restore replies, and show local receipts and explicit Codex session approvals. Unlike Word Guard, names can be restored. Text only; rule-based detection.","users":25,"likes":0},{"name":"Think Tags","package":"@magpie-community/middleware-think-tags","kind":"middleware","zh":"去掉回复正文开头的 <think>、<thinking> 或 <thought> 思考块，或把 Chat 回复的思考内容放进正文。","en":"Take a model's leading <think>, <thinking> or <thought> block out of its reply's text, or put a Chat reply's reasoning into it.","users":1919,"likes":2},{"name":"Tool Choice","package":"@magpie-community/middleware-tool-choice","kind":"middleware","zh":"帮助供应商遵循 Anthropic Messages 的 tool_choice。检测到违例后，或按指定供应商和模型、全部路由调整工具列表并补充提示。仅辅助选择，不保证强制执行，不重试或改写响应。","en":"Help providers follow Anthropic Messages tool_choice. Narrow the offered tools and add a short instruction after a missed choice, on selected routes or on all routes. Best effort, with no retries or response edits.","users":18,"likes":0},{"name":"Empty Reply","package":"@magpie-community/middleware-empty-reply","kind":"middleware","zh":"丢掉「只有思考、没有正文」回复的结尾，让 Claude Code 和 Codex 重试，而不是把空回合当成正常结束。支持 Anthropic 与 Responses 的流式与整包回复。","en":"Drop the end of a reply that has reasoning but no text, so Claude Code and Codex retry instead of treating an empty turn as finished. Anthropic and Responses, streamed or whole.","users":448,"likes":1},{"name":"Service Tier","package":"@magpie-community/middleware-service-tier","kind":"middleware","zh":"Sub2API 的 OpenAI Fast/Flex 策略，可视化配置 magpie 所路由的 Chat 与 Responses 请求的 service_tier，支持按请求模型或实际供应商匹配（不作用于 Codex 自有 ChatGPT 登录的请求）。","en":"Sub2API's OpenAI Fast/Flex policy with visual settings and model/provider scoping for the service_tier of Chat and Responses requests magpie routes (a turn on Codex's own ChatGPT sign-in is not reached).","users":22,"likes":1},{"name":"Nowledge Mem / AI Now models","package":"@magpie-community/agent-nowledge-mem","kind":"agent","zh":"在 Magpie 管理 Nowledge 的 Default、AI Now 和后台模型；与 gateway-nowledge-mem 的记忆召回、对话导入用途不同。卸载前先断开。","en":"Choose Nowledge Mem Default, AI Now and Background models through Magpie. Distinct from gateway-nowledge-mem recall/capture. Disconnect before uninstalling.","users":108,"likes":0,"icon":"https://mem.nowledge.co/favicon.png"},{"name":"Kilo Code","package":"@magpie-community/agent-kilo","kind":"agent","zh":"把 Kilo Code（kilo.ai）加到 magpie 的 Agent 页：选择 magpie 的模型，关掉即恢复原来的配置。","en":"Kilo Code (kilo.ai) on magpie's Agents page: pick one of magpie's models for it, and switch it off to put its config back.","users":891,"likes":4,"icon":"https://github.com/Kilo-Org.png"},{"name":"Antigravity Cloak","package":"@magpie-community/middleware-antigravity-cloak","kind":"middleware","zh":"让 Claude Code 和 Claude Desktop 能用 Antigravity 账号：只在发给 Antigravity 的请求里拆开它据以拒绝系统提示词的那几个词。","en":"Claude Code and Claude Desktop on an Antigravity account: the words Antigravity refuses their system prompt for are broken up, in what Antigravity alone is sent.","users":606,"likes":1},{"name":"Fovea","package":"@magpie-community/middleware-fovea","kind":"middleware","zh":"裁薄 Agent 旧历史，保留最近窗口与工具配对；可选 saccade 在新话题时折叠旧内容，结构化状态块替代原始任务消息，裁剪边界分块移动以保护 prompt cache。","en":"Thin an agent's old history while preserving a recent window and tool pairing. Optional saccade collapses old content on a new topic; a structured state block replaces the raw task message; cut boundaries move in blocks to keep provider prompt caches settling.","users":101,"likes":0},{"name":"Codex History Filter","package":"@magpie-community/middleware-codex-history","kind":"middleware","zh":"按供应商开关 Codex Responses 历史过滤，缓解切换上游后的密文和历史 ID 兼容问题；保留正文与工具配对，不运行模型检测。","en":"Opt-in, per-provider Codex Responses history filtering after switching providers. Preserves readable content and tool-call pairing; no model probes.","users":781,"likes":3},{"name":"Codex Image History","package":"@magpie-community/middleware-codex-image-history","kind":"middleware","zh":"减少无用的历史图片明细重复传输，降低上游传输带宽。按 Codex 轮次保留本轮上传、工具读取和父任务图片，将历史图片替换为文字引用。默认观察模式，未知归属继续保留，旧格式时间推断需主动开启；与文字精简、图片编码和去重插件互补。","en":"Reduce redundant historical image payload transmission and upstream bandwidth for Codex. Turn ownership preserves current uploads, tool reads and root-task images while historical images become text references. Observe mode by default; unknown ownership stays and legacy timestamp inference is opt-in. Complements text trimming and image encoding/deduplication plugins.","users":82,"likes":0},{"name":"History Trim","package":"@magpie-community/middleware-history-trim","kind":"middleware","zh":"把请求的历史发得更小：折叠连续空行、去掉逐字重复的 system 提示与紧挨着重复的消息、把历史中超过 maxToolLength 的工具结果在词边界处截断；正在发送的这一轮原样不动。","en":"Send a request's history smaller: fold a run of blank lines, drop a system prompt written twice and a message repeated right after itself, and cut a past tool result longer than maxToolLength at a word boundary. The turn being sent now is left whole.","users":683,"likes":1},{"name":"Antigravity CLI","package":"@magpie-community/agent-agy","kind":"agent","zh":"把 Antigravity CLI（agy）加到 magpie 的 Agent 页：选一个 magpie 的模型，终端里的 agy 就从 magpie 的网关启动。接替内置的 agy，保留它原有的设置。","en":"Antigravity CLI (agy) on magpie's Agents page: pick one of magpie's models, and the agy in your shells starts on magpie's gateway. Takes the place of the built-in, keeping what it set up.","users":11983,"likes":30,"icon":"antigravity-color"},{"name":"Aider","package":"@magpie-community/agent-aider","kind":"agent","zh":"把 Aider（aider.chat）加到 magpie 的 Agent 页：给它选 magpie 的模型，关掉即恢复它原来的配置。","en":"Aider (aider.chat) on magpie's Agents page: pick one of magpie's models for it, and switch it off to put its config back.","users":323,"likes":0},{"name":"nanobot","package":"@magpie-community/agent-nanobot","kind":"agent","zh":"把 nanobot（HKUDS/nanobot）加到 magpie 的 Agent 页：给它选 magpie 的模型、勾选资源库的 MCP 服务与技能，关掉即恢复它原来的配置。","en":"nanobot (HKUDS/nanobot) on magpie's Agents page: pick one of magpie's models for it, give it Library MCP servers and skills, and switch it off to put its config back.","users":50,"likes":0,"icon":"https://raw.githubusercontent.com/HKUDS/nanobot/main/webui/public/brand/nanobot_mark.svg"},{"name":"Reasonix 1.x","package":"@magpie-community/agent-reasonix-desktop","kind":"agent","zh":"为 Reasonix 1.x 桌面版和 CLI 选择 Magpie 模型，保留原有供应商；选模型后重启 Reasonix，卸载前先断开。与内置的 Reasonix Studio 2.x 适配器分开。","en":"Reasonix 1.x Desktop and CLI on Magpie's models, preserving existing providers. Restart Reasonix after choosing a model; disconnect before uninstalling. Separate from the built-in Reasonix Studio 2.x adapter.","users":102,"likes":1,"icon":"reasonix-color"},{"name":"Deepzora","package":"@magpie-community/agent-deepzora","kind":"agent","zh":"为 Deepzora 桌面版、CLI 和 ACP 选择 Magpie 模型，通过可恢复的 TOML/dotenv 桥接保留原有供应商。选模型后重启 Deepzora，卸载前先断开；从独立 Deepzora 插件迁移时先停用旧包。","en":"Deepzora Desktop, CLI and ACP on Magpie's models, with a reversible TOML/dotenv bridge that preserves existing providers. Restart Deepzora after choosing a model; disconnect before uninstalling. Disable the standalone Deepzora plugin before switching to this package.","users":32,"likes":0,"icon":"https://raw.githubusercontent.com/SivanCola/deepzora/ad855397cdfdaf2ba7e3e3414583ba777412cbe4/desktop/build/linux/icons/hicolor/128x128/apps/deepzora-desktop.png"},{"name":"PiG","package":"@magpie-community/agent-pig","kind":"agent","zh":"为 PiG（Pi in Go）注入 Magpie 端点与模型列表，在 PiG 内选择模型，保持启动设置不变。","en":"PiG (Pi in Go): add Magpie's endpoint and model catalog, choose models in PiG, and keep startup settings unchanged.","users":174,"likes":0},{"name":"Bub","package":"@magpie-community/agent-bub","kind":"agent","zh":"把 Bub（bub.build）加到 magpie 的 Agent 页：给它选一个 magpie 的模型，通过 ~/.bub/config.yml 生效。需要 Bub 0.5.1 或更新版本。","en":"Bub (bub.build) on magpie's Agents page: pick one of magpie's models and Bub uses it, through ~/.bub/config.yml. Needs Bub 0.5.1 or later.","users":60,"likes":0},{"name":"Type4Me","package":"@magpie-community/agent-type4me","kind":"agent","zh":"把 Type4Me（macOS 语音输入）加到 magpie 的 Agent 页：给它的 LLM 后处理选 magpie 的模型，下一次语音输入即生效。","en":"Type4Me (macOS voice input) on magpie's Agents page: pick one of magpie's models for its LLM post-processing, used from the next dictation.","users":216,"likes":0},{"name":"Tuanjie Cowork","package":"@magpie-community/agent-cowork","kind":"agent","zh":"把团结 Cowork（codely）加到 magpie 的 Agent 页：给它选一个 magpie 的模型，它聊天就走那个模型，用的是 magpie 里已登录的那些订阅的额度。","en":"Tuanjie Cowork (codely) on magpie's Agents page: pick one of magpie's models and Cowork chats with it, on the subscriptions magpie already holds.","users":135,"likes":0},{"name":"Open Code Review","package":"@magpie-community/agent-opencodereview","kind":"agent","zh":"把 Open Code Review（阿里巴巴的 ocr CLI）加到 magpie 的 Agent 页：给它选 magpie 的模型，下一次 ocr review / ocr scan 即从配置中读到并生效。","en":"Open Code Review (Alibaba's ocr CLI) on magpie's Agents page: pick one of magpie's models and ocr review / ocr scan use it, read from the config on the next run.","users":758,"likes":0},{"name":"Pi-Desktop","package":"@magpie-community/agent-pi-desktop","kind":"agent","zh":"把 Pi-Desktop 加到 magpie 的 Agent 页：magpie 维护一个 Pi-Desktop 插件文件夹，把自己加为模型服务，带上当前模型和推理等级；模型有变化时，Pi-Desktop 重启后生效。","en":"Pi-Desktop on magpie's Agents page: magpie keeps a Pi-Desktop plugin folder that adds it as a model provider, with its current models and their thinking levels. Pi-Desktop picks up model changes when it starts.","users":485,"likes":1},{"name":"Junie CLI","package":"@magpie-community/agent-junie","kind":"agent","zh":"手动 seed 向 Junie CLI 同步全部模型，并将 Magpie 所选模型设为启动默认模型，无需 LiteLLM。Junie 3893.6 的自定义 profile 不支持原生 ECO。","en":"An explicit seed copies Magpie's full model catalog into Junie CLI and uses Magpie's selected model as the launch default, without LiteLLM. Native ECO is unavailable for custom profiles in Junie 3893.6.","users":128,"likes":0,"icon":"https://junie.jetbrains.com/favicons/favicon.svg"},{"name":"Reserve","package":"@magpie-community/middleware-reserve","kind":"middleware","zh":"两种留余量的路由：账号用到额度上限就换下一个，或订阅账号优先于 API key。","en":"Two routings that keep something in reserve: fill accounts up to a ceiling of their allowance, or use subscriptions before API keys.","users":933,"likes":0},{"name":"Search1API","package":"@magpie-community/tools-search1api","kind":"tools","zh":"通过 Magpie 的工具 MCP 服务使用 Search1API 网页搜索、新闻、智能搜索、页面读取、Google 地图地点、社交媒体与电商数据、整站抓取、站点链接和趋势；支持 OAuth 或 API key 登录。","en":"Search1API web search, news, agentic search, page reading, Google Maps places, social media and e-commerce data, site crawls, sitemaps and trends through Magpie's tools MCP server. Sign in with OAuth or an API key.","users":1432,"likes":0,"icon":"https://s1.dev/icon.png"},{"name":"SpecStream","package":"@magpie-community/tools-specstream","kind":"tools","zh":"给每个 agent 的 SpecStream 网页搜索和网页提取：每个值都带来源页面，一次最多读取 20 个网址的正文。需要 SpecStream API key。","en":"SpecStream web search and page extraction for every agent: answers with the source page of each value, and the text of up to 20 URLs a call. Needs a SpecStream API key.","users":291,"likes":0},{"name":"SearchApi","package":"@magpie-community/tools-searchapi","kind":"tools","zh":"给每个 agent 的 SearchApi Google 网页搜索：按排名返回自然搜索结果，带标题、链接和摘要。需要 SearchApi API key。","en":"SearchApi Google web search for every agent: the organic results in rank order, with title, link and snippet. Needs a SearchApi API key.","users":101,"likes":0,"icon":"https://www.searchapi.io/favicon.svg"},{"name":"WinFetch","package":"@magpie-community/tools-winfetch","kind":"tools","zh":"在 Windows 上读取公开 HTTPS 网页。每次请求跟随系统手动代理开关，可为逐个指定的可信域名启用代理解析。无需 API 密钥或浏览器。","en":"Read public HTTPS pages on Windows. Follows the manual system proxy switch per request, with optional proxy DNS for individually trusted hosts. No API key or browser.","users":130,"likes":0},{"name":"Calc","package":"@magpie-community/tools-calc","kind":"tools","zh":"给每个 agent 的精确计算、单位换算和日历日期计算工具：不联网，不需要 key。","en":"Exact arithmetic, unit conversion and calendar date math as tools for every agent: no network, no key.","users":5874,"likes":4},{"name":"Skills","package":"@magpie-community/tools-skills","kind":"tools","zh":"给每个 agent 的技能搜索与阅读工具：先查这个 agent 已有的 Library 技能，再查 skills.sh，SKILL.md 从 Library 或 GitHub 读取。只读，不安装。","en":"Search and read agent skills as tools for every agent: the Library skills given to that agent first, then skills.sh, with each SKILL.md read from the Library or GitHub. Reads only; installs nothing.","users":362,"likes":1},{"name":"MemorySQL","package":"@magpie-community/tools-memorysql","kind":"tools","zh":"装进 magpie 的跨 agent 会话档案与项目交接：插件自带本地 SQLite 知识库，默认归档本机 agent 对话（capture:false 可关），可从本机 MemorySQL 应用库导入勾选的会话；支持三层记忆（L0 交接卡 / L1 核心约束 / L2 按需经验与触达文件）、按 agent 记忆注入（默认关）、7/30 天记忆活动与召回率、LLM 项目总结与可撤销整理，并提供 11 个记忆/会话工具和 MemorySQL 页面。不需要另装应用。","en":"Cross-agent session archive and project handoff inside magpie: a built-in local SQLite knowledge base archives local agent conversations by default (capture: false opts out), optionally imports chosen sessions from a local MemorySQL app database, three-tier memory (L0 handoffs, L1 core constraints, L2 task recall & touched file artifacts), memory injection to chosen agents (off by default), 7/30-day activity stats, LLM summaries and tidying with undo, 11 memory/session tools, and a MemorySQL page. No separate app.","users":243,"likes":1,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/memorysql/page/icon.png"},{"name":"LayerFS","package":"@magpie-community/tools-layerfs","kind":"tools","zh":"给每个 agent 的 LayerFS 工作区：稳定的文件系统路径背后是可去重的检查点与分支，而不是每个 agent 各复制一棵项目树。","en":"LayerFS workspaces for every agent: deduplicated checkpoints and branches behind stable filesystem paths, instead of a fresh copy of the tree for every agent.","users":1031,"likes":0},{"name":"Usage Glance","package":"@magpie-community/page-usage","kind":"page","zh":"在 magpie 窗口里一眼看到今天、7 天或 30 天的调用、错误、token、费用和对应模型。只读取用量汇总。","en":"A page in magpie's window with calls, errors, tokens and cost for today, 7 or 30 days, and the models behind them. Reads only your usage summary.","users":7785,"likes":5},{"name":"Contributors Wall","package":"@magpie-community/page-contributors","kind":"page","zh":"把 magpie 官方「贡献墙」和按版本生长的喜鹊头像鸟直接搬进 magpie 窗口：支持播放回放、MacBook 触控板双指自由平移与捏合缩放、按名字搜索并定位在鸟里的位置。按需安装，不装不占内存。","en":"Magpie's official Contributors Wall inside Magpie's window: interactive bird replay built face-by-face across releases, MacBook trackpad two-finger free pan and pinch zoom, and searchable contributors table. Installed on demand.","users":6,"likes":0,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/page-contributors/page/icon.svg"},{"name":"Skill Usage","package":"@magpie-community/page-skill-usage","kind":"page","zh":"按 Agent 和来源查看技能调用排行与每日趋势，内置 OpenResearch 和 Cindy，支持自定义 agents 目录。只读取已授权的本机会话，分别显示显式调用和读取推断。","en":"Skill invocation rankings and daily activity by agent and source, including OpenResearch, Cindy and user-added directories. Reads permitted local session logs and keeps explicit calls separate from inferred skill reads.","users":56,"likes":0},{"name":"Amp Usage","package":"@magpie-community/page-amp-usage","kind":"page","zh":"Amp 用量看板：请求数、Token、缓存命中率，按小时、按日和按模型查看，数据来自 Amp 账号和旧版本地线程。后台服务把这些用量同步进 Magpie 请求统计和每日卡片，带去重检查；把 sync 设为 false 则只查看。","en":"An Amp usage board: requests, tokens and cache hit rate by hour, day and model, read from your Amp account and legacy local threads. Its background service syncs that usage into Magpie requests and Day card, with duplicate checks; set sync to false to only view it.","users":55,"likes":1,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/amp-usage/page/icon.svg"},{"name":"Day Card","package":"@magpie-community/page-day-card","kind":"page","zh":"把一天的 AI 用量打印成一张小票：费用、请求数、连续使用天数、与日均的倍数、每个 Agent 和它用的模型，以及 token 用量。可复制为图片或保存为 PNG。只读取按天的用量。","en":"A day of your AI usage printed as a receipt: its cost, requests and streak, the day against your average day, each agent and its models, and its tokens. Copy it as a picture or save it as a PNG. Reads only your usage by day.","users":4985,"likes":9},{"name":"Coding Daily","package":"@magpie-community/page-coding-daily","kind":"page","zh":"Coding 日报：生成 AI 公司经营日、周、月报，展示团队等级、成就与活动热力图，可导出 PNG。页面读取按日用量。宿主在本机处理已授权的 Codex、Claude Code 会话文件（含回复与工具事件）、用量、脱敏和插件记录，仅向页面提供汇总。","en":"Chinese daily, weekly and monthly coding posters with AI team levels, achievements, activity heatmaps and PNG export. Reads usage by day. A local host processes permitted Codex and Claude Code session files (replies and tool events), usage, masking and plugin logs. Only aggregates reach the page.","users":40,"likes":3,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/coding-daily/page/icon.svg"},{"name":"Fingerprint","package":"@magpie-community/page-fingerprint","kind":"page","zh":"在 Magpie 内检测响应指纹，为疑似模型替换提供核查线索。基于 lm-detector，支持跨渠道共享挑战、保留本地证据与 JSON 导出；采样会消耗模型额度。参考库按需从 lm.ikale.io 下载，备用源为 cdn.jsdmirror.com。","en":"Check for suspected model substitution by comparing response fingerprints across Magpie providers. Uses lm-detector with shared challenges, local evidence history and JSON export; sampling uses provider quota. Reference data is downloaded on demand from lm.ikale.io, falling back to cdn.jsdmirror.com.","users":4994,"likes":13},{"name":"Feishu sidebar","package":"@magpie-community/page-feishu-sidebar","kind":"page","zh":"生成飞书链接，在飞书桌面端左侧导航打开 Magpie Web。页面使用你填写的 Web 地址，不读取 Magpie 数据。","en":"Generate an AppLink to open Magpie Web in the Feishu desktop sidebar. The page uses the Web address you enter and reads no Magpie data.","users":41,"likes":0},{"name":"Chat","package":"@magpie-community/page-chat","kind":"page","zh":"Magic_zero 做的 magpie 窗口内「对话」页面：用 magpie 自己的模型聊天，带上你的 MCP 服务器、指令和技能，支持图片与 LaTeX。本地服务只在 127.0.0.1，只给自己的页面用。","en":"A chat page in magpie's window by Magic_zero: talk to magpie's own models with your MCP servers, instructions and skills, images and LaTeX. Runs a local service on 127.0.0.1 that only its own page can use.","users":1514,"likes":5},{"name":"Agent Office","package":"@magpie-community/page-agent-office","kind":"page","zh":"读取本机 Claude Code、Codex、Copilot CLI、Kimi Code、DeepSeek Harness、Gemini CLI、Qwen Code、Pi、omp、Qoder、WorkBuddy、CodeBuddy、Grok Build 的会话文件（含提问、回复与工具命令，可关闭文本），用真 3D 办公室（十一种场景）、等距/2D 办公室或分组工作台展示，带今日用量、最近对话与批准状态。","en":"Reads the session files of Claude Code, Codex, Copilot CLI, Kimi Code, DeepSeek Harness, Gemini CLI, Qwen Code, Pi, omp, Qoder, WorkBuddy, CodeBuddy and Grok Build on this computer (prompts, replies and tool commands; text can be turned off). Shows them in a real WebGL 3D office with eleven scenes, an isometric/2D office, or a grouped workbench with Today usage, recent conversations and approvals.","users":3517,"likes":5},{"name":"Account usage","package":"@magpie-community/page-usage-tree","kind":"page","zh":"按供应商 -> 账号 -> 模型展示用量，包含每个账号的调用、错误和费用；补充 Usage Glance 的 usage:summary 所没有的账号层，数据来自 Magpie 本地用量 API。","en":"A provider -> account -> model usage tree with per-account calls, errors and cost. Adds the account layer that Usage Glance's usage:summary does not contain, read from Magpie's local usage API.","users":910,"likes":1},{"name":"Kimi","package":"@magpie-community/agent-kimi-desktop","kind":"agent","zh":"普通 Kimi 桌面版 Work 使用 Magpie 模型：在内嵌页面配置主、副模型，为原生子代理选择角色，断开时恢复原服务。不是 Kimi Code CLI。","en":"Kimi desktop Work with Magpie models: configure primary and secondary models on its embedded page, select native subagent roles, and disconnect to restore the original service. Not Kimi Code CLI.","users":2318,"likes":3},{"name":"MiniMax Design","package":"@magpie-community/agent-minimax-design","kind":"agent","zh":"把 MiniMax Design（本地多模态创作工作室）加到 magpie 的 Agent 页：一个开关把 Design 的自定义文本模型指到 magpie 网关，Design 的模型菜单随 magpie 的模型列表自动同步。切换前先退出 Design；仅支持 Windows，详见 COMPATIBILITY.md。","en":"MiniMax Design (the local multimodal creation studio) on magpie's Agents page: one switch points Design's custom text model at magpie's gateway, and Design's model menu follows magpie's model list automatically. Quit Design before switching; Windows only (see COMPATIBILITY.md).","users":350,"likes":0,"icon":"https://design.minimax.io/favicon.ico"},{"name":"MiniMax Design (macOS)","package":"@magpie-community/agent-minimax-design-mac","kind":"agent","zh":"把 MiniMax Design（本地多模态创作工作室）加到 magpie 的 Agent 页——仅支持 Windows 的 agent-minimax-design 的 macOS 版：一个开关把 Design 的自定义文本模型指到 magpie 网关，Design 的模型菜单随 magpie 的模型列表自动同步。切换前先退出 Design；仅支持 macOS，详见 COMPATIBILITY.md。","en":"MiniMax Design (the local multimodal creation studio) on magpie's Agents page — the macOS edition of the Windows-only agent-minimax-design package: one switch points Design's custom text model at magpie's gateway, and Design's model menu follows magpie's model list automatically. Quit Design before switching; macOS only (see COMPATIBILITY.md).","users":26,"likes":0,"icon":"https://design.minimax.io/favicon.ico"},{"name":"Notify","package":"@magpie-community/gateway-notify","kind":"middleware","zh":"agent 一轮任务跑完或失败时推送提醒（只提醒跑够设定时长的任务）：支持 ntfy、Bark、Gotify、Server酱、飞书、钉钉、企业微信、Telegram 和自定义 webhook。订阅账号掉线需要重新登录时也会推送。默认只发 agent、项目、模型和用时，回复正文需手动开启。","en":"A push when an agent's turn is done or fails, after it ran long enough to be worth one: ntfy, Bark, Gotify, Server酱, Feishu, DingTalk, WeCom, Telegram or your own webhook. Also pushes when a subscription account is signed out and needs signing in again. Agent, project, model and time only by default; the reply's text is opt-in.","users":321,"likes":0},{"name":"Mail Watch","package":"@magpie-community/hooks-mail-watch","kind":"middleware","zh":"供应商调用失败或额度窗口用尽时发邮件提醒：用你自己的 SMTP 账号、自己的邮件文案、自己勾选的监控事项；同类事件冷却合并，另有每小时上限，糟糕的一小时不会失控；另可开启定期用量摘要。","en":"Email alerts when a provider call fails or a quota window runs out: your own SMTP account, your own words in the mail, and your own list of what to watch, with cooldowns and an hourly cap so a bad hour stays bounded — plus an optional periodic usage digest.","users":80,"likes":0},{"name":"Cloudflare Workers AI","package":"@magpie-community/opencode-cloudflare-workers-ai-auth","kind":"provider","zh":"用你的 Cloudflare API Token（Workers AI:Edit 权限）登录 Workers AI：28+ 模型经 models.dev 实时发现，付费专属模型自动标注，magpie quota 显示每日 Neurons 免费额度。","en":"Cloudflare Workers AI with your API token (Workers AI:Edit): 28+ models discovered live from models.dev, the 9 paid-only models flagged, and a Neurons/day allowance row in magpie quota.","users":1963,"likes":3},{"name":"OpenAI Decisions","package":"@magpie-community/opencode-openai-decisions-auth","kind":"provider","zh":"将 OpenAI 原生 Decisions API 转为 System One，供 Magpie 分类器与决策模型组使用，保留选择、评分和布尔概率；使用标准 API key 登录，单题拒绝时保留其余答案。","en":"OpenAI's native Decisions API as System One for Magpie classifiers and decision groups: choice, score and boolean probabilities, with standard API-key sign-in and per-question refusal handling.","users":50,"likes":0,"icon":"data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23111827%22%2F%3E%3Cpath%20d%3D%22M20%2032h12V20h12M32%2032v12h12%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2232%22%20r%3D%225%22%20fill%3D%22white%22%2F%3E%3Ccircle%20cx%3D%2246%22%20cy%3D%2220%22%20r%3D%225%22%20fill%3D%22white%22%2F%3E%3Ccircle%20cx%3D%2246%22%20cy%3D%2244%22%20r%3D%225%22%20fill%3D%22white%22%2F%3E%3C%2Fsvg%3E"},{"name":"Magnific","package":"@magpie-community/magpie-magnific-api","kind":"provider","zh":"用 Magnific API key 接入生图、生视频：20 个原生生图/视频模型（Mystic、Nano Banana、Flux、Veo、Kling、Seedance、WAN 等），外加每个 agent 都能调用、覆盖全部 140 个端点的工具。","en":"Magnific image and video generation with a Magnific API key: 20 native image and video models (Mystic, Nano Banana, Flux, Veo, Kling, Seedance, WAN, …) and tools that reach all 140 endpoints from every agent.","users":56,"likes":0},{"name":"River","package":"@magpie-community/opencode-river-auth","kind":"provider","zh":"用你的 API key 接入 River (river.ai) 按量计费推理：按账号从 /v1/models 列出模型，带官方推理档位与实时价格。","en":"River (river.ai) pay-as-you-go inference with your API key: per-account models from /v1/models, documented reasoning efforts and live prices from River's public pricing endpoint.","users":178,"likes":0},{"name":"Sakana AI","package":"@magpie-community/opencode-sakana-auth","kind":"provider","zh":"非官方 Sakana AI（chat.sakana.ai）供应商插件，走网页私有接口，仅供个人自用，账号风险自负。支持粘贴 sakana-chat Cookie（UUID、Cookie 头或扩展导出的 JSON）登录，无需浏览器自动化，提供 Fugu Max 与 Namazu（256K 上下文）、NDJSON 转 SSE 流式响应、思考模式及 <tool_call> 工具调用桥接。","en":"Unofficial Sakana AI (chat.sakana.ai) provider using private web endpoints — personal use only, account risk is your own. Cookie sign-in (sakana-chat UUID, Cookie header, or JSON export) with no browser automation, exposing Fugu Max and Namazu (256K context), NDJSON-to-SSE streaming, reasoning, and <tool_call> tool bridging.","users":10,"likes":0},{"name":"SAP AI Core","package":"@magpie-community/opencode-sap-aicore-auth","kind":"provider","zh":"用本机 client-secret 凭据文件连接已有 SAP AI Core 部署：按资源组发现 GPT Responses 与 Claude Messages 模型，支持流式回复和 agent 工具。不创建部署，不报告额度；仅验证 Magpie。","en":"Existing SAP AI Core deployments with client-secret credential-file sign-in, per-resource-group GPT Responses and Claude Messages discovery, streaming and agent tools. No deployment provisioning or quota reporting; Magpie only.","users":37,"likes":0},{"name":"SubQ","package":"@magpie-community/opencode-subq-auth","kind":"provider","zh":"用你的 API key 接入 SubQ（subq.ai）：列出该 key 可用的 Savant 对话模型，4M 上下文、low/high/max 推理档位、图片、工具与流式，按 SubQ 的每 token 价格计费。Snap 是决策模型，没有对话接口。","en":"SubQ (subq.ai) with your API key: the Savant chat models the key can use, a 4M-token context, its low/high/max reasoning efforts, images, tools and streaming at SubQ's per-token rates. Snap, the decision model, serves no completions.","users":131,"likes":0,"icon":"https://docs.subq.ai/logos/subq_symbol.svg"},{"name":"Eta","package":"@magpie-community/agent-eta","kind":"agent","zh":"在 Eta 自带的模型选择器中使用 Magpie 模型与路由组。需要 Eta 0.1.164 或更新版本；连接后重启 Eta。","en":"Use Magpie models and routing groups in Eta’s own model picker. Requires Eta 0.1.164 or later; restart Eta after connecting.","users":72,"likes":1,"icon":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRXRhIj4KICA8cmVjdCB4PSI2NCIgeT0iNjQiIHdpZHRoPSI4OTYiIGhlaWdodD0iODk2IiByeD0iMjAwIiBmaWxsPSIjMTcxNzE3Ii8+CiAgPHBhdGggZD0iTTM0Ni4wNDMgMzMwLjczOUwzMzYuMDM2IDMxOC42NDZRNDExLjUwOSAyMzQuMDAwIDQ1MC4yODcgMjM0LjAwMFE0ODcuMzk4IDIzNC4wMDAgNDg3LjM5OCAyNzUuMjgxUTQ4Ny4zOTggMjg3LjM3MyA0NzYuNTU3IDMyMy4yMzNMNDQ2LjUzNSA0MjYuNjQzUTUxNy40MjEgMzE5Ljg5NyA1NjIuMjQ2IDI3Ni45NDlRNjA3LjA3MSAyMzQuMDAwIDY0NS44NTAgMjM0LjAwMFE2OTMuODAyIDIzNC4wMDAgNjkzLjgwMiAyODcuNzkwUTY5My44MDIgMzA2LjEzNyA2ODQuNjI4IDMzOS45MTJMNjA5LjE1NiA2MTMuODY2UTU4Mi4wNTIgNzEyLjI3MyA1ODIuMDUyIDc2OS44MTVRNTgyLjA1MiA3ODEuNDkxIDU4My4zMDMgNzk0LjAwMEw1MjEuNTkwIDc5NC4wMDBRNTE5LjA4OSA3NzcuMzIxIDUxOS4wODkgNzYzLjE0NFE1MTkuMDg5IDcwOC4xMDMgNTQ1Ljc3NSA2MTIuNjE1TDYyMC40MTQgMzQ0LjA4MlE2MjcuNTAzIDMxOC42NDYgNjI3LjUwMyAzMDUuNzIwUTYyNy41MDMgMjgxLjk1MiA2MDguMzIyIDI4MS45NTJRNTgxLjIxOCAyODEuOTUyIDUyMi40MjQgMzUyLjYzMFE0NjMuNjMxIDQyMy4zMDggNDE2LjA5NSA1MzQuNjQwTDM5Mi4zMjggNjExLjM2NEwzMzAuMTk4IDYxMS4zNjRMNDE2LjkyOSAzMTYuMTQ0UTQyMS4wOTkgMzAyLjM4NCA0MjEuMDk5IDI5NS43MTNRNDIxLjA5OSAyNzkuMDM0IDQwOC41OTAgMjc5LjAzNFEzOTMuMTYyIDI3OS4wMzQgMzQ2LjA0MyAzMzAuNzM5WiIgZmlsbD0iI2ZmZmZmZiIvPgo8L3N2Zz4="},{"name":"Magpie-Rhino","package":"@magpie-community/agent-rhino9-ai","kind":"agent","zh":"Magpie-Rhino 将模型、自定义组和策略接入 Rhino 9 原生 AI 面板，通过 Rhino MCP 建模。安装配套 .yak 并重启后，直接打开 AI 面板选择 Magpie，无需输入命令。仅连接本机网关。","en":"Magpie-Rhino brings Magpie models, custom groups and strategies into Rhino 9's AI panel through Rhino MCP. Install the companion .yak, restart Rhino, then open its AI panel and choose Magpie; no command required. Local gateway only.","users":38,"likes":0},{"name":"GoAnyAPI","package":"@magpie-community/tools-goanyapi","kind":"tools","zh":"查询 Google 趋势、网站流量、域名权重（DR）、关键词建议、SERP、外链和广告统计，辅助市场、关键词与竞品研究。","en":"Explore Google Trends, website traffic, domain rating (DR), keyword suggestions, SERPs, backlinks, and ads statistics for market, keyword, and competitor research.","users":550,"likes":0},{"name":"OrcaTerm","package":"@magpie-community/opencode-orcaterm-auth","kind":"provider","zh":"用腾讯云遨驰终端（OrcaTerm）AI 助手的模型——DeepSeek、混元、GLM、Kimi——走账号每月问答额度。非官方，条款风险见 README。","en":"Tencent Cloud OrcaTerm (遨驰终端) AI assistant models — DeepSeek, Hunyuan, GLM, Kimi — on the account's monthly question allowance. Unofficial; the README sets out the terms.","users":1455,"likes":0},{"name":"Agent Console","package":"@magpie-community/page-agent-console","kind":"page","zh":"把终端里的 Agent CLI 搬进 magpie 窗口，直接对话使用。会在本机 127.0.0.1 跑一个后台服务，打开页面才启动，随 magpie 退出；令牌只交给自己的页面。首次安装约 46 MB；不自带 Claude Code，要用请自己装 `claude` CLI。","en":"Use your terminal Agent CLIs right inside magpie, by chat. Runs a local service on 127.0.0.1 that starts when the page opens and stops with magpie; only its own page gets the token. First install ~46 MB; Claude Code isn't bundled, so install the `claude` CLI yourself.","users":355,"likes":0},{"name":"Window Warmup","package":"@magpie-community/page-window-warmup","kind":"page","zh":"窗口预热（原「定时消息」）：提前开启订阅的 5 小时或每周额度窗口，给额度保活。给指定的供应商、账号和模型发一条固定短消息（\"hi\"，max_tokens 16），可在窗口重置后、每天定时或每隔几小时发送。每次发送都会消耗该供应商的额度（配额）。在本机 127.0.0.1 跑一个本地服务，只调用 magpie 自己的网关；令牌只交给自己的页面。","en":"Window warmup (formerly Scheduled Messages): warm up a subscription's 5-hour or weekly quota / usage window ahead of time with a keep-alive (keep alive) message. It sends one fixed short message (\"hi\", max_tokens 16) to a provider, account and model you pick, on a schedule: right after its rate limit window resets, daily at set times or every few hours. Each send uses that provider's quota. Runs a local service on 127.0.0.1 that only calls magpie's own gateway; only its own page gets the token.","users":276,"likes":2,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/window-warmup/page/icon.svg"},{"name":"AStudio","package":"@magpie-community/opencode-astudio-auth","kind":"provider","zh":"非官方 AStudio（科大讯飞 Astron Studio）：支持浏览器登录（每个账号占账号池一格）、复用桌面端登录态或粘贴凭据，接入其模型网关，含实时模型目录、每日登录积分签到（按积分流水判定）与积分余额/星火到期时间。与 Providers Hub 的 hub-astudio 不同：那边在本地登录页用短信、密码或微信扫码登录，走 chat/completions；同一账号两边共用一个每日积分池。","en":"Unofficial AStudio (iFLYTEK Astron Studio): sign in through a browser (each account gets its own pool slot), reuse the desktop sign-in, or paste a token, to serve its Responses model gateway with the live model catalog, daily login-points check-in (read from the credit ledger) and points balance with spark-point expiry. Differs from Providers Hub's hub-astudio, which signs in on a local page (SMS, password or WeChat QR) and calls chat/completions; on one account both share the same daily points pool.","users":1689,"likes":1},{"name":"Token 羊毛","package":"@magpie-community/page-free-tokens","kind":"page","zh":"AIHOT 的 Token 羊毛，在 magpie 窗口里分三档：已配置可用 / 差一个插件 / 暂无插件。","en":"AIHOT's Token freebies in magpie's window, in three tiers: already configured and usable, needs one more plugin, or no plugin yet.","users":1707,"likes":8},{"name":"Agnes Code","package":"@magpie-community/opencode-agnes-code-auth","kind":"provider","zh":"非官方 Agnes Code：国际站（agnes-ai.com）与国内站（agnes-ai.cn）各一个 provider id，各走自己的 BFF。登录支持浏览器 loopback 流程（三平台）或复用桌面端登录态（Windows）——会话自带的 bffPublicBaseUrl 决定这份凭据属于哪一端。两端各自有实时模型目录、每日积分签到与余额。","en":"Unofficial Agnes Code: both sites (international agnes-ai.com and China agnes-ai.cn) as two provider ids, each served by its own BFF. Sign in with a browser loopback flow on any platform, or reuse the desktop's saved session (Windows) — the session's own bffPublicBaseUrl decides which site the credential belongs to. Live model catalog, daily credit check-in and points balance per site.","users":806,"likes":2},{"name":"Tabbit","package":"@magpie-community/opencode-tabbit-auth","kind":"provider","zh":"非官方 Tabbit（web.tabbit.com，国际版账号走 web.tabbit.ai）插件：复用本机 Tabbit 浏览器的登录态接入它的聊天模型，含账号实时模型目录、周期用量与每日签到。不走浏览器自动化：一轮对话就是 Tabbit 自己的 建房间 → 发起 → 事件流。不支持客户端工具调用（Tabbit 的工具是它自己的）。","en":"Unofficial Tabbit (web.tabbit.com, and web.tabbit.ai for international accounts) provider: reuse the Tabbit Browser sign-in on this computer to serve its chat models, with the account's live catalog, cycle usage and the daily check-in. No browser automation: a turn is Tabbit's own room → run → event-stream calls. Client tool calls are not available (Tabbit's tools are its own).","users":951,"likes":0,"icon":"https://web.tabbit.com/favicon.ico"},{"name":"AgentCompass","package":"@magpie-community/gateway-agentcompass","kind":"middleware","zh":"AgentCompass 路由插件：按任务画像的四类能力需求、各档位的耗时与价格和会话连续性从 candidateModels 选出 <model>:<effort>，按订阅配额排号池席位，并可选作为路由组 /v1/systemone 分类器。","en":"AgentCompass routing for Magpie: picks <model>:<effort> from candidateModels by a task profile's four capability categories, per-effort time and price, and session continuity, orders pool seats by subscription quota, and optionally serves /v1/systemone for Routing Groups.","users":190,"likes":0,"icon":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSI+PGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMjgiIHN0cm9rZT0iIzNCODJGNiIgc3Ryb2tlLXdpZHRoPSI0IiBmaWxsPSIjMEYxNzJBIi8+PGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMjIiIHN0cm9rZT0iIzYwQTVGQSIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1kYXNoYXJyYXk9IjMgMyIvPjxwb2x5Z29uIHBvaW50cz0iMzIsMTIgMzgsMzIgMzIsMjggMjYsMzIiIGZpbGw9IiNFRjQ0NDQiLz48cG9seWdvbiBwb2ludHM9IjMyLDUyIDM4LDMyIDMyLDM2IDI2LDMyIiBmaWxsPSIjRTJFOEYwIi8+PGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMy41IiBmaWxsPSIjRjhGQUZDIi8+PC9zdmc+"},{"name":"MClaw","package":"@magpie-community/opencode-mclaw-auth","kind":"provider","zh":"非官方 MClaw 插件：中国移动云 MClaw 智能体（ai.yun.139.com），OpenAI 兼容接口——浏览器登录一次自动收票、自动取 llm key 与积分倍率，动态模型目录与 aitokens 池用量，凭证到期前自动续期。","en":"Unofficial MClaw provider: China Mobile Cloud's MClaw agent (ai.yun.139.com) with an OpenAI-compatible endpoint — the browser sign-in harvests the ticket by itself, auto-fetches the llm key and the token multipliers, serves the live model catalogue and the aitokens pool usage, and renews the ticket before it expires.","users":758,"likes":3,"icon":"https://yun.139.com/w/static/img/LOGO.png"},{"name":"ShyPie Privacy Gate","package":"@magpie-community/middleware-privacy-gate","kind":"middleware","zh":"由 ShyPie 项目维护。ShyPie 面向 DeepSeek Harness 的隐私优先工作流中 Magpie 一侧的出口门：当 DSH 通过 Magpie 网关使用 DeepSeek 模型时，对 Magpie 无法本地掩码的图片/文件/音频、编码数据块和允许列表之外的模型一律拒绝。它不做文本掩码（文本由 Magpie Privacy 负责）；图片和文件默认返回 403，除非 localModels 和 localProviders 都允许。设置 binaryPolicy: guide 可暂扣二进制内容并提示模型选择本地提取工具；结构性检查按失败关闭处理；超过 maxNodes 个值的请求会被拒绝，但超过 scanChars 的文本不会被检查（优先扫描最新内容，每个字段有上限），较长的编码串可能被误判。","en":"Maintained by the ShyPie project. The Magpie-side gate of ShyPie's privacy-first workflow for DeepSeek Harness: with DSH on DeepSeek models behind Magpie's gateway, it turns away image/file/audio parts, encoded blobs and models outside the allowlist whenever Magpie cannot mask them locally. It does not mask text (Magpie's Privacy masking does); images and files get a 403 by default unless localModels and localProviders both allow them. Set binaryPolicy: guide to withhold binary parts and ask the model to choose a local extraction tool instead; structural checks fail closed; a request above maxNodes values is refused, but text beyond scanChars is not inspected (newest first, each field capped), so long encoded tokens can be false positives.","users":8,"likes":0,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/privacy-gate/assets/shypie-icon.svg"},{"name":"Antigravity (local agy CLI)","package":"@magpie-community/opencode-agy-cli-auth","kind":"provider","zh":"非官方：用你的 Google 账号，在任意 Agent 里使用 Antigravity 的模型（Gemini，以及 agy 开放的其它模型），供已在这里登录的账号使用；新的 Antigravity 账号请用 Antigravity (agy TUI) 登录。本机没有 Antigravity CLI（agy）时会自动安装。请求由 agy 本身发出，Agent 每次调用工具要多等约 2 秒，那是 agy 自己的安全检查。","en":"Unofficial: Antigravity's models (Gemini, and whatever else agy offers) in any agent, on your Google account, for accounts already signed in here; a new Antigravity sign-in goes through Antigravity (agy TUI). The Antigravity CLI (agy) is installed for you if this computer doesn't have it. Requests are made by agy itself, and each tool call the agent makes waits about 2 seconds for agy's own safety check.","users":17043,"likes":183,"icon":"antigravity-color"},{"name":"Antigravity (agy TUI)","package":"@magpie-community/opencode-agy-tui-auth","kind":"provider","zh":"非官方：用你的 Google 账号，通过 agy 自己的交互界面使用 Antigravity 的模型。每个请求都输入到真正的 agy TUI 里，思考和回答随 agy 的模型生成实时流式返回。支持文本、图片和视频（Gemini），模型也能调用 Agent 自己的工具，由 Agent 执行。","en":"Unofficial: Antigravity's models through agy's own interactive mode, on your Google account. Each request is typed into the real agy TUI, and its thinking and answer stream in as agy's model writes them. Text, images and videos (Gemini), and the agent's own tools, called by the model and run by the agent.","users":3850,"likes":13,"icon":"antigravity-color"},{"name":"Mistral Vibe","package":"@magpie-community/opencode-mistral-vibe-auth","kind":"provider","zh":"在任意 Agent 里使用 Le Chat 套餐的 Vibe 额度。安装后在 magpie 里点「使用 Mistral 登录」即可；本机没有 Mistral 的 vibe-acp 时会自动安装。请求由 Vibe 本身通过 ACP 发出，所以算在 Vibe 额度里，不算 API 额度。","en":"A Le Chat plan's Vibe allowance in any agent. Install, then Sign in with Mistral in magpie; Mistral's vibe-acp is installed for you if this computer doesn't have it. Requests are made by Vibe itself over ACP, so they count against the Vibe allowance, not the API allowance.","users":352,"likes":5,"icon":"mistral-color"},{"name":"模型费率","package":"@magpie-community/page-model-pricing","kind":"page","zh":"在 Magpie 中按渠道查看本地模型目录：倍率、免费状态、上下文、能力、暴露情况与路由组。检测新增和下架模型，并仅在本页隐藏模型，不修改 Magpie 设置。","en":"Browse Magpie's local model catalog by channel: rate multipliers, free status, context, capabilities, exposure and route groups. Detects added or removed models and hides models only inside this page without changing Magpie settings.","users":88,"likes":0,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/page-model-pricing/page/icon.svg"},{"name":"Usage Board","package":"@magpie-community/page-usage-board","kind":"page","zh":"适合放在副屏的可自定义看板：额度到期卡片墙、每日与 provider 用量图表、24 小时缓存命中与 token 曲线、正在路由（agent、模型、provider、打码的账号）与脱敏计数。每个模块可显隐、排序、调宽窄，布局会保存。自带零依赖本机服务，读本机 Magpie 用量、路由与脱敏数据；远端归因会查询所配置的远端 magpie。","en":"A customizable board for a second screen: quota cards with expiry tiers, daily/per-provider charts, 24h cache-hit and token curves, live routing (agent, model, provider, masked account) and privacy masking counts. Show, hide, reorder and resize each module; the layout is kept. Runs its own zero-dependency local service reading this machine's Magpie usage, trace and masking data; optional remote attribution queries the configured remote magpie.","users":653,"likes":3},{"name":"Model Quota","package":"@magpie-community/page-model-quota","kind":"page","zh":"每个模型在所有账号、所有供应商的池子里还剩多少 token：用你自己的用量历史把每个额度窗口换算成 token，再按模型在窗口里的占比摊开。","en":"How many tokens each model has left, merged across every account and provider: each quota window is turned into tokens from your own usage history and split by the model's share in it.","users":424,"likes":0},{"name":"鹈鹕骑车试验场","package":"@magpie-community/page-pelican-bench","kind":"page","zh":"127.0.0.1 本机服务；手动测试、重试和定时巡检都会消耗所选供应商额度。最多64模型、最短1小时，理论上最多1536次/日，另加手动测试与重试；保留每模型最近完整鹈鹕作品。","en":"A 127.0.0.1 local service; manual runs, retries and scheduled checks consume provider quota. Up to 64 models hourly means 1,536 scheduled calls/day theoretically, plus manual runs and retries; retains each model's latest complete pelican artwork.","users":114,"likes":0,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/page-pelican-bench/page/icon.svg"},{"name":"HarnessWeight","package":"@magpie-community/page-harnessweight","kind":"page","zh":"按 Agent 对比网关后面的输入 token、缓存、失败率、延迟与工具定义体积估算。本机服务读取用量记录，只读 hook 采样工具大小并追踪进行中的请求。","en":"Compare agent harnesses behind your gateway by input tokens, cache, failures, latency and estimated tool-definition size. Its local service reads this machine's usage ledger; a read-only hook samples tool sizes and tracks in-flight requests.","users":176,"likes":0},{"name":"Wave","package":"@magpie-community/agent-wave","kind":"agent","zh":"把 Wave Terminal（waveterm）加到 magpie 的 Agent 页：给它选 magpie 的模型，关掉即恢复它原来的配置。","en":"Wave Terminal (waveterm) on magpie's Agents page: pick one of magpie's models for it, and switch it off to put its config back.","users":50,"likes":0,"icon":"https://github.com/wavetermdev.png"},{"name":"zycode","package":"@magpie-community/agent-zycode","kind":"agent","zh":"把 zycode（zypi、VS Code 扩展、ACP agent）加到 magpie 的 Agent 页：给它选 magpie 的模型，关掉即恢复它的文件。宿主部分按 zycode 自己的规则找到它的主目录（~/.zycode；未运行 zycode migrate-home 时为 ~/.pi-python），把模型写进其中 agent.toml 的 [model] 表，因为 magpie 不能编辑 TOML。切换后需重启 zycode。","en":"zycode (zypi, the VS Code extension, the ACP agent) on magpie's Agents page: pick one of magpie's models for it, and switch it off to put its files back. A host part finds zycode's home as zycode does (~/.zycode, or ~/.pi-python before zycode migrate-home) and copies the model into the [model] table of its agent.toml, because magpie cannot edit TOML. Restart zycode after a change.","users":32,"likes":0},{"name":"MeowCode","package":"@magpie-community/agent-meowcode","kind":"agent","zh":"把 MeowCode 加到 magpie 的 Agent 页：magpie 的模型出现在 MeowCode 自己的模型列表里（启动时读取的覆盖层文件）。选择模型后需重启 MeowCode。","en":"MeowCode on magpie's Agents page: magpie's models appear in MeowCode's own model list, written to an overlay file MeowCode reads at start-up. Restart MeowCode after choosing a model.","users":33,"likes":0},{"name":"Lorca","package":"@magpie-community/agent-lorca","kind":"agent","zh":"把 Lorca 加到 magpie 的 Agent 页：将 Magpie 的网关、模型目录与 MCP 工具库写入 Lorca 的凭据配置（~/.lorca/credentials.json）。连接后需重启 Lorca。","en":"Lorca on magpie's Agents page: writes Magpie's gateway, models and MCP servers into Lorca's credentials (~/.lorca/credentials.json). Restart Lorca after connecting.","users":36,"likes":0,"icon":"https://lorca.app/icon.png"},{"name":"ChatCut","package":"@magpie-community/agent-chatcut","kind":"agent","zh":"为 ChatCut 桌面端的独立 Magpie 连接选择模型或路由组；需要支持此入口的 ChatCut 版本，首版使用 Codex harness。","en":"ChatCut Desktop: choose a model or routing group for its isolated Magpie connection. Requires a ChatCut release with Magpie; the harness is Codex.","users":106,"likes":1,"icon":"data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAiIGhlaWdodD0iMzIiIHZpZXdCb3g9IjAgMCAzMCAzMiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHN0eWxlPgogIHBhdGggeyBmaWxsOiAjMDAwMDAwOyB9CiAgQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgewogICAgcGF0aCB7IGZpbGw6ICNFNkU2RTY7IH0KICB9Cjwvc3R5bGU+CjxwYXRoIGQ9Ik0xNiAwQzIxLjU4MiA5LjQ0ODE3ZS0wNSAyNi40OTM0IDIuODYxOTQgMjkuMzU5NCA3LjE5MjFDMjkuNjQ2NyA3LjYyNjI4IDI5LjQ5MDQgOC4yMDQ4IDI5LjAzOTUgOC40NjUwN0wyMy40NDAzIDExLjY5NzZDMjIuOTg5OSAxMS45NTc0IDIyLjQxOCAxMS43OTgzIDIyLjEwNDggMTEuMzgzM0MyMC43OTY1IDkuNjQ5ODIgMTguNzY0MiA4LjQ5NDI4IDE2LjQ2MzIgOC4zNTY2MkwxNiA4LjM0MjgzQzExLjc3NjcgOC4zNDI4MyA4LjM0OTQ5IDExLjc3IDguMzQ5MjcgMTUuOTkyNkM4LjM0OTI3IDE3Ljc2ODYgOC45NTQxIDE5LjQwMjQgOS45NjU5OSAyMC42OTg1QzEwLjI4NTkgMjEuMTA4MiAxMC4yOTEyIDIxLjcwMTQgOS45MjM3MSAyMi4wNjg5TDguNjcwMDQgMjMuMzIyNkM4LjU1MTUxIDIzLjQ0MTIgOC42MzU3MSAyMy42NDQyIDguODAzMzEgMjMuNjQ0M0gxNkMxOC40OTExIDIzLjY0NDIgMjAuNzA2MSAyMi40NTE3IDIyLjEwNDggMjAuNjA2NkMyMi40MTgxIDIwLjE5MzIgMjIuOTg4MiAyMC4wMzU3IDIzLjQzNzUgMjAuMjk1TDI5LjA0MTQgMjMuNTI5NEMyOS40OTE3IDIzLjc4OTQgMjkuNjQ4MyAyNC4zNjc0IDI5LjM2MjEgMjQuODAxNUMyNi41MDE3IDI5LjEzODEgMjEuNTgyNyAzMS45OTk5IDE2IDMyQzcuMTYyNTEgMzIgMCAyNC44Mzc1IDAgMTZDMC4wMDAxNTAzNDMgNy4xNjI2NCA3LjE2MjYgMCAxNiAwWiIvPgo8cGF0aCBkPSJNMTIuMjUwOSAxNC42NjY0QzEyLjk4MzggMTQuNjY2NCAxMy41ODQ2IDE1LjI1OTkgMTMuNTg0NiAxNkMxMy41ODQ1IDE2Ljc0MDEgMTIuOTkwNCAxNy4zMzM2IDEyLjI1MDkgMTcuMzMzNkMxMS41MTc3IDE3LjMzMzQgMTAuOTE4MyAxNi43Mzk5IDEwLjkxODIgMTZDMTAuOTE4MiAxNS4yNiAxMS41MTc2IDE0LjY2NjYgMTIuMjUwOSAxNC42NjY0WiIvPgo8cGF0aCBkPSJNMTYgMTQuNjY2NEMxNi43MzI3IDE0LjY2NjYgMTcuMzMzNiAxNS4yNiAxNy4zMzM2IDE2QzE3LjMzMzYgMTYuNzQgMTYuNzMyNyAxNy4zMzM0IDE2IDE3LjMzMzZDMTUuMjU5OSAxNy4zMzM2IDE0LjY2NjQgMTYuNzQwMSAxNC42NjY0IDE2QzE0LjY2NjQgMTUuMjU5OSAxNS4yNTk5IDE0LjY2NjQgMTYgMTQuNjY2NFoiLz4KPHBhdGggZD0iTTE5Ljc0MTcgMTQuNjY2NEMyMC40NzQ0IDE0LjY2NjYgMjEuMDc0NCAxNS4yNiAyMS4wNzQ0IDE2QzIxLjA3NDQgMTYuNzM5OSAyMC40ODE2IDE3LjMzMzQgMTkuNzQxNyAxNy4zMzM2QzE5LjAwMTYgMTcuMzMzNiAxOC40MDgxIDE2Ljc0MDEgMTguNDA4MSAxNkMxOC40MDgxIDE1LjI1OTkgMTkuMDA4OCAxNC42NjY0IDE5Ljc0MTcgMTQuNjY2NFoiLz4KPC9zdmc+Cg=="},{"name":"Pine","package":"@magpie-community/agent-pine","kind":"agent","zh":"把 Pine（pmndre/pine，跑在 pi SDK 上的事件驱动 Agent 框架）加到 magpie 的 Agent 页：选一个 magpie 的模型，magpie 把网关和模型目录写进 ~/.pine/models.json、把起始模型写进 pine.json，新对话就用它。换完模型要重启 Pine；非官方适配。","en":"Pine (pmndre/pine, the event-driven agent harness on pi's SDK) on magpie's Agents page: pick one of magpie's models and magpie writes its gateway and catalog into ~/.pine/models.json and the model into pine.json, so new conversations start on it. Restart Pine after a change; unofficial.","users":28,"likes":0,"icon":"https://raw.githubusercontent.com/pmndre/pine/next/docs/images/logo-light.svg"},{"name":"UEBox","package":"@magpie-community/agent-uebox","kind":"agent","zh":"把虚幻盒子 UEBox 加到 magpie 的 Agent 页：直接操作虚幻编辑器的开源 AI Agent，改用 magpie 的模型、账号与故障切换。打开开关后，在 UEBox 自己的设置里给它选模型。连接后需重启 UEBox，或重新打开「设置 → 模型」。","en":"UEBox (虚幻盒子, Unreal Box) on magpie's Agents page: the open-source agent that operates Unreal Editor, on magpie's models, accounts and failover. Switch it on, then pick the model for UEBox's own roles in UEBox's settings. Restart UEBox after connecting, or reopen Settings → Models.","users":34,"likes":0,"icon":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8cmVjdCB4PSIzMiIgeT0iMzIiIHdpZHRoPSI0NDgiIGhlaWdodD0iNDQ4IiByeD0iMTEyIiBmaWxsPSIjZjdmN2Y3IiBzdHJva2U9IiNkOGRhZGQiIHN0cm9rZS13aWR0aD0iOCIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNiAxNikgc2NhbGUoNy41KSIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSIgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciI+CiAgICA8cGF0aCBkPSJNMjcgMTBIMTB2MTdNMzcgMTBoMTd2MTdNNTQgMzd2MTdIMzdNMjcgNTRIMTBWMzciIHN0cm9rZT0iIzE3MTkxYiIgc3Ryb2tlLXdpZHRoPSI3IiAvPgogICAgPHBhdGggZD0ibTI3IDIzIDExIDktMTEgOSIgc3Ryb2tlPSIjN2M4Mzg5IiBzdHJva2Utd2lkdGg9IjYiIC8+CiAgPC9nPgo8L3N2Zz4K"},{"name":"Required Array","package":"@magpie-community/middleware-required-array","kind":"middleware","zh":"为工具参数 schema 补上显式 required 数组。部分中转会拒绝没有 required 键的对象 schema（Mavis-Api 报 null is not of type \"array\"），一个零参数工具（如 get_goal）就会让整个请求失败。只补缺失的 \"required\": []；已有数组、无参数工具、内置工具和 Gemini 不动。","en":"Give every tool parameter schema an explicit required array. Some relays reject a function schema whose object has no required key (Mavis-Api: null is not of type \"array\"), so one zero-parameter tool such as get_goal fails the whole request. Adds \"required\": [] where missing; existing arrays, tools without parameters, built-in tools and Gemini are untouched.","users":63,"likes":0},{"name":"Fix Tool Args","package":"@magpie-community/middleware-fix-tool-args","kind":"middleware","zh":"修复供应商流式输出里的非法 tool 参数 JSON——值缺引号、裸键、尾逗号——让严格客户端保留整个回合，而不是把整轮回复丢弃。只处理 Chat Completions 流：Anthropic Messages（input_json_delta）与 Responses 流原样放行，Claude Code 与 Codex 用不到它。参数（合法的也一样）会缓冲到 finish_reason 才整段发出，不再逐段流式。","en":"Repair tool-call arguments a vendor streams as invalid JSON — missing quotes around values, bare keys, trailing commas — so strict clients keep the turn instead of throwing the whole reply away. Chat Completions streams only: Anthropic Messages (input_json_delta) and Responses streams pass through untouched, so Claude Code and Codex get nothing from it. A held call's arguments, valid ones included, are emitted whole at finish_reason — they no longer stream.","users":79,"likes":0},{"name":"Tool Summary","package":"@magpie-community/middleware-tool-summary","kind":"middleware","zh":"当客户端工具 schema 要求必填 toolSummary（如 Antigravity 的 run_command 及 eager mcp_* 工具）而上游 OpenAI 兼容中转或旧版桥接将其剥离时，在 Chat Completions 流式 SSE 与非流式 JSON 回复中自动补回缺失的 toolSummary，避免客户端报 missing property 'toolSummary'。仅只读检查请求工具声明，不改写出站请求字节与提示缓存；未要求必填 toolSummary 的工具及已带该字段的调用原样放行。","en":"Restore a missing toolSummary on OpenAI Chat Completions tool calls (both streamed SSE and whole JSON replies) when the caller's tool schema requires toolSummary (such as Antigravity's run_command and eager mcp_* tools) and an upstream relay or older bridge drops it. Reads request tool schemas without modifying outgoing request bytes or prompt caches; tools that do not require toolSummary and calls that already carry one are untouched.","users":20,"likes":0},{"name":"UA Switcher","package":"@magpie-community/page-ua-switcher","kind":"page","zh":"在本地网页上一键切换 magpie 发往上游的 User-Agent（Codex CLI、pi、ZCode、opencode、Antigravity 或自定义档案），即时生效，并默认保留用户已配置的请求头。","en":"Switch the User-Agent magpie sends upstream — Codex CLI, pi, ZCode, opencode, Antigravity or a custom profile — from a local web page, effective immediately without touching existing user-configured headers unless overridden.","users":169,"likes":1,"icon":"data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23141a22%22%2F%3E%3Cpath%20d%3D%22M16%2025h24m0%200-7-7m7%207-7%207%22%20stroke%3D%22%237ab0ff%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M48%2039H24m0%200%207-7m-7%207%207%207%22%20stroke%3D%22%234ade80%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20fill%3D%22none%22%2F%3E%3C%2Fsvg%3E"},{"name":"BAILU（白鹿）","package":"@magpie-community/opencode-bailucode-auth","kind":"provider","zh":"接入白鹿 Open Platform（bailucode.com）：可粘贴 API key，也可用浏览器登录后自动取回账号里的 key；按 key 拉取实时模型，卡片显示通行证额度（积分、Token、定向额度），并接上门户的每日签到。","en":"BAILU AI (白鹿, bailucode.com) with an API key or a browser sign-in that fetches one: live models on the key, the 白鹿通行证 quota (credits, tokens, per-protocol packs) on the card, and the portal's daily check-in.","users":362,"likes":0,"icon":"https://bailucode.com/assets/svg/bailu-logo.svg"},{"name":"Qwen Token Plan (Cookie)","package":"@magpie-community/opencode-qwen-token-plan-cookie-auth","kind":"provider","zh":"用量来自用户主动粘贴的官网 Cookie，不走内置的千问 CLI 设备授权；同一供应商也可用 API Key 动态获取并调用 Token Plan 模型。不改 Magpie 内核和现有 qwen 登录。","en":"Usage comes from a console Cookie the user deliberately pastes, not the built-in QianWen CLI device authorization. The same provider also discovers and serves Token Plan models with an API Key. Magpie's core and existing Qwen sign-in stay untouched.","users":69,"likes":0,"icon":"https://platform.qianwenai.com/favicon.ico"},{"name":"Finch","package":"@magpie-community/agent-finch","kind":"agent","zh":"把 Finch 加到 magpie 的 Agent 页：给它选一个 magpie 的模型，Finch 经由它支持的外部模型接入文件导入，文件变化即自动同步、无需重启。关掉即恢复原来的配置。","en":"Finch on Magpie's Agents page: pick one of Magpie's models for it and Finch imports that model through its supported external-model integration file, syncing on the file change with no restart. Switch it off to put the config back.","users":40,"likes":0},{"name":"MoBook","package":"@magpie-community/opencode-mobook-auth","kind":"provider","zh":"书灵墨宝订阅：手机验证码或整段 Cookie 登录，用账号 API Key 走原生 OpenAI 对话，实时模型与墨滴倍率，每日签到与活跃地图、按未过期额度与最近到期的墨滴用量进度条与图片生成。","en":"MoBook (书灵墨宝) for publishers: sign in with SMS or the whole site Cookie, native OpenAI chat through the account API key, live models with ink-drop multipliers, daily check-in, an expiry-cycle ink-drop usage bar with the nearest expiry, activity-map streak and image generation.","users":179,"likes":0},{"name":"Reeve","package":"@magpie-community/agent-reeve","kind":"agent","zh":"将 Reeve 接入 magpie 的 Agent 页：通过本地 AI 网关自动同步模型列表与默认路由，关闭即恢复原有本地模型。","en":"Reeve on magpie's Agents page: route Reeve through magpie's local AI gateway with automatic model sync and fallback.","users":21,"likes":1,"icon":"https://raw.githubusercontent.com/MokitaStark/reeve-releases/main/assets/logo/reeve-mark-512.png"},{"name":"FreeHand","package":"@magpie-community/agent-freehand","kind":"agent","zh":"把 FreeHand（microsoft/FreeHand）加到 magpie 的 Agent 页：给它选 magpie 的模型，freehand 走 magpie 网关；Library 提供指令、技能与 MCP 服务器。换模型后重启 freehand。","en":"FreeHand (microsoft/FreeHand) on magpie's Agents page: pick one of magpie's models for it, and freehand runs on magpie's gateway; the Library gives it instructions, skills and MCP servers. Restart freehand to use a new model.","users":381,"likes":1,"icon":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRnJlZWhhbmQiPgo8dGl0bGU+RnJlZWhhbmQ8L3RpdGxlPgo8ZGVmcz4KPHJhZGlhbEdyYWRpZW50IGlkPSJiMCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIGN4PSItODgiIGN5PSIzOTIiIHI9IjI4NSI+CjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzQyRSIgc3RvcC1vcGFjaXR5PSIxIi8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGQzQyRSIgc3RvcC1vcGFjaXR5PSIwIi8+CjwvcmFkaWFsR3JhZGllbnQ+CjxyYWRpYWxHcmFkaWVudCBpZD0iYjEiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjeD0iMjU2IiBjeT0iMTk1IiByPSIyNzMiPgo8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRjhBMkEiIHN0b3Atb3BhY2l0eT0iMSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjhBMkEiIHN0b3Atb3BhY2l0eT0iMCIvPgo8L3JhZGlhbEdyYWRpZW50Pgo8cmFkaWFsR3JhZGllbnQgaWQ9ImIyIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY3g9IjYyNiIgY3k9IjMwNyIgcj0iMjczIj4KPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMjJDM0YzIiBzdG9wLW9wYWNpdHk9IjEiLz4KPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMjJDM0YzIiBzdG9wLW9wYWNpdHk9IjAiLz4KPC9yYWRpYWxHcmFkaWVudD4KPHJhZGlhbEdyYWRpZW50IGlkPSJiMyIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIGN4PSIyMDkiIGN5PSI0MDUiIHI9IjI3MyI+CjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzNBNzhGRiIgc3RvcC1vcGFjaXR5PSIxIi8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzNBNzhGRiIgc3RvcC1vcGFjaXR5PSIwIi8+CjwvcmFkaWFsR3JhZGllbnQ+CjxyYWRpYWxHcmFkaWVudCBpZD0iYjQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjeD0iNDExIiBjeT0iLTgwIiByPSIyODUiPgo8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRjhBMkEiIHN0b3Atb3BhY2l0eT0iMSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjhBMkEiIHN0b3Atb3BhY2l0eT0iMCIvPgo8L3JhZGlhbEdyYWRpZW50Pgo8cmFkaWFsR3JhZGllbnQgaWQ9ImI1IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY3g9IjI5OSIgY3k9Ii0xNzYiIHI9IjMyMiI+CjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGNEE0QSIgc3RvcC1vcGFjaXR5PSIxIi8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGNEE0QSIgc3RvcC1vcGFjaXR5PSIwIi8+CjwvcmFkaWFsR3JhZGllbnQ+CjxyYWRpYWxHcmFkaWVudCBpZD0iYjYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjeD0iMTk0IiBjeT0iMjAiIHI9IjI4NSI+CjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGNEQ4RCIgc3RvcC1vcGFjaXR5PSIxIi8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGNEQ4RCIgc3RvcC1vcGFjaXR5PSIwIi8+CjwvcmFkaWFsR3JhZGllbnQ+CjxyYWRpYWxHcmFkaWVudCBpZD0iYjciIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjeD0iMTI5IiBjeT0iNjAwIiByPSIyOTgiPgo8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM3QTRERkYiIHN0b3Atb3BhY2l0eT0iMSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3QTRERkYiIHN0b3Atb3BhY2l0eT0iMCIvPgo8L3JhZGlhbEdyYWRpZW50Pgo8cmFkaWFsR3JhZGllbnQgaWQ9ImI4IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY3g9Ii0xIiBjeT0iNjgwIiByPSIzMjIiPgo8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMzQTc4RkYiIHN0b3Atb3BhY2l0eT0iMSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMzQTc4RkYiIHN0b3Atb3BhY2l0eT0iMCIvPgo8L3JhZGlhbEdyYWRpZW50Pgo8L2RlZnM+CjxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTE1LjIiIGZpbGw9IiNENDNERDAiLz4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTUuMiIgZmlsbD0idXJsKCNiMCkiLz4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTUuMiIgZmlsbD0idXJsKCNiMSkiLz4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTUuMiIgZmlsbD0idXJsKCNiMikiLz4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTUuMiIgZmlsbD0idXJsKCNiMykiLz4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTUuMiIgZmlsbD0idXJsKCNiNCkiLz4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTUuMiIgZmlsbD0idXJsKCNiNSkiLz4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTUuMiIgZmlsbD0idXJsKCNiNikiLz4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTUuMiIgZmlsbD0idXJsKCNiNykiLz4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTUuMiIgZmlsbD0idXJsKCNiOCkiLz4KPHBhdGggZmlsbD0iI0ZGRkZGRiIgZD0iTTE0NC40OCAzMjAuOTYKUTEzOC45NCAzMjIuNTcgMTMzLjg5IDMxOS43OQpRMTI4Ljg1IDMxNy4wMSAxMjcuMjQgMzExLjQ4ClExMjUuNjMgMzA1Ljk0IDEyOC40MSAzMDAuODkKUTEzMS4xOSAyOTUuODQgMTM2LjcyIDI5NC4yNQpRMTU5LjcxIDI4Ny41MyAxODUuNjQgMjcwLjQ1ClExOTMuNjkgMjY1LjE1IDIwMS41NCAyNTkuMTkKUTIwMi42OSAyMzkuMTIgMjAzLjczIDIxNS4xMgpRMjAzLjg3IDIxMS45IDIwMy45NCAyMTAuMjkKUTIwNC4wMiAyMDguNjcgMjA0LjE1IDIwNS42NApRMjA1LjQxIDE3NyAyMDYuMjcgMTYyLjY3ClEyMDYuMzYgMTYxLjE2IDIwNi41MyAxNTguMQpRMjA3Ljk3IDEzMi45NyAyMTEuMzMgMTIxLjA1ClEyMTcuODMgOTcuOTggMjMzLjc4IDg1LjUyClEyNDguMTkgNzQuMyAyNjYuMjEgNzQuOTIKUTI4NC41NSA3NS41NCAyOTcuNjggODguMTkKUTMwNy45OSA5OC4xMiAzMTIuOTQgMTE0LjA3ClEzMjMuMDggMTQ2Ljg1IDMwMi4xNyAxODYuOTYKUTI4NS4wMSAyMTkuOSAyNTMuMTYgMjUxLjIKUTI1Mi4zNCAyNjcuMTkgMjUxLjYyIDI3OC4xOQpRMjUxLjE4IDI4NC45IDI1MC42OSAyOTEuMjkKUTI2MS4yMyAyODcuMTEgMjcyLjc2IDI4My4zMQpRMzE2LjU1IDI2OC45IDM2OS41MSAyNjEuNTcKUTM3NS4yMSAyNjAuNzkgMzc5LjggMjY0LjI2ClEzODQuMzkgMjY3Ljc0IDM4NS4xOCAyNzMuNDUKUTM4NS45NiAyNzkuMTUgMzgyLjQ5IDI4My43NApRMzc5LjAxIDI4OC4zNCAzNzMuMzEgMjg5LjEzClEzMzEuMjggMjk0LjkzIDI5NS4yNSAzMDUuNQpRMjY5LjA1IDMxMy4xOCAyNDcuOCAzMjIuODMKUTI0NS40NCAzNDQuMzkgMjQyLjQxIDM2MC45MwpRMjM3LjcyIDM4Ni40IDIzMi4yMSAzOTkuOTYKUTIyNS40NyA0MTYuNTYgMjEzLjQ4IDQyNi4yOQpRMTk5LjA2IDQzOC4wMiAxODEuNjggNDM3LjAyClExNjkuMDggNDM2LjI5IDE2MC4xMyA0MjguODUKUTE0Ni40OSA0MTcuNTUgMTQ3LjE4IDM5Ni41OApRMTQ3LjcxIDM4MC4zNSAxNTYuMTEgMzYzLjcyClExNjUuNDQgMzQ1LjI3IDE4NC42OCAzMjkuMDIKUTE5MC40NiAzMjQuMTQgMTk2Ljk4IDMxOS41NApRMTk4LjExIDMwOC42OSAxOTkuMTcgMjk1LjAyClExNzEuMjkgMzEzLjEzIDE0NC40OCAzMjAuOTYKWgpNMjU1LjIgMjA3LjU1ClEyNTkuODQgMjAxLjgyIDI2NCAxOTYuMDQKUTI4Mi4wMiAxNzAuOTIgMjg3LjAzIDE0OS41MwpRMjg5LjE1IDE0MC40OSAyODguNTQgMTMzLjAyClEyODcuODMgMTI0LjQxIDI4NC4yMyAxMTYuNzQKUTI4Mi4yOSAxMTIuNTcgMjc5Ljc0IDEwOS43OApRMjczLjc4IDEwMy4yMyAyNjkuMTUgMTA3LjE5ClEyNjMuNTYgMTExLjk3IDI2MC4wMiAxMjguOTUKUTI1OC42MyAxMzUuNjIgMjU3LjkxIDE0OS41ClEyNTcuODUgMTUwLjcgMjU3LjgxIDE1MS4yOQpMMjU3LjI4IDE2MS44CkwyNTYuNjYgMTc0LjUzClEyNTYuMTcgMTg0Ljk0IDI1NS4yOCAyMDUuNzgKUTI1NS4yNCAyMDYuNyAyNTUuMiAyMDcuNTUKWgpNMTkxLjE0IDM2MS4zNgpRMTgyLjA4IDM3MS43OCAxNzguMDYgMzgzLjAzClExNzUuNTggMzg5Ljk4IDE3NS4wOCAzOTUuNzMKUTE3NC43NSAzOTkuNTQgMTc1LjQ0IDQwMi44ClExNzYuMDIgNDA1LjUyIDE3Ni44NCA0MDYuMTIKUTE3Ny4xMSA0MDUuOTQgMTc3LjUgNDA1LjU0ClExNzkuMTggNDAzLjg0IDE4MS4wNyAzOTkuODYKUTE4My42NSAzOTQuNCAxODUuNzggMzg2LjYKUTE4OC4yNyAzNzcuNTQgMTkxLjE0IDM2MS4zNgpaIi8+Cjwvc3ZnPgo="},{"name":"秒悟 Meoo","package":"@magpie-community/opencode-meoo-auth","kind":"provider","zh":"非官方秒悟 Meoo 插件：用本人账号登录，通过 OpenAI 兼容网关使用模型，支持积分用量、每日签到与实时模型列表。","en":"Unofficial Meoo (秒悟) provider: own-account sign-in, OpenAI-compatible gateway, points usage, daily check-in and live models.","users":1286,"likes":0,"icon":"https://gw.alicdn.com/imgextra/i4/O1CN01MxUXzS1xYRjMwA2la_!!6000000006455-2-tps-184-184.png"},{"name":"Billing","package":"@magpie-community/page-account-map","kind":"page","zh":"本地优先的 Magpie 订阅与账单管理页面：同时支持官网直付绑卡与 App Store / Google Play 付款主体，覆盖 Claude、OpenAI、Gemini、Cursor、Copilot、Antigravity 及自定义产品，内置 Magpie 实时额度条、订阅消费时间线、关系拓扑图、多币种汇率换算、续费日历、隐私打码与 JSON 备份。自带零依赖本机服务，固定监听 127.0.0.1（默认端口 3507），只服务本机连接，由每次启动随机生成的口令及 Host/Origin 校验保护；只读取 Magpie 上次读到的额度（本机网关 /v1/magpie/quotas?kept=1，不会让 Magpie 去请求各家厂商），不读取 Magpie 的任何文件；账本只写入本机 <magpie-config-dir>/magpie-account-map/ledger.json（0600），账本读不出时保持原样、拒绝写入。","en":"Local-first AI subscription & billing manager inside Magpie: track direct payment cards or App Store / Google Play billing accounts across Claude, OpenAI, Gemini, Cursor, Copilot, Antigravity and custom providers, with live Magpie quota windows, interactive spend timeline, topology graph, multi-currency FX, renewal calendar, privacy mask and JSON backup. Runs a zero-dependency local service, always on 127.0.0.1 (port 3507 by default), that serves only this computer and is guarded by a per-start page token and Host/Origin checks; it reads only the quotas magpie last read (the local gateway's /v1/magpie/quotas?kept=1, so no vendor is asked), reads no magpie file, and writes only to <magpie-config-dir>/magpie-account-map/ledger.json (0600), leaving an unreadable ledger untouched.","users":41,"likes":0,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/page-account-map/page/icon.png"},{"name":"MCP Tools","package":"@magpie-community/page-tools","kind":"page","zh":"内置于 Magpie 的本地 MCP 工具箱与双语控制面板：在回环地址提供四个 Streamable HTTP MCP 端点——/mcp/search（三梯队优先级联网搜索：Codex Responses / Perplexity /search / Magpie 免 Key 搜索）、/mcp/skills（热更新 SEP-2640 技能手册）、/mcp/image（通过本机 Magpie 已启用的图像模型生成图像，支持在线模型选择）与 /mcp/gemini-api（官方 google-gemini/gemini-api-cli v0.8.0，SHA-256 锁定，仅点击安装，默认经 Magpie /v1/magpie/native/google 原生通道转发并支持可选手动密钥与按工具开关）。零依赖本地服务固定监听 127.0.0.1（默认端口 3432），由每次启动随机生成的页面口令、Host 校验与仅限 JSON 的 POST 保护；配置 config.json（0600）与 MCP 令牌 tools-mcp-token（0600）均保存在 <magpie-config-dir>/plugin-data/page-tools/，不读写 Magpie 自身配置。","en":"Local MCP Toolbox and bilingual control panel inside Magpie: exposes four loopback Streamable HTTP MCP endpoints — /mcp/search (3-tier priority web search across Codex Responses, Perplexity /search and Magpie keyless websearch), /mcp/skills (SEP-2640 hot-reloading skill manuals), /mcp/image (image generation through the image models enabled in the local Magpie, with live model selection) and /mcp/gemini-api (official google-gemini/gemini-api-cli v0.8.0, SHA-256 pinned, installed only on click, routed through Magpie's /v1/magpie/native/google gateway by default with optional manual keys and per-tool toggles). Runs a zero-dependency local service strictly on 127.0.0.1 (port 3432 by default) guarded by a per-start page token, Host check and JSON-only POSTs; stores config.json (0600) and tools-mcp-token (0600) under <magpie-config-dir>/plugin-data/page-tools/ and neither reads nor writes Magpie's own config.","users":50,"likes":0,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/page-tools/page/icon.svg"},{"name":"Fleet","package":"@magpie-community/page-fleet","kind":"page","zh":"内置于 Magpie 的多设备配置同步看板与双源调用统计（本地 MCP Hub + 可选远端模型网关），同一包内内置 magpie-fleet CLI，支持 9 种 AI 客户端原子同步与回滚。零依赖 Bun + SQLite 服务默认仅监听 127.0.0.1（默认端口 3431；局域网模式强制 TLS 并要求显式配置可访问的 Fleet 与 Magpie 地址）。页面路由由每次启动随机生成的页面口令与 Host 校验保护，设备管理仅经 0600 Unix Socket 执行；下发的设备网关 Key 禁用全部模型（models: [\"-\"]），默认可访问所有库 MCP 服务，亦可通过 mcpServers 限定特定库服务或工具。","en":"Multi-device agent sync board and dual-source (local MCP Hub + optional remote model gateway) request ledger inside Magpie, with the magpie-fleet CLI bundled in the same package for atomic nine-client sync and rollback. Runs a zero-dependency Bun + SQLite local service on 127.0.0.1 (port 3431 by default); LAN mode requires TLS and explicit non-loopback Fleet/Magpie URLs. UI routes use a per-start page token and Host checks, device admin is served only over an owner-only 0600 Unix socket, and provisioned gateway keys block all models (models: [\"-\"]) while reaching every Library MCP server by default (or only the Library servers/tools listed in mcpServers).","users":6,"likes":0,"icon":"https://raw.githubusercontent.com/magpie-community/plugins/main/packages/page-fleet/page/icon.svg"},{"name":"Baidu Comate (文心快码)","package":"@magpie-community/opencode-comate-auth","kind":"provider","zh":"非官方百度文心快码（Comate, comate.baidu.com）供应商插件：支持官网设备授权、读取本机 Comate 客户端 License 或手动粘贴 License/Cookie，提供动态模型与倍率、会话复用、XML/虚拟 MCP 工具调用、图片输入与积分卡片。仅供个人自用，账号风险自负。","en":"Unofficial Baidu Comate (文心快码, comate.baidu.com) provider: device sign-in, local Comate client license reuse, or pasted License/Cookie, with live models and multipliers, session reuse, XML/MCP tool calls, images, and points card. Personal use only; account risk is your own.","users":238,"likes":0,"icon":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9IiMyNDY4RjIiLz48cGF0aCBkPSJNNDIgMjJhMTQgMTQgMCAxIDAgMCAyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjQyIiBjeT0iMzIiIHI9IjQiIGZpbGw9IiM2N0U4RjkiLz48L3N2Zz4="},{"name":"Dots Search","package":"@magpie-community/tools-dots-search","kind":"tools","zh":"把小红书内置的「点点」AI 接入 Magpie：作为网页搜索源，也给每个 agent 提供读取笔记正文、全部图片和评论、批量采集工具。使用独立 Chrome 登录态，不做本地 OCR。非官方；自动化访问可能导致账号被限流或封禁，且每次网页搜索都会在点点留下一条对话记录。","en":"Xiaohongshu's Dots AI as a Magpie web search source, plus tools for every agent to read a note's full text, images and all comments, and to collect a search's notes. Uses a dedicated Chrome profile; no local OCR. Unofficial: automated use may rate-limit or ban the account, and every web search is recorded as a Dots conversation.","users":354,"likes":0,"icon":"https://www.xiaohongshu.com/favicon.ico"},{"name":"Sub2API Account","package":"@magpie-community/opencode-sub2api-account-auth","kind":"provider","zh":"通过 Sub2API 面板账号读取日、周、月订阅额度及重置时间，并自动续期。模型请求沿用现有 API Key。Relay Pool 读取模型 Key 可见的用量。","en":"Read day, week and month subscription quotas and reset times from a Sub2API account and refresh its login. Models use the existing API key. Relay Pool reads usage available to the model key.","users":28,"likes":0},{"name":"UOS AI","package":"@magpie-community/agent-uos-ai","kind":"agent","zh":"把小U同学（UOS AI）接到 magpie 的模型上：magpie 已启用的模型会出现在小U同学的模型列表里，直接可用，不用再填接口地址和密钥。","en":"Bring magpie's models into UOS AI (deepin's assistant): magpie's enabled models appear in UOS AI's own model list, ready to use with no endpoint or key to fill in.","users":27,"likes":2},{"name":"aemeath","package":"@magpie-community/agent-aemeath","kind":"agent","zh":"把 aemeath（Rust 原生的终端 agent）加到 magpie 的 Agent 页：选择 magpie 模型后，插件把 models.default 与 models.providers.Magpie 写入 ~/.agents/aemeath.json；关闭开关即恢复原有配置。","en":"aemeath (Rust-native terminal agent) on magpie's Agents page: pick a magpie model and the plugin writes models.default and models.providers.Magpie into ~/.agents/aemeath.json; switching it off restores your configuration.","users":22,"likes":0,"icon":"https://raw.githubusercontent.com/rushsinging/aemeath/main/docs/visual/aemeath-icon-circle.png"},{"name":"Best Agent","package":"@magpie-community/agent-best-agent","kind":"agent","zh":"把 Best Agent（best-agent CLI/TUI）加到 magpie 的 Agent 页：为 ~/.best-agent/provider.json 选择 magpie 的模型或路由组并支持推理强度调节，关掉即恢复原有的 OAuth 或 API Key 配置。切换模型后重启正在运行的 best-agent 会话生效。","en":"Best Agent (best-agent CLI/TUI) on magpie's Agents page: pick one of magpie's models or routing groups for ~/.best-agent/provider.json with gateway reasoning effort, and switch it off to restore your previous OAuth or API-key setup. Restart running best-agent sessions after switching models.","users":19,"likes":0,"icon":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9Imk0My1wdXR0eSIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjZjFlY2UwIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iI2MwYjdhMiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iaTQzLWZhc2NpYSIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMjMyOTI0Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzE1MTkxNiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0iaTQzLXR1YmUiIGN4PSI1MCUiIGN5PSI0NiUiIHI9IjY0JSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMwYzNiMWYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSI2OCUiIHN0b3AtY29sb3I9IiMwNDE3MGIiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMDEwOTA0Ii8+CiAgICA8L3JhZGlhbEdyYWRpZW50PgogICAgPHJhZGlhbEdyYWRpZW50IGlkPSJpNDMtaGFsbyIgY3g9IjUwJSIgY3k9IjUwJSIgcj0iNTAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzIyYzU1ZSIgc3RvcC1vcGFjaXR5PSIwLjI4Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iNjUlIiBzdG9wLWNvbG9yPSIjMTZhMzRhIiBzdG9wLW9wYWNpdHk9IjAuMDkiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMTZhMzRhIiBzdG9wLW9wYWNpdHk9IjAiLz4KICAgIDwvcmFkaWFsR3JhZGllbnQ+CiAgICA8cmFkaWFsR3JhZGllbnQgaWQ9Imk0My1sZWQtaGFsbyIgY3g9IjUwJSIgY3k9IjUwJSIgcj0iNTAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzRhZGU4MCIgc3RvcC1vcGFjaXR5PSIwLjUyIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzIyYzU1ZSIgc3RvcC1vcGFjaXR5PSIwIi8+CiAgICA8L3JhZGlhbEdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJpNDMtZ2x5cGgiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzg2ZWZhYyIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM0YWRlODAiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9Imk0My1wbGF0ZSIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjZWJlNWQ4Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iI2NhYzFhZiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxjbGlwUGF0aCBpZD0iaTQzLXNjcmVlbiI+CiAgICAgIDxwYXRoIGQ9Ik01OCwzMCBDMTA0LDI1LjUgMTUyLDI1LjUgMTk4LDMwIEMyMTUsMzIgMjIyLDM5IDIyNCw1NyBDMjI3LDkwIDIyNywxMjggMjI0LDE2MSBDMjIyLDE3OSAyMTUsMTg2IDE5OCwxODggQzE1MiwxOTIuNSAxMDQsMTkyLjUgNTgsMTg4IEM0MSwxODYgMzQsMTc5IDMyLDE2MSBDMjksMTI4IDI5LDkwIDMyLDU3IEMzNCwzOSA0MSwzMiA1OCwzMCBaIi8+CiAgICA8L2NsaXBQYXRoPgogIDwvZGVmcz4KICA8IS0tICMzMyBXYXJtIFB1dHR5IE91dGVyIFNoZWxsIC0tPgogIDxyZWN0IHdpZHRoPSIyNTYiIGhlaWdodD0iMjU2IiByeD0iNTYiIGZpbGw9InVybCgjaTQzLXB1dHR5KSIvPgogIDwhLS0gIzQyIERhcmsgSW5zdHJ1bWVudCBJbm5lciBGYXNjaWEgLS0+CiAgPHJlY3QgeD0iMTYiIHk9IjE2IiB3aWR0aD0iMjI0IiBoZWlnaHQ9IjIyNCIgcng9IjQzIiBmaWxsPSJ1cmwoI2k0My1mYXNjaWEpIiBzdHJva2U9IiMwNTA3MDYiIHN0cm9rZS1vcGFjaXR5PSIwLjUyIiBzdHJva2Utd2lkdGg9IjEuNSIvPgogIDwhLS0gQmFycmVsLUN1cnZlZCAjMzMgUDEgRW1lcmFsZCBQaG9zcGhvciBDUlQgLS0+CiAgPGcgY2xpcC1wYXRoPSJ1cmwoI2k0My1zY3JlZW4pIj4KICAgIDxyZWN0IHg9IjI2IiB5PSIyMiIgd2lkdGg9IjIwNCIgaGVpZ2h0PSIxNzQiIGZpbGw9InVybCgjaTQzLXR1YmUpIi8+CiAgICA8ZyBzdHJva2U9IiM0YWRlODAiIHN0cm9rZS1vcGFjaXR5PSIwLjA3IiBzdHJva2Utd2lkdGg9IjEuNSI+CiAgICAgIDxsaW5lIHgxPSIzMCIgeTE9IjQwIiB4Mj0iMjI2IiB5Mj0iNDAiLz48bGluZSB4MT0iMzAiIHkxPSI1NCIgeDI9IjIyNiIgeTI9IjU0Ii8+PGxpbmUgeDE9IjMwIiB5MT0iNjgiIHgyPSIyMjYiIHkyPSI2OCIvPjxsaW5lIHgxPSIzMCIgeTE9IjgyIiB4Mj0iMjI2IiB5Mj0iODIiLz48bGluZSB4MT0iMzAiIHkxPSI5NiIgeDI9IjIyNiIgeTI9Ijk2Ii8+PGxpbmUgeDE9IjMwIiB5MT0iMTEwIiB4Mj0iMjI2IiB5Mj0iMTEwIi8+PGxpbmUgeDE9IjMwIiB5MT0iMTI0IiB4Mj0iMjI2IiB5Mj0iMTI0Ii8+PGxpbmUgeDE9IjMwIiB5MT0iMTM4IiB4Mj0iMjI2IiB5Mj0iMTM4Ii8+PGxpbmUgeDE9IjMwIiB5MT0iMTUyIiB4Mj0iMjI2IiB5Mj0iMTUyIi8+PGxpbmUgeDE9IjMwIiB5MT0iMTY2IiB4Mj0iMjI2IiB5Mj0iMTY2Ii8+PGxpbmUgeDE9IjMwIiB5MT0iMTgwIiB4Mj0iMjI2IiB5Mj0iMTgwIi8+CiAgICA8L2c+CiAgICA8ZWxsaXBzZSBjeD0iMTI4IiBjeT0iMTExIiByeD0iOTAiIHJ5PSI0NiIgZmlsbD0idXJsKCNpNDMtaGFsbykiLz4KICAgIDxwYXRoIGQ9Ik01Mi4xIDEzNi44UTQ5LjcgMTM2LjggNDguMyAxMzUuNFE0Ni44IDEzNCA0Ni44IDEzMS4zTDQ2LjggODcuM1E0Ni44IDg0LjUgNDguMyA4My4xUTQ5LjggODEuNyA1Mi4yIDgxLjdRNTQuNiA4MS43IDU2LjEgODMuMVE1Ny42IDg0LjUgNTcuNiA4Ny4zTDU3LjYgMTAzLjFMNTcuOCAxMDMuMVE1OS41IDk5LjYgNjIuNyA5Ny42UTY1LjkgOTUuNiA3MC4xIDk1LjZRNzUuMiA5NS42IDc4LjggOThRODIuNCAxMDAuNSA4NC40IDEwNS4xUTg2LjMgMTA5LjcgODYuMyAxMTYuMVE4Ni4zIDEyMi41IDg0LjQgMTI3LjFRODIuNCAxMzEuNyA3OC44IDEzNC4yUTc1LjIgMTM2LjYgNzAuMiAxMzYuNlE2NS44IDEzNi42IDYyLjYgMTM0LjZRNTkuMyAxMzIuNyA1Ny43IDEyOS4yTDU3LjUgMTI5LjJMNTcuNSAxMzEuM1E1Ny41IDEzNCA1NiAxMzUuNFE1NC41IDEzNi44IDUyLjEgMTM2LjhaTTY2LjQgMTI3LjlRNjkuMSAxMjcuOSA3MS4xIDEyNi41UTczLjEgMTI1LjEgNzQuMSAxMjIuNFE3NS4yIDExOS43IDc1LjIgMTE2LjFRNzUuMiAxMTIuNSA3NC4xIDEwOS44UTczLjEgMTA3LjIgNzEuMSAxMDUuN1E2OS4xIDEwNC4zIDY2LjQgMTA0LjNRNjMuOCAxMDQuMyA2MS44IDEwNS44UTU5LjggMTA3LjIgNTguNyAxMDkuOVE1Ny42IDExMi41IDU3LjYgMTE2LjFRNTcuNiAxMTkuNyA1OC43IDEyMi40UTU5LjggMTI1IDYxLjggMTI2LjVRNjMuOCAxMjcuOSA2Ni40IDEyNy45Wk0xMDUuMiAxMzYuNlExMDEuNCAxMzYuNiA5OC40IDEzNS4xUTk1LjQgMTMzLjYgOTMuNiAxMzAuOVE5MS45IDEyOC4yIDkxLjkgMTI0LjZROTEuOSAxMTkuMiA5NS45IDExNi4xUTk5LjkgMTEzIDEwNy40IDExMi41TDExNy40IDExMkwxMTcuNCAxMDkuM1ExMTcuNCAxMDYuNSAxMTUuNiAxMDVRMTEzLjggMTAzLjUgMTEwLjcgMTAzLjVRMTA4LjIgMTAzLjUgMTA2LjUgMTA0LjRRMTA0LjggMTA1LjMgMTAzIDEwNy42UTEwMS4yIDEwOS43IDk4LjcgMTA5LjdROTYuNyAxMDkuNyA5NS40IDEwOC41UTk0LjIgMTA3LjQgOTQuMiAxMDUuNVE5NC4yIDEwNC4yIDk0LjcgMTAzUTk2LjEgOTkuNSAxMDAuNiA5Ny40UTEwNSA5NS40IDExMS4yIDk1LjRRMTE2LjMgOTUuNCAxMjAuMSA5N1ExMjMuOSA5OC43IDEyNiAxMDEuN1ExMjguMSAxMDQuNiAxMjguMSAxMDguN0wxMjguMSAxMzEuM1ExMjguMSAxMzQgMTI2LjYgMTM1LjRRMTI1LjEgMTM2LjggMTIyLjggMTM2LjhRMTIwLjYgMTM2LjggMTE5LjIgMTM1LjZRMTE3LjggMTM0LjMgMTE3LjYgMTMyUTExNy42IDEzMS41IDExNy42IDEzMC45UTExNy42IDEzMC40IDExNy42IDEyOS45TDExNy4zIDEyOS45UTExNi4yIDEzMiAxMTQuMyAxMzMuNVExMTIuNCAxMzUgMTEwIDEzNS44UTEwNy43IDEzNi42IDEwNS4yIDEzNi42Wk0xMDguOCAxMjguOFExMTEuMSAxMjguOCAxMTMuMSAxMjcuOVExMTUgMTI2LjkgMTE2LjIgMTI1LjJRMTE3LjQgMTIzLjYgMTE3LjQgMTIxLjRMMTE3LjQgMTE4LjVMMTA5IDExOS4xUTEwNiAxMTkuMyAxMDQuMyAxMjAuNlExMDIuNyAxMjEuOSAxMDIuNyAxMjRRMTAyLjcgMTI2LjIgMTA0LjMgMTI3LjVRMTA2IDEyOC44IDEwOC44IDEyOC44WiIgZmlsbD0idXJsKCNpNDMtZ2x5cGgpIi8+CiAgICA8cGF0aCBkPSJNMTQ4IDg4IEwxNzMgMTEwIEwxNDggMTMyIiBmaWxsPSJub25lIiBzdHJva2U9InVybCgjaTQzLWdseXBoKSIgc3Ryb2tlLXdpZHRoPSIxMi41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICAgIDxyZWN0IHg9IjE4NCIgeT0iMTI1IiB3aWR0aD0iMjgiIGhlaWdodD0iMTIiIHJ4PSI1LjUiIGZpbGw9IiNkMWZhZTUiLz4KICAgIDxwYXRoIGQ9Ik00MiAzOCBDOTQgMjksIDE2MiAyOSwgMjE0IDM4IEwyMDggNjQgQzE2MCA1NSwgOTYgNTUsIDQ4IDY0IFoiIGZpbGw9IiNmZmZmZmYiIG9wYWNpdHk9IjAuMTAiLz4KICA8L2c+CiAgPHBhdGggZD0iTTU4LDMwIEMxMDQsMjUuNSAxNTIsMjUuNSAxOTgsMzAgQzIxNSwzMiAyMjIsMzkgMjI0LDU3IEMyMjcsOTAgMjI3LDEyOCAyMjQsMTYxIEMyMjIsMTc5IDIxNSwxODYgMTk4LDE4OCBDMTUyLDE5Mi41IDEwNCwxOTIuNSA1OCwxODggQzQxLDE4NiAzNCwxNzkgMzIsMTYxIEMyOSwxMjggMjksOTAgMzIsNTcgQzM0LDM5IDQxLDMyIDU4LDMwIFoiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzA2MDkwNyIgc3Ryb2tlLXdpZHRoPSIyLjUiLz4KICA8IS0tICM0MiBCb3R0b20gQ2hpbiBCYXI6IEJydXNoZWQgUHV0dHktU2lsdmVyIE5hbWVwbGF0ZSBMZWZ0ICsgIzMzIEVtZXJhbGQgUG93ZXIgTEVEIFJpZ2h0IC0tPgogIDxyZWN0IHg9IjM4IiB5PSIyMDQiIHdpZHRoPSI4OCIgaGVpZ2h0PSIxNi41IiByeD0iNCIgZmlsbD0idXJsKCNpNDMtcGxhdGUpIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS1vcGFjaXR5PSIwLjM2IiBzdHJva2Utd2lkdGg9IjEiLz4KICA8cGF0aCBkPSJNNTMuMiAyMTYuNUw1MC4zIDIxNi41TDUwLjMgMjA5LjZMNTMuMSAyMDkuNlE1NC4xIDIwOS42IDU0LjcgMjEwLjFRNTUuMyAyMTAuNSA1NS4zIDIxMS4zUTU1LjMgMjExLjcgNTUuMSAyMTJRNTUgMjEyLjMgNTQuNyAyMTIuNVE1NC40IDIxMi43IDU0IDIxMi44TDU0IDIxMi45UTU0LjUgMjEyLjkgNTQuOCAyMTMuMVE1NS4yIDIxMy4zIDU1LjQgMjEzLjdRNTUuNiAyMTQuMSA1NS42IDIxNC41UTU1LjYgMjE1LjQgNTUgMjE2UTU0LjMgMjE2LjUgNTMuMiAyMTYuNVpNNTIgMjEwLjhMNTIgMjEyLjRMNTIuNiAyMTIuNFE1MyAyMTIuNCA1My4zIDIxMi4yUTUzLjUgMjEyIDUzLjUgMjExLjZRNTMuNSAyMTEuMiA1My4zIDIxMVE1My4xIDIxMC44IDUyLjYgMjEwLjhaTTUyIDIxNS4yTDUyLjYgMjE1LjJRNTMuMiAyMTUuMiA1My41IDIxNVE1My44IDIxNC44IDUzLjggMjE0LjRRNTMuOCAyMTMuNSA1Mi42IDIxMy41TDUyIDIxMy41Wk02MS43IDIxNS4xTDYxLjcgMjE2LjVMNTcuMSAyMTYuNUw1Ny4xIDIwOS42TDYxLjcgMjA5LjZMNjEuNyAyMTFMNTguOSAyMTFMNTguOSAyMTIuNEw2MS41IDIxMi40TDYxLjUgMjEzLjdMNTguOSAyMTMuN0w1OC45IDIxNS4xWk02My4xIDIxNC41TDY0LjggMjE0LjVRNjQuOCAyMTQuOSA2NS4xIDIxNS4xUTY1LjQgMjE1LjMgNjUuOSAyMTUuM1E2Ni4zIDIxNS4zIDY2LjYgMjE1LjFRNjYuOSAyMTQuOSA2Ni45IDIxNC41UTY2LjkgMjE0LjMgNjYuNyAyMTQuMVE2Ni41IDIxMy45IDY1LjkgMjEzLjhMNjUuMSAyMTMuN1E2NC4yIDIxMy41IDYzLjcgMjEzUTYzLjMgMjEyLjQgNjMuMyAyMTEuN1E2My4zIDIxMSA2My42IDIxMC41UTYzLjkgMjEwIDY0LjUgMjA5LjdRNjUuMSAyMDkuNSA2NS44IDIwOS41UTY2LjYgMjA5LjUgNjcuMiAyMDkuN1E2Ny44IDIxMCA2OC4xIDIxMC41UTY4LjQgMjEwLjkgNjguNSAyMTEuNkw2Ni44IDIxMS42UTY2LjggMjExLjIgNjYuNSAyMTFRNjYuMyAyMTAuOCA2NS45IDIxMC44UTY1LjUgMjEwLjggNjUuMiAyMTFRNjUgMjExLjIgNjUgMjExLjVRNjUgMjExLjggNjUuMiAyMTJRNjUuNCAyMTIuMSA2NS45IDIxMi4yTDY2LjcgMjEyLjRRNjcuNyAyMTIuNiA2OC4xIDIxMy4xUTY4LjYgMjEzLjYgNjguNiAyMTQuNFE2OC42IDIxNS4xIDY4LjMgMjE1LjZRNjcuOSAyMTYuMSA2Ny4zIDIxNi40UTY2LjcgMjE2LjYgNjUuOCAyMTYuNlE2NC42IDIxNi42IDYzLjkgMjE2LjFRNjMuMSAyMTUuNSA2My4xIDIxNC41Wk03My4yIDIxNi41TDcxLjUgMjE2LjVMNzEuNSAyMTFMNjkuNiAyMTFMNjkuNiAyMDkuNkw3NS4xIDIwOS42TDc1LjEgMjExTDczLjIgMjExWk03OC45IDIxNFE3OC40IDIxNCA3OC4xIDIxMy43UTc3LjkgMjEzLjUgNzcuOSAyMTNRNzcuOSAyMTIuNiA3OC4xIDIxMi4zUTc4LjQgMjEyLjEgNzguOSAyMTIuMVE3OS40IDIxMi4xIDc5LjYgMjEyLjNRNzkuOCAyMTIuNiA3OS44IDIxM1E3OS44IDIxMy41IDc5LjYgMjEzLjdRNzkuNCAyMTQgNzguOSAyMTRaTTg1LjMgMjExLjJMODQuMSAyMTYuNUw4Mi4zIDIxNi41TDg0LjMgMjA5LjZMODYuNCAyMDkuNkw4OC40IDIxNi41TDg2LjUgMjE2LjVMODUuNCAyMTEuMlpNODYuMiAyMTMuN0w4Ni42IDIxNUw4NCAyMTVMODQuMyAyMTMuN1pNOTAuOSAyMTQuMVE5MC45IDIxNC42IDkxLjEgMjE0LjhROTEuNCAyMTUuMSA5MS44IDIxNS4xUTkyLjIgMjE1LjEgOTIuNSAyMTQuOFE5Mi43IDIxNC42IDkyLjcgMjE0LjFMOTIuNyAyMTMuM1E5Mi43IDIxMi45IDkyLjUgMjEyLjdROTIuMiAyMTIuNCA5MS44IDIxMi40UTkxLjQgMjEyLjQgOTEuMSAyMTIuN1E5MC45IDIxMi45IDkwLjkgMjEzLjNaTTkxLjcgMjE4LjVROTAuNiAyMTguNSA4OS45IDIxOC4xUTg5LjMgMjE3LjYgODkuMiAyMTYuOUw5MC45IDIxNi45UTkwLjkgMjE3LjEgOTEuMSAyMTcuM1E5MS40IDIxNy40IDkxLjggMjE3LjRROTIuMiAyMTcuNCA5Mi41IDIxNy4yUTkyLjcgMjE3IDkyLjcgMjE2LjVMOTIuNyAyMTUuNEw5Mi42IDIxNS40UTkyLjUgMjE1LjggOTIuMSAyMTYuMVE5MS43IDIxNi40IDkxLjEgMjE2LjRROTAuNCAyMTYuNCA5MCAyMTYuMlE4OS42IDIxNS45IDg5LjQgMjE1LjRRODkuMiAyMTQuOSA4OS4yIDIxNC4xTDg5LjIgMjEzLjRRODkuMiAyMTIuNiA4OS40IDIxMi4xUTg5LjYgMjExLjYgOTAuMSAyMTEuM1E5MC41IDIxMS4xIDkxLjIgMjExLjFROTEuNyAyMTEuMSA5Mi4yIDIxMS40UTkyLjYgMjExLjcgOTIuNyAyMTIuMUw5Mi44IDIxMi4xTDkyLjggMjExLjJMOTQuNCAyMTEuMkw5NC40IDIxNi41UTk0LjQgMjE3LjEgOTQuMSAyMTcuNlE5My44IDIxOCA5My4yIDIxOC4zUTkyLjYgMjE4LjUgOTEuNyAyMTguNVpNOTguNSAyMTIuM1E5OC4xIDIxMi4zIDk3LjggMjEyLjVROTcuNiAyMTIuOCA5Ny42IDIxMy4yTDk5LjMgMjEzLjJROTkuMyAyMTIuOCA5OS4xIDIxMi41UTk4LjkgMjEyLjMgOTguNSAyMTIuM1pNOTkuMyAyMTQuOUwxMDAuOSAyMTQuOVExMDAuOSAyMTUuNCAxMDAuNiAyMTUuOFExMDAuMiAyMTYuMiA5OS43IDIxNi40UTk5LjIgMjE2LjYgOTguNSAyMTYuNlE5Ny4zIDIxNi42IDk2LjYgMjE2UTk2IDIxNS40IDk2IDIxNC4zTDk2IDIxMy40UTk2IDIxMi43IDk2LjMgMjEyLjJROTYuNiAyMTEuNiA5Ny4yIDIxMS4zUTk3LjcgMjExIDk4LjUgMjExUTk5LjIgMjExIDk5LjggMjExLjNRMTAwLjMgMjExLjYgMTAwLjYgMjEyLjFRMTAwLjkgMjEyLjcgMTAwLjkgMjEzLjRMMTAwLjkgMjE0LjJMOTcuNiAyMTQuMkw5Ny42IDIxNC41UTk3LjYgMjE0LjkgOTcuOCAyMTUuMlE5OC4xIDIxNS40IDk4LjUgMjE1LjRROTguOCAyMTUuNCA5OSAyMTUuM1E5OS4zIDIxNS4xIDk5LjMgMjE0LjlaTTEwMi40IDIxNi41TDEwMi40IDIxMS4yTDEwNCAyMTEuMkwxMDQgMjEyTDEwNC4xIDIxMlExMDQuMyAyMTEuNiAxMDQuNyAyMTEuM1ExMDUuMSAyMTEgMTA1LjYgMjExUTEwNi41IDIxMSAxMDcgMjExLjZRMTA3LjQgMjEyLjEgMTA3LjQgMjEzLjFMMTA3LjQgMjE2LjVMMTA1LjcgMjE2LjVMMTA1LjcgMjEzLjRRMTA1LjcgMjEyLjkgMTA1LjUgMjEyLjdRMTA1LjMgMjEyLjQgMTA0LjkgMjEyLjRRMTA0LjUgMjEyLjQgMTA0LjMgMjEyLjdRMTA0LjEgMjEzIDEwNC4xIDIxMy41TDEwNC4xIDIxNi41Wk0xMTAuMiAyMDkuNkwxMTEuOCAyMDkuNkwxMTEuOCAyMTEuMkwxMTMuNyAyMTEuMkwxMTMuNyAyMTIuNUwxMTEuOCAyMTIuNUwxMTEuOCAyMTQuOFExMTEuOCAyMTUgMTEyIDIxNS4xUTExMi4xIDIxNS4zIDExMi40IDIxNS4zUTExMi43IDIxNS4zIDExMyAyMTUuM1ExMTMuMyAyMTUuMyAxMTMuNiAyMTUuM0wxMTMuNiAyMTYuNVExMTMuMiAyMTYuNSAxMTIuOSAyMTYuNVExMTIuNiAyMTYuNSAxMTIuMiAyMTYuNVExMTEuNCAyMTYuNSAxMTEgMjE2LjNRMTEwLjUgMjE2LjIgMTEwLjQgMjE1LjhRMTEwLjIgMjE1LjQgMTEwLjIgMjE0LjhMMTEwLjIgMjEyLjVMMTA4LjggMjEyLjVMMTA4LjggMjExLjJMMTEwLjIgMjExLjJaIiBmaWxsPSIjMTYxZjE4Ii8+CiAgPGVsbGlwc2UgY3g9IjE5NiIgY3k9IjIxMi4yIiByeD0iMjUiIHJ5PSIxMC41IiBmaWxsPSJ1cmwoI2k0My1sZWQtaGFsbykiLz4KICA8cmVjdCB4PSIxNzciIHk9IjIwNi41IiB3aWR0aD0iMzgiIGhlaWdodD0iMTEuNSIgcng9IjUuNzUiIGZpbGw9IiMwYjEwMGMiLz4KICA8cmVjdCB4PSIxNzkuNSIgeT0iMjA4LjUiIHdpZHRoPSIzMyIgaGVpZ2h0PSI3LjUiIHJ4PSIzLjc1IiBmaWxsPSIjNGFkZTgwIi8+CiAgPHJlY3QgeD0iMS41IiB5PSIxLjUiIHdpZHRoPSIyNTMiIGhlaWdodD0iMjUzIiByeD0iNTQuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utb3BhY2l0eT0iMC43OCIgc3Ryb2tlLXdpZHRoPSIyLjIiLz4KPC9zdmc+"},{"name":"ModelLens","package":"@magpie-community/tools-modellens","kind":"tools","zh":"给任意 Agent 的模型健康工具：读取本机 ModelLens monitor 的 status.json，零 token 返回摘要与指定模型的状态、失败类别、证据来源和新鲜度；另可 opt-in 按需串行探测几个指定模型（走 magpie 自身网关，各发一次真实补全并分类、给出延迟）。探测绝不全量覆盖宣称在册的名单。","en":"Model health for any agent: zero-token status from a local ModelLens monitor (summary and named-model state, failure class, evidence and freshness), plus opt-in on-request probing of a few named models through magpie's own gateway (one real completion each, serially, classified with latency). Probing never covers the whole advertised list.","users":125,"likes":0},{"name":"StepFun Studio","package":"@magpie-community/opencode-stepfun-studio-auth","kind":"provider","zh":"非官方：用 StepFun 账号的登录接入 StepFun Studio（studio.stepfun.com），登录复用本机 StepCode 的 Oasis 会话或浏览器 cli-login。在 OpenAI 兼容对话里提供 Studio Playground 模型（step-5、step-5-preview、step-3.7-flash、step-3.5-flash-2603）与套餐的 40% Studio 专属创作额度，并用提示词桥接支持 Claude Code / OpenCode / ZCode / Pi 的本地工具调用。与 StepCode 插件不同：StepCode 插件调用 StepCode 的 /step_plan/v1 API 并使用活动额度与 Step Plan 额度；本插件用 Studio 网页会话调用 /studio/stream，使用 Studio 创作额度。","en":"Unofficial: StepFun Studio (studio.stepfun.com) with your StepFun account's sign-in — the local StepCode Oasis session or a browser cli-login. Serves Studio Playground models (step-5, step-5-preview, step-3.7-flash, step-3.5-flash-2603) and the subscription's 40% Studio creation quota on OpenAI-compatible chat, with a prompt-based local tool bridge for Claude Code/OpenCode/ZCode/Pi. Unlike the StepCode plugin, which calls StepCode's /step_plan/v1 API with its campaign/Step Plan credits, this one uses Studio's web session and /studio/stream for the Studio creation quota.","users":48,"likes":2,"icon":"stepfun-color"},{"name":"OpenFish","package":"@magpie-community/agent-openfish","kind":"agent","zh":"把 OpenFish（Eas00000n/OpenFish）加到 magpie 的 Agent 页：选择 magpie 的模型后，插件把 ~/.openfish/config.json 的自定义 OpenAI 兼容服务商指向 magpie 网关，utilityModel 与 vision 随模型更新；关掉开关即恢复原来的服务商配置。切换后需重启 OpenFish。","en":"OpenFish (Eas00000n/OpenFish) on magpie's Agents page: pick one of magpie's models for it and the plugin points ~/.openfish/config.json's custom OpenAI-compatible provider at magpie's gateway, with utilityModel and vision following; switching it off restores the previous provider values. Restart OpenFish after a change.","users":20,"likes":1,"icon":"https://raw.githubusercontent.com/Eas00000n/OpenFish/main/design/logo/whale/tile.svg"}];
+
+    const KIND_META = {
+      middleware: { label: '网关中间件', supported: true },
+      provider: { label: '供应商接入', supported: false, reason: '订阅登录与供应商发现依赖 Magpie 宿主能力，AntX 暂不支持' },
+      agent: { label: 'Agent 集成', supported: false, reason: 'Agent 运行时挂载依赖 Magpie 宿主能力，AntX 暂不支持' },
+      page: { label: '页面扩展', supported: false, reason: '插件页面宿主 AntX 暂不支持' },
+      tools: { label: '工具扩展', supported: false, reason: '工具注入依赖 Magpie 宿主能力，AntX 暂不支持' },
+    };
+    const KIND_ORDER = ['middleware', 'provider', 'agent', 'page', 'tools'];
+
+    const SHORT_ALIASES = {
+      'model-map': '@magpie-community/middleware-model-map',
+      'system-prompt': '@magpie-community/middleware-system-prompt',
+      'param-override': '@magpie-community/middleware-param-override',
+      'word-guard': '@magpie-community/middleware-word-guard',
+      'think-tags': '@magpie-community/middleware-think-tags',
+    };
+
+    const state = {
+      filter: 'all',
+      query: '',
+      onlyUninstalled: false,
+      installing: new Set(),
+      installBusy: false,
+      refreshing: false,
+      installed: [
+        {
+          package: '@magpie-community/middleware-model-map',
+          name: 'Model Map',
+          shortName: 'model-map',
+          version: '0.4.0',
+          source: 'npm',
+          enabled: true,
+          hooks: ['onRequest'],
+          calls: 128,
+          avgMicros: 218,
+          failures: 0,
+          options: { mapping: { 'gpt-4o': 'deepseek-chat' } },
+          optionsExample: { mapping: { 'gpt-4o': 'deepseek-chat' } },
+        },
+        {
+          package: '@magpie-community/middleware-word-guard',
+          name: 'Word Guard',
+          shortName: 'word-guard',
+          version: '0.3.2',
+          source: 'npm',
+          enabled: false,
+          hooks: ['onRequest', 'onEvent', 'onResponse'],
+          calls: 0,
+          avgMicros: 0,
+          failures: 0,
+          options: null,
+          optionsExample: null,
+        },
+      ],
+    };
+
+    let optionsTarget = null;
+    let uninstallTarget = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    const esc = (value) =>
+      String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      }[ch]));
+
+    function marketByPackage(pkg) {
+      return MARKET.find((item) => item.package === pkg);
+    }
+
+    function shortNameOf(pkg) {
+      const last = pkg.split('/').pop();
+      return last.replace(/^(middleware|gateway|hooks)-/, '');
+    }
+
+    function summaryOf(item) {
+      return item.zh || item.en || '';
+    }
+
+    function formatCount(count) {
+      const n = Number(count) || 0;
+      if (n >= 10000) {
+        const k = n / 1000;
+        return (k >= 100 ? Math.round(k) : Math.round(k * 10) / 10) + 'k';
+      }
+      return String(n);
+    }
+
+    function formatMicros(micros) {
+      if (!Number.isFinite(micros) || micros <= 0) return '0 µs';
+      if (micros >= 1000) return (micros / 1000).toFixed(2) + ' ms';
+      return micros.toFixed(micros < 10 ? 1 : 0) + ' µs';
+    }
+
+    function showToast(kind, text) {
+      const stack = $('toastStack');
+      const el = document.createElement('div');
+      el.className = 'toast ' + kind;
+      const icon = kind === 'success' ? 'i-check' : kind === 'warn' ? 'i-alert' : 'i-circle-x';
+      el.innerHTML = '<svg class="icon sm" aria-hidden="true"><use href="#' + icon + '"></use></svg><span>' + esc(text) + '</span>';
+      stack.appendChild(el);
+      window.setTimeout(() => {
+        el.classList.add('leaving');
+        window.setTimeout(() => el.remove(), 240);
+      }, 2800);
+    }
+
+    /* ===== Installed list ===== */
+    function renderInstalled() {
+      const list = $('installedList');
+      const empty = $('installedEmpty');
+      $('installedCount').textContent = String(state.installed.length);
+      if (state.installed.length === 0) {
+        list.hidden = true;
+        empty.hidden = false;
+        list.innerHTML = '';
+        return;
+      }
+      empty.hidden = true;
+      list.hidden = false;
+      list.innerHTML = state.installed
+        .map((plugin) => {
+          const marketItem = marketByPackage(plugin.package);
+          const description = marketItem ? summaryOf(marketItem) : '';
+          const hooks = plugin.hooks.length
+            ? plugin.hooks.map((hook) => '<code class="hookChip">' + esc(hook) + '</code>').join('')
+            : '<span class="muted">' + (plugin.enabled ? '未加载钩子' : '已停用') + '</span>';
+          const stats =
+            plugin.enabled
+              ? '<span class="statsNote">' + plugin.calls + ' 次调用 · 平均 ' + formatMicros(plugin.avgMicros) +
+                (plugin.failures > 0 ? ' · ' + plugin.failures + ' 次失败' : '') + '</span>'
+              : '';
+          return (
+            '<li class="row" data-off="' + (plugin.enabled ? 'false' : 'true') + '">' +
+              '<div class="rowMain">' +
+                '<div class="rowHead">' +
+                  '<span class="rowIcon" aria-hidden="true"><svg class="icon sm"><use href="#i-puzzle"></use></svg></span>' +
+                  '<span class="rowTitle">' + esc(plugin.name) + '</span>' +
+                  '<span class="kindChip">网关中间件</span>' +
+                  '<span class="metaChip">v' + esc(plugin.version) + '</span>' +
+                  '<span class="metaChip">npm</span>' +
+                  '<code class="specCode" title="' + esc(plugin.package) + '">' + esc(plugin.shortName) + '</code>' +
+                '</div>' +
+                (description ? '<p class="rowDesc">' + esc(description) + '</p>' : '') +
+                '<div class="rowMeta">' + hooks + stats + '</div>' +
+              '</div>' +
+              '<div class="rowActions">' +
+                '<button type="button" class="ghostBtn" data-action="options" data-pkg="' + esc(plugin.package) + '">' +
+                  '<svg class="icon xs" aria-hidden="true"><use href="#i-sliders"></use></svg>选项</button>' +
+                '<button type="button" class="ghostBtn dangerBtn" data-action="uninstall" data-pkg="' + esc(plugin.package) + '">' +
+                  '<svg class="icon xs" aria-hidden="true"><use href="#i-trash"></use></svg>卸载</button>' +
+                '<span class="toggleWrap">' +
+                  '<button type="button" class="switch" role="switch" aria-checked="' + (plugin.enabled ? 'true' : 'false') + '" ' +
+                    'aria-label="' + (plugin.enabled ? '停用 ' : '启用 ') + esc(plugin.name) + '" ' +
+                    'data-action="toggle" data-pkg="' + esc(plugin.package) + '"></button>' +
+                '</span>' +
+              '</div>' +
+            '</li>'
+          );
+        })
+        .join('');
+    }
+
+    /* ===== Market ===== */
+    function kindCounts() {
+      const counts = { all: MARKET.length, middleware: 0, provider: 0, agent: 0, page: 0, tools: 0 };
+      for (const item of MARKET) {
+        if (counts[item.kind] === undefined) counts[item.kind] = 0;
+        counts[item.kind] += 1;
+      }
+      return counts;
+    }
+
+    function renderFilterTabs() {
+      const counts = kindCounts();
+      const tabs = [{ key: 'all', label: '全部', count: counts.all }]
+        .concat(KIND_ORDER.map((kind) => ({ key: kind, label: KIND_META[kind].label, count: counts[kind] || 0 })));
+      $('filterTabs').innerHTML = tabs
+        .map((tab) =>
+          '<button type="button" class="segBtn' + (state.filter === tab.key ? ' active' : '') + '" data-filter="' + tab.key + '" ' +
+            'aria-pressed="' + (state.filter === tab.key ? 'true' : 'false') + '">' +
+            esc(tab.label) + '<span class="segCount">' + tab.count + '</span></button>'
+        )
+        .join('');
+    }
+
+    function visibleMarket() {
+      const query = state.query.trim().toLowerCase();
+      const order = (item) => {
+        const index = KIND_ORDER.indexOf(item.kind);
+        return index < 0 ? KIND_ORDER.length : index;
+      };
+      return MARKET
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => {
+          if (state.filter !== 'all' && item.kind !== state.filter) return false;
+          if (state.onlyUninstalled && state.installed.some((plugin) => plugin.package === item.package)) return false;
+          if (!query) return true;
+          return (
+            item.name.toLowerCase().includes(query) ||
+            item.package.toLowerCase().includes(query) ||
+            summaryOf(item).toLowerCase().includes(query)
+          );
+        })
+        .sort((a, b) => {
+          const kindDiff = order(a.item) - order(b.item);
+          if (kindDiff !== 0) return kindDiff;
+          const usersDiff = (b.item.users || 0) - (a.item.users || 0);
+          if (usersDiff !== 0) return usersDiff;
+          const likesDiff = (b.item.likes || 0) - (a.item.likes || 0);
+          if (likesDiff !== 0) return likesDiff;
+          return a.index - b.index;
+        })
+        .map(({ item }) => item);
+    }
+
+    function marketCard(item) {
+      const meta = KIND_META[item.kind] || { label: item.kind, supported: false, reason: 'AntX 暂不支持该类型插件' };
+      const installed = state.installed.some((plugin) => plugin.package === item.package);
+      const installing = state.installing.has(item.package);
+      let action;
+      if (installed) {
+        action = '<span class="installedTag"><svg class="icon xs" aria-hidden="true"><use href="#i-check"></use></svg>已安装</span>';
+      } else if (!meta.supported) {
+        action =
+          '<span class="unsupportedTag" title="' + esc(meta.reason) + '">暂不支持</span>';
+      } else if (installing) {
+        action = '<button type="button" class="ghostBtn" disabled><span class="spinner" aria-hidden="true"></span>安装中</button>';
+      } else {
+        action =
+          '<button type="button" class="ghostBtn" data-install="' + esc(item.package) + '" title="从 npm 安装">' +
+            '<svg class="icon xs" aria-hidden="true"><use href="#i-download"></use></svg>安装</button>';
+      }
+      const icon = item.icon
+        ? '<img src="' + esc(item.icon) + '" alt="" loading="lazy" onerror="this.remove()" />'
+        : '';
+      return (
+        '<article class="catalogCard" data-kind="' + esc(item.kind) + '"' +
+          (meta.supported ? '' : ' data-unsupported="true" title="' + esc(meta.reason) + '"') + '>' +
+          '<div class="catalogTop">' +
+            '<span class="cardIcon" aria-hidden="true"><svg class="icon sm"><use href="#i-puzzle"></use></svg>' + icon + '</span>' +
+            '<div class="catalogHeading">' +
+              '<div class="catalogTitleRow">' +
+                '<span class="catalogTitle">' + esc(item.name) + '</span>' +
+                '<span class="typeChip' + (meta.supported ? ' typeChipAcc' : '') + '">' + esc(meta.label) + '</span>' +
+              '</div>' +
+              '<div class="catalogSubRow">' +
+                '<span class="communityTag"><svg class="icon xs" aria-hidden="true"><use href="#i-shield-check"></use></svg>Magpie 社区</span>' +
+                '<code class="catalogPkg">' + esc(item.package) + '</code>' +
+              '</div>' +
+            '</div>' +
+            '<div class="catalogAction">' + action + '</div>' +
+          '</div>' +
+          '<p class="catalogSummary">' + esc(summaryOf(item)) + '</p>' +
+          '<div class="catalogStats">' +
+            '<span class="statItem" title="近 7 天使用该插件的设备数"><svg class="icon xs" aria-hidden="true"><use href="#i-users"></use></svg>' + formatCount(item.users) + ' 人在用</span>' +
+            '<span class="statItem" title="Magpie 用户点赞数"><svg class="icon xs" aria-hidden="true"><use href="#i-heart"></use></svg>' + formatCount(item.likes) + ' 人点赞</span>' +
+          '</div>' +
+        '</article>'
+      );
+    }
+
+    function renderNotice() {
+      const counts = kindCounts();
+      const supported = counts.middleware || 0;
+      const rest = MARKET.length - supported;
+      $('noticeText').textContent =
+        'AntX 当前支持 Magpie 网关中间件（' + supported + ' 个），可直接在下方安装；其余 ' + rest +
+        ' 个属于供应商接入、Agent 集成、页面扩展或工具扩展，依赖 Magpie 宿主能力，可浏览，暂不支持安装。';
+    }
+
+    function renderMarket() {
+      renderFilterTabs();
+      renderNotice();
+      const items = visibleMarket();
+      $('resultSummary').textContent = '显示 ' + items.length + ' / ' + MARKET.length + ' 个插件 · 按使用人数与点赞数排序';
+      $('onlyUninstalledBtn').setAttribute('aria-checked', state.onlyUninstalled ? 'true' : 'false');
+      const grid = $('catalogGrid');
+      const empty = $('marketEmpty');
+      if (items.length === 0) {
+        grid.hidden = true;
+        grid.innerHTML = '';
+        empty.hidden = false;
+      } else {
+        empty.hidden = true;
+        grid.hidden = false;
+        grid.innerHTML = items.map(marketCard).join('');
+      }
+      $('searchClear').hidden = state.query === '';
+    }
+
+    /* ===== Actions ===== */
+    function installFromMarket(item) {
+      if (!item || state.installing.has(item.package)) return;
+      if (state.installed.some((plugin) => plugin.package === item.package)) return;
+      state.installing.add(item.package);
+      renderMarket();
+      window.setTimeout(() => {
+        state.installing.delete(item.package);
+        state.installed = state.installed.concat({
+          package: item.package,
+          name: item.name,
+          shortName: shortNameOf(item.package),
+          version: '0.1.0',
+          source: 'npm',
+          enabled: true,
+          hooks: ['onRequest'],
+          calls: 0,
+          avgMicros: 0,
+          failures: 0,
+          options: null,
+          optionsExample: null,
+        });
+        renderInstalled();
+        renderMarket();
+        showToast('success', '已安装 ' + item.name + '，新请求立即生效');
+      }, 700);
+    }
+
+    function handleInstallSubmit(event) {
+      event.preventDefault();
+      const raw = $('installInput').value.trim();
+      if (!raw) {
+        showToast('warn', '请输入要安装的插件：npm 包名、GitHub 仓库或本地路径');
+        return;
+      }
+      if (state.installBusy) return;
+      const lower = raw.toLowerCase();
+      const spec = SHORT_ALIASES[lower] || raw;
+      let bare = spec;
+      const versionAt = spec.startsWith('@') ? spec.indexOf('@', 1) : spec.indexOf('@');
+      if (versionAt > 0) bare = spec.slice(0, versionAt);
+      const item = MARKET.find(
+        (entry) =>
+          entry.package === bare ||
+          entry.package === raw ||
+          entry.name.toLowerCase() === lower
+      );
+      if (item && KIND_META[item.kind] && !KIND_META[item.kind].supported) {
+        showToast('error', '安装插件失败：' + item.name + ' 不是受支持的 Magpie 网关中间件插件');
+        return;
+      }
+      if (item) {
+        installFromMarket(item);
+        $('installInput').value = '';
+        updateInstallBtn();
+        return;
+      }
+      if (raw.includes('/') || raw.startsWith('.') || /^[a-zA-Z]:[\\/]/.test(raw) || raw.endsWith('.js') || raw.endsWith('.mjs')) {
+        showToast('warn', '演示不会下载插件：' + raw);
+      } else {
+        showToast('error', '安装插件失败：npm 上没有找到 ' + raw);
+      }
+    }
+
+    function updateInstallBtn() {
+      const raw = $('installInput').value.trim();
+      $('installBtn').disabled = !raw || state.installBusy;
+    }
+
+    function openOptions(pkg) {
+      const plugin = state.installed.find((entry) => entry.package === pkg);
+      if (!plugin) return;
+      optionsTarget = plugin;
+      const hasOptions = plugin.options !== null && Object.keys(plugin.options).length > 0;
+      const initial = hasOptions ? plugin.options : (plugin.optionsExample || {});
+      $('optionsSub').textContent = plugin.name + ' · 以 JSON 对象传给钩子的 ctx.options，保存后对新请求生效';
+      $('optionsText').value = JSON.stringify(initial, null, 2);
+      $('optionsError').hidden = true;
+      $('fillExampleBtn').hidden = !plugin.optionsExample;
+      $('clearOptionsBtn').hidden = !hasOptions;
+      $('optionsBackdrop').hidden = false;
+      $('optionsModal').hidden = false;
+      $('optionsText').focus();
+    }
+
+    function closeOptions() {
+      optionsTarget = null;
+      $('optionsBackdrop').hidden = true;
+      $('optionsModal').hidden = true;
+    }
+
+    function saveOptions() {
+      if (!optionsTarget) return;
+      const text = $('optionsText').value.trim();
+      let parsed = null;
+      if (text !== '') {
+        let value;
+        try {
+          value = JSON.parse(text);
+        } catch (err) {
+          $('optionsErrorText').textContent = 'JSON 解析失败：' + (err instanceof Error ? err.message : String(err));
+          $('optionsError').hidden = false;
+          return;
+        }
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+          $('optionsErrorText').textContent = '插件选项必须是 JSON 对象';
+          $('optionsError').hidden = false;
+          return;
+        }
+        parsed = value;
+      }
+      const target = optionsTarget;
+      state.installed = state.installed.map((plugin) =>
+        plugin.package === target.package ? { ...plugin, options: parsed } : plugin
+      );
+      renderInstalled();
+      closeOptions();
+      showToast('success', '已保存 ' + target.name + ' 的选项，新请求立即生效');
+    }
+
+    function openUninstall(pkg) {
+      const plugin = state.installed.find((entry) => entry.package === pkg);
+      if (!plugin) return;
+      uninstallTarget = plugin;
+      $('uninstallTitle').textContent = '卸载 ' + plugin.name;
+      $('uninstallText').textContent = '将移除插件记录并删除已安装到 AntX 插件目录的文件。';
+      $('uninstallSpec').textContent = plugin.package + '@' + plugin.version;
+      $('uninstallBackdrop').hidden = false;
+      $('uninstallModal').hidden = false;
+    }
+
+    function closeUninstall() {
+      uninstallTarget = null;
+      $('uninstallBackdrop').hidden = true;
+      $('uninstallModal').hidden = true;
+    }
+
+    function confirmUninstall() {
+      if (!uninstallTarget) return;
+      const target = uninstallTarget;
+      state.installed = state.installed.filter((plugin) => plugin.package !== target.package);
+      renderInstalled();
+      renderMarket();
+      closeUninstall();
+      showToast('success', '已卸载 ' + target.name);
+    }
+
+    function togglePlugin(pkg) {
+      const plugin = state.installed.find((entry) => entry.package === pkg);
+      if (!plugin) return;
+      const next = !plugin.enabled;
+      state.installed = state.installed.map((entry) =>
+        entry.package === pkg ? { ...entry, enabled: next } : entry
+      );
+      renderInstalled();
+      showToast(
+        'success',
+        next
+          ? '已启用 ' + plugin.name + '，新请求立即生效'
+          : '已停用 ' + plugin.name + '，新请求不再经过该插件'
+      );
+    }
+
+    function refreshMarket() {
+      if (state.refreshing) return;
+      state.refreshing = true;
+      const btn = $('refreshBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>刷新中';
+      window.setTimeout(() => {
+        state.refreshing = false;
+        btn.disabled = false;
+        btn.innerHTML = '<svg class="icon xs" aria-hidden="true"><use href="#i-refresh"></use></svg>刷新';
+        $('updatedNote').textContent = '刚刚更新';
+        showToast('success', '插件市场已刷新，共 ' + MARKET.length + ' 个插件');
+      }, 900);
+    }
+
+    /* ===== Wiring ===== */
+    $('installedList').addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-action]');
+      if (!btn) return;
+      const { action, pkg } = btn.dataset;
+      if (action === 'toggle') togglePlugin(pkg);
+      else if (action === 'options') openOptions(pkg);
+      else if (action === 'uninstall') openUninstall(pkg);
+    });
+
+    $('catalogGrid').addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-install]');
+      if (!btn) return;
+      installFromMarket(marketByPackage(btn.dataset.install));
+    });
+
+    $('filterTabs').addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-filter]');
+      if (!btn) return;
+      state.filter = btn.dataset.filter;
+      renderMarket();
+    });
+
+    $('marketSearch').addEventListener('input', (event) => {
+      state.query = event.target.value;
+      renderMarket();
+    });
+
+    $('searchClear').addEventListener('click', () => {
+      state.query = '';
+      $('marketSearch').value = '';
+      $('marketSearch').focus();
+      renderMarket();
+    });
+
+    $('resetFiltersBtn').addEventListener('click', () => {
+      state.query = '';
+      state.filter = 'all';
+      state.onlyUninstalled = false;
+      $('marketSearch').value = '';
+      renderMarket();
+    });
+
+    $('onlyUninstalledBtn').addEventListener('click', () => {
+      state.onlyUninstalled = !state.onlyUninstalled;
+      renderMarket();
+    });
+
+    $('refreshBtn').addEventListener('click', refreshMarket);
+
+    $('installForm').addEventListener('submit', handleInstallSubmit);
+    $('installInput').addEventListener('input', updateInstallBtn);
+
+    document.querySelectorAll('[data-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        $('installInput').value = chip.dataset.chip;
+        updateInstallBtn();
+        $('installInput').focus();
+      });
+    });
+
+    $('optionsClose').addEventListener('click', closeOptions);
+    $('optionsCancel').addEventListener('click', closeOptions);
+    $('optionsBackdrop').addEventListener('click', closeOptions);
+    $('optionsSave').addEventListener('click', saveOptions);
+    $('optionsText').addEventListener('input', () => {
+      $('optionsError').hidden = true;
+    });
+    $('fillExampleBtn').addEventListener('click', () => {
+      if (optionsTarget && optionsTarget.optionsExample) {
+        $('optionsText').value = JSON.stringify(optionsTarget.optionsExample, null, 2);
+        $('optionsError').hidden = true;
+      }
+    });
+    $('clearOptionsBtn').addEventListener('click', () => {
+      $('optionsText').value = '';
+      $('optionsError').hidden = true;
+    });
+
+    $('uninstallClose').addEventListener('click', closeUninstall);
+    $('uninstallCancel').addEventListener('click', closeUninstall);
+    $('uninstallBackdrop').addEventListener('click', closeUninstall);
+    $('uninstallConfirm').addEventListener('click', confirmUninstall);
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      if (!$('optionsModal').hidden) closeOptions();
+      else if (!$('uninstallModal').hidden) closeUninstall();
+    });
+
+    $('themeSwitch').addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-theme]');
+      if (!btn) return;
+      document.documentElement.setAttribute('data-theme', btn.dataset.theme);
+      $('themeSwitch').querySelectorAll('button').forEach((el) => {
+        el.classList.toggle('active', el === btn);
+      });
+    });
+
+    renderInstalled();
+    renderMarket();
+    updateInstallBtn();
+  </script>
+</body>
+</html>

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use antx_auth::{AccountQuota, AccountStatus, SubscriptionKind};
 use antx_core::routing::ProviderEndpoint;
-use antx_core::Protocol;
+use antx_core::{ClientIdentity, Protocol};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{mask_api_key, normalize_api_keys};
@@ -231,6 +231,9 @@ pub struct ProviderConfig {
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub extra_body: HashMap<String, serde_json::Value>,
+    /// 发往上游时使用的客户端标识策略。
+    #[serde(default)]
+    pub client_identity: ClientIdentity,
 }
 
 fn default_protocol() -> Protocol {
@@ -274,6 +277,7 @@ impl ProviderConfig {
             accent: self.accent.clone(),
             headers: self.headers.clone(),
             extra_body: self.extra_body.clone(),
+            client_identity: self.client_identity,
         }
     }
 
@@ -305,6 +309,7 @@ impl ProviderConfig {
             enabled: self.enabled,
             headers: self.headers.clone(),
             extra_body: self.extra_body.clone(),
+            client_identity: self.client_identity,
         }
     }
 
@@ -484,6 +489,7 @@ pub struct PublicProvider {
     pub accent: String,
     pub headers: HashMap<String, String>,
     pub extra_body: HashMap<String, serde_json::Value>,
+    pub client_identity: ClientIdentity,
 }
 
 #[cfg(test)]
@@ -512,6 +518,7 @@ mod tests {
             accent: default_accent(),
             headers: HashMap::new(),
             extra_body: HashMap::new(),
+            client_identity: ClientIdentity::Passthrough,
         }
         .to_public();
         let json = serde_json::to_string(&pub_p).unwrap();
@@ -548,6 +555,7 @@ mod tests {
             accent: default_accent(),
             headers: HashMap::from([("X-Trace".to_string(), "on".to_string())]),
             extra_body: HashMap::from([("service_tier".to_string(), serde_json::json!("flex"))]),
+            client_identity: ClientIdentity::Passthrough,
         };
         assert!(p.validate_fields().is_ok());
 
@@ -578,6 +586,7 @@ mod tests {
             accent: default_accent(),
             headers: HashMap::new(),
             extra_body: HashMap::new(),
+            client_identity: ClientIdentity::Passthrough,
         };
         assert!(p.validate_fields().unwrap_err().contains("订阅类型"));
 

@@ -1,5 +1,28 @@
 use serde::{Deserialize, Serialize};
 
+/// 安全防护命中记录：只保存类型、动作和次数，不保存原值。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityHitRecord {
+    pub kind: String,
+    pub action: String,
+    pub count: u32,
+}
+
+/// 一次请求的安全防护摘要。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityRecord {
+    #[serde(default)]
+    pub masked: u32,
+    #[serde(default)]
+    pub warned: u32,
+    #[serde(default)]
+    pub blocked: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hits: Vec<SecurityHitRecord>,
+}
+
 pub const HOUR_MS: i64 = 3_600_000;
 pub const DAY_MS: i64 = 86_400_000;
 /// Number of week columns rendered by the usage heatmap.
@@ -29,6 +52,18 @@ pub struct UsageRecord {
     pub cache_write_tokens: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// 调用方 Agent（按请求头识别；旧记录为空）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// 实际使用的订阅账号或密钥标识（旧记录为空）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// 流式请求首字耗时（毫秒，旧记录或非流式请求为空）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_token_ms: Option<u64>,
+    /// 安全防护命中摘要（旧记录为空）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security: Option<SecurityRecord>,
 }
 
 /// Aggregate usage per provider over a queried window.
@@ -118,6 +153,21 @@ pub struct UsageSummary {
     /// Continuous 53-week daily series starting on a Monday.
     #[serde(default)]
     pub heatmap: Vec<HeatmapDay>,
+}
+
+/// 请求列表接口返回的一页记录（按时间倒序）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageRequestsPage {
+    /// 当前时间范围内的记录总数。
+    pub total: u64,
+    pub items: Vec<UsageRecord>,
+}
+
+/// 指定时间范围在本地时区下的起始时间戳（毫秒，Unix 时间轴）。
+pub fn range_start_ms(range: UsageRange, now_ms: i64, tz_offset_minutes: i32) -> Option<i64> {
+    let tz_ms = i64::from(tz_offset_minutes.clamp(-14 * 60, 14 * 60)) * 60_000;
+    window_start_ms(range, now_ms, tz_ms)
 }
 
 pub(crate) fn summarize(records: &[UsageRecord]) -> UsageSummary {
@@ -358,6 +408,10 @@ mod tests {
             cache_read_tokens: 30,
             cache_write_tokens: 10,
             error: None,
+            agent: None,
+            account: None,
+            first_token_ms: None,
+            security: None,
         }
     }
 

@@ -8,11 +8,13 @@ use std::time::{Duration, Instant};
 
 use antx_config::AppConfig;
 use antx_core::codec::apply_extra_body;
-use antx_core::Protocol;
+use antx_core::{ClientIdentity, Protocol};
 use reqwest::header::ACCEPT;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+
+use crate::client_identity::apply_client_identity;
 
 const MODELS_TIMEOUT: Duration = Duration::from_secs(15);
 const TEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -32,6 +34,8 @@ pub struct ModelsInput {
     pub headers: Option<HashMap<String, String>>,
     #[serde(default)]
     pub extra_body: Option<HashMap<String, Value>>,
+    #[serde(default)]
+    pub client_identity: Option<ClientIdentity>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -48,6 +52,8 @@ pub struct TestInput {
     pub headers: Option<HashMap<String, String>>,
     #[serde(default)]
     pub extra_body: Option<HashMap<String, Value>>,
+    #[serde(default)]
+    pub client_identity: Option<ClientIdentity>,
     pub model: String,
 }
 
@@ -63,6 +69,8 @@ pub struct DetectInput {
     pub headers: Option<HashMap<String, String>>,
     #[serde(default)]
     pub extra_body: Option<HashMap<String, Value>>,
+    #[serde(default)]
+    pub client_identity: Option<ClientIdentity>,
     #[serde(default)]
     pub model: Option<String>,
 }
@@ -101,8 +109,20 @@ pub struct DetectResult {
 #[derive(Debug, Clone, Default)]
 pub struct ProbeSettings {
     pub api_key: String,
+    /// 探测时依次使用的密钥：表单里新增的密钥优先，其次是已保存的多密钥。
+    pub api_keys: Vec<String>,
     pub headers: HashMap<String, String>,
     pub extra_body: HashMap<String, Value>,
+    pub client_identity: ClientIdentity,
+}
+
+impl ProbeSettings {
+    fn probe_keys(&self) -> Vec<String> {
+        if self.api_keys.is_empty() {
+            return vec![self.api_key.clone()];
+        }
+        self.api_keys.clone()
+    }
 }
 
 /// Prefers values from the form; omitted fields fall back to the stored provider.
@@ -112,17 +132,29 @@ pub fn resolve_settings(
     api_key: Option<&str>,
     headers: Option<&HashMap<String, String>>,
     extra_body: Option<&HashMap<String, Value>>,
+    client_identity: Option<ClientIdentity>,
 ) -> ProbeSettings {
     let saved = id.and_then(|id| cfg.providers.iter().find(|provider| provider.id == id));
-    let api_key = api_key
-        .map(str::trim)
-        .filter(|key| !key.is_empty())
-        .map(str::to_string)
-        .or_else(|| saved.map(|provider| provider.api_keys.first().cloned().unwrap_or_default()))
-        .unwrap_or_default();
+    let mut keys: Vec<String> = Vec::new();
+    if let Some(key) = api_key.map(str::trim).filter(|key| !key.is_empty()) {
+        keys.push(key.to_string());
+    }
+    if let Some(provider) = saved {
+        for key in &provider.api_keys {
+            let key = key.trim();
+            if !key.is_empty() && !keys.iter().any(|existing| existing == key) {
+                keys.push(key.to_string());
+            }
+        }
+    }
+    if keys.is_empty() {
+        keys.push(String::new());
+    }
+    let api_key = keys.first().cloned().unwrap_or_default();
 
     ProbeSettings {
         api_key,
+        api_keys: keys,
         headers: headers
             .cloned()
             .or_else(|| saved.map(|provider| provider.headers.clone()))
@@ -131,10 +163,15 @@ pub fn resolve_settings(
             .cloned()
             .or_else(|| saved.map(|provider| provider.extra_body.clone()))
             .unwrap_or_default(),
+        client_identity: client_identity
+            .or_else(|| saved.map(|provider| provider.client_identity))
+            .unwrap_or_default(),
     }
 }
 
 /// Fetches the upstream model list and normalizes ids across all four protocols.
+/// A relay may give each key its own group and model list, so every key is asked
+/// and the results are merged in key order.
 pub async fn fetch_models(
     client: &Client,
     protocol: Protocol,
@@ -142,7 +179,38 @@ pub async fn fetch_models(
     settings: &ProbeSettings,
 ) -> Result<Vec<String>, String> {
     let base = validate_base_url(base_url)?;
-    let mut url = protocol.models_url(&base);
+    let keys = settings.probe_keys();
+    let mut merged: Vec<String> = Vec::new();
+    let mut last_error: Option<String> = None;
+    let mut succeeded = 0usize;
+    for key in keys {
+        let mut one = settings.clone();
+        one.api_key = key;
+        match fetch_models_with_key(client, protocol, &base, &one).await {
+            Ok(models) => {
+                succeeded += 1;
+                for model in models {
+                    if !merged.contains(&model) {
+                        merged.push(model);
+                    }
+                }
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+    if succeeded == 0 {
+        return Err(last_error.unwrap_or_else(|| "供应商未返回可用模型".to_string()));
+    }
+    Ok(merged)
+}
+
+async fn fetch_models_with_key(
+    client: &Client,
+    protocol: Protocol,
+    base: &str,
+    settings: &ProbeSettings,
+) -> Result<Vec<String>, String> {
+    let mut url = protocol.models_url(base);
     url = match protocol {
         Protocol::Gemini => with_query(&url, "pageSize", "1000"),
         Protocol::Anthropic => with_query(&url, "limit", "1000"),
@@ -153,7 +221,14 @@ pub async fn fetch_models(
         .get(&url)
         .timeout(MODELS_TIMEOUT)
         .header(ACCEPT, "application/json");
-    for (name, value) in protocol.auth_headers_with(&settings.api_key, &settings.headers) {
+    let mut headers = protocol.auth_headers_with(&settings.api_key, &settings.headers);
+    apply_client_identity(
+        &mut headers,
+        &settings.headers,
+        settings.client_identity,
+        None,
+    );
+    for (name, value) in headers {
         request = request.header(name.as_str(), value.as_str());
     }
 
@@ -174,6 +249,7 @@ pub async fn fetch_models(
 }
 
 /// Sends the smallest valid request for `model` and reports reachability.
+/// Tries each key in turn so a model served only by one key can still pass.
 pub async fn test_model(
     client: &Client,
     protocol: Protocol,
@@ -190,31 +266,40 @@ pub async fn test_model(
     let (url, mut body) = probe_request(protocol, &base, model);
     apply_extra_body(&mut body, &settings.extra_body);
 
-    let mut request = client
-        .post(&url)
-        .timeout(TEST_TIMEOUT)
-        .header(ACCEPT, "application/json")
-        .json(&body);
-    for (name, value) in protocol.auth_headers_with(&settings.api_key, &settings.headers) {
-        request = request.header(name.as_str(), value.as_str());
-    }
+    let mut last_failure: Option<TestResult> = None;
+    for key in settings.probe_keys() {
+        let mut headers = protocol.auth_headers_with(&key, &settings.headers);
+        apply_client_identity(
+            &mut headers,
+            &settings.headers,
+            settings.client_identity,
+            None,
+        );
+        let mut request = client
+            .post(&url)
+            .timeout(TEST_TIMEOUT)
+            .header(ACCEPT, "application/json")
+            .json(&body);
+        for (name, value) in headers {
+            request = request.header(name.as_str(), value.as_str());
+        }
 
-    let started = Instant::now();
-    match request.send().await {
-        Ok(response) => {
-            let latency_ms = started.elapsed().as_millis() as u64;
-            let status = response.status();
-            let text = response.text().await.unwrap_or_default();
-            if status.is_success() {
-                Ok(TestResult {
-                    ok: true,
-                    status: Some(status.as_u16()),
-                    model: model.to_string(),
-                    latency_ms,
-                    error: None,
-                })
-            } else {
-                Ok(TestResult {
+        let started = Instant::now();
+        match request.send().await {
+            Ok(response) => {
+                let latency_ms = started.elapsed().as_millis() as u64;
+                let status = response.status();
+                let text = response.text().await.unwrap_or_default();
+                if status.is_success() {
+                    return Ok(TestResult {
+                        ok: true,
+                        status: Some(status.as_u16()),
+                        model: model.to_string(),
+                        latency_ms,
+                        error: None,
+                    });
+                }
+                last_failure = Some(TestResult {
                     ok: false,
                     status: Some(status.as_u16()),
                     model: model.to_string(),
@@ -224,17 +309,27 @@ pub async fn test_model(
                         status.as_u16(),
                         upstream_error_message(&text)
                     )),
-                })
+                });
+            }
+            Err(err) => {
+                last_failure = Some(TestResult {
+                    ok: false,
+                    status: None,
+                    model: model.to_string(),
+                    latency_ms: started.elapsed().as_millis() as u64,
+                    error: Some(describe_transport_error(err)),
+                });
             }
         }
-        Err(err) => Ok(TestResult {
-            ok: false,
-            status: None,
-            model: model.to_string(),
-            latency_ms: started.elapsed().as_millis() as u64,
-            error: Some(describe_transport_error(err)),
-        }),
     }
+
+    Ok(last_failure.unwrap_or_else(|| TestResult {
+        ok: false,
+        status: None,
+        model: model.to_string(),
+        latency_ms: 0,
+        error: Some("未配置 API 密钥".to_string()),
+    }))
 }
 
 /// Detects which upstream protocol answers for the given base URL and settings.

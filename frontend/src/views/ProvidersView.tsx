@@ -1,8 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Boxes, Plus, Search, X } from 'lucide-react'
-import type { PublicProvider } from '@/api/client'
+import {
+  type PluginProviderInfo,
+  type PluginProvidersCatalog,
+  type PublicProvider,
+} from '@/api/client'
+import { PluginProviderCard } from '@/components/PluginProviderCard'
+import { PluginProvidersSection } from '@/components/PluginProvidersSection'
 import { ProviderCard } from '@/components/ProviderCard'
 import { SubscriptionAccountsSection } from '@/components/SubscriptionAccountsSection'
+import { loadMarketPluginIcons, providerIconValue } from '@/utils/pluginIcons'
 import styles from './ProvidersView.module.css'
 
 type StatusFilter = 'all' | 'enabled' | 'disabled'
@@ -19,6 +26,8 @@ interface ProvidersViewProps {
   onEdit: (id: string) => void
   onAdd: () => void
   onChanged: () => Promise<void> | void
+  /** 供应商列表是否非空（含已登录的插件供应商），用于标题栏「添加供应商」按钮。 */
+  onHasProvidersChange?: (hasAny: boolean) => void
 }
 
 export function ProvidersView({
@@ -27,26 +36,65 @@ export function ProvidersView({
   onEdit,
   onAdd,
   onChanged,
+  onHasProvidersChange,
 }: ProvidersViewProps) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
+  const [pluginCatalog, setPluginCatalog] = useState<PluginProvidersCatalog | null>(null)
+  const [pluginDialogId, setPluginDialogId] = useState<string | null>(null)
+  const [marketIcons, setMarketIcons] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    let cancelled = false
+    loadMarketPluginIcons()
+      .then((map) => {
+        if (!cancelled) setMarketIcons(map)
+      })
+      .catch(() => {
+        // 市场图标不可用时回退到插件自带图标或默认标记。
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const handleCatalogChange = useCallback((next: PluginProvidersCatalog) => {
+    setPluginCatalog(next)
+  }, [])
+
+  // 已登录的插件供应商进入上方供应商列表；未登录只在下方「插件供应商」区显示登录入口。
+  const pluginProviders = useMemo<PluginProviderInfo[]>(() => {
+    if (!pluginCatalog || pluginCatalog.state !== 'ready') return []
+    return pluginCatalog.providers.filter(
+      (provider) => provider.signedIn && provider.accounts.length > 0,
+    )
+  }, [pluginCatalog])
+
+  const totalProviders = providers.length + pluginProviders.length
 
   const counts = useMemo<Record<StatusFilter, number>>(
     () => ({
-      all: providers.length,
-      enabled: providers.filter((provider) => provider.enabled).length,
+      all: totalProviders,
+      enabled: providers.filter((provider) => provider.enabled).length + pluginProviders.length,
       disabled: providers.filter((provider) => !provider.enabled).length,
     }),
-    [providers],
+    [pluginProviders.length, providers, totalProviders],
   )
 
   const totalModels = useMemo(
-    () => providers.reduce((sum, provider) => sum + provider.models, 0),
-    [providers],
+    () =>
+      providers.reduce((sum, provider) => sum + provider.models, 0) +
+      pluginProviders.reduce(
+        (sum, provider) =>
+          sum + provider.models.filter((model) => model.selected !== false).length,
+        0,
+      ),
+    [pluginProviders, providers],
   )
 
+  const keyword = query.trim().toLowerCase()
+
   const filtered = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
     return providers.filter((provider) => {
       if (status === 'enabled' && !provider.enabled) return false
       if (status === 'disabled' && provider.enabled) return false
@@ -56,23 +104,46 @@ export function ProvidersView({
         .toLowerCase()
       return haystack.includes(keyword)
     })
-  }, [providers, query, status])
+  }, [keyword, providers, status])
+
+  const filteredPlugins = useMemo(() => {
+    if (status === 'disabled') return []
+    return pluginProviders.filter((provider) => {
+      if (!keyword) return true
+      const haystack = [
+        provider.name,
+        provider.id,
+        provider.api,
+        provider.spec,
+        ...provider.models.map((model) => `${provider.id}/${model.id}`),
+      ]
+        .join('\n')
+        .toLowerCase()
+      return haystack.includes(keyword)
+    })
+  }, [keyword, pluginProviders, status])
 
   const clearFilters = () => {
     setQuery('')
     setStatus('all')
   }
 
+  const hasProviders = totalProviders > 0
+
+  useEffect(() => {
+    onHasProvidersChange?.(hasProviders)
+  }, [hasProviders, onHasProvidersChange])
+
   return (
     <div className={styles.wrap}>
-      {providers.length === 0 ? (
+      {!hasProviders ? (
         <div className={styles.emptyList}>
           <span className={styles.emptyIcon} aria-hidden="true">
             <Boxes size={18} strokeWidth={1.7} />
           </span>
           <div className={styles.emptyText}>
             <strong>还没有配置供应商</strong>
-            <span>添加自定义 API 供应商，或在下方选择订阅账号 OAuth 登录。</span>
+            <span>添加自定义 API 供应商，或在下方登录 WorkBuddy、QwenWork 等订阅账号。</span>
           </div>
           <button type="button" className={styles.emptyAdd} onClick={onAdd}>
             <Plus size={14} strokeWidth={2} aria-hidden="true" />
@@ -82,39 +153,18 @@ export function ProvidersView({
       ) : (
         <>
           <div className={styles.toolbar}>
-            <div className={styles.searchWrap}>
-              <Search size={15} className={styles.searchIcon} aria-hidden="true" />
-              <input
-                className={styles.search}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索名称、地址或模型"
-                aria-label="搜索供应商"
-                spellCheck={false}
-              />
-              {query ? (
-                <button
-                  type="button"
-                  className={styles.clearSearch}
-                  onClick={() => setQuery('')}
-                  aria-label="清空搜索"
-                >
-                  <X size={13} strokeWidth={2} aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
-
-            <div className={styles.filters} role="group" aria-label="按状态筛选">
+            <div className={styles.filters} role="tablist" aria-label="按状态筛选">
               {FILTERS.map((filter) => {
                 const active = status === filter.value
                 return (
                   <button
                     key={filter.value}
                     type="button"
+                    role="tab"
+                    aria-selected={active}
                     className={
                       active ? `${styles.filterBtn} ${styles.filterActive}` : styles.filterBtn
                     }
-                    aria-pressed={active}
                     onClick={() => setStatus(filter.value)}
                   >
                     {filter.label}
@@ -124,12 +174,35 @@ export function ProvidersView({
               })}
             </div>
 
-            <div className={styles.summary}>
-              共 {providers.length} 个供应商 · {totalModels} 个模型
+            <div className={styles.toolbarRight}>
+              <div className={styles.summary}>
+                共 {totalProviders} 个供应商 · {totalModels} 个模型
+              </div>
+              <div className={styles.searchWrap}>
+                <Search size={15} className={styles.searchIcon} aria-hidden="true" />
+                <input
+                  className={styles.search}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="搜索名称、地址或模型"
+                  aria-label="搜索供应商"
+                  spellCheck={false}
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    className={styles.clearSearch}
+                    onClick={() => setQuery('')}
+                    aria-label="清空搜索"
+                  >
+                    <X size={13} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
 
-          {filtered.length === 0 ? (
+          {filtered.length === 0 && filteredPlugins.length === 0 ? (
             <div className={styles.noMatch}>
               <p className={styles.noMatchTitle}>没有匹配的供应商</p>
               <span className={styles.noMatchHint}>试试调整搜索关键词或筛选条件。</span>
@@ -148,12 +221,27 @@ export function ProvidersView({
                   onEdit={onEdit}
                 />
               ))}
+              {filteredPlugins.map((provider, index) => (
+                <PluginProviderCard
+                  key={`plugin-${provider.id}`}
+                  provider={provider}
+                  icon={providerIconValue(provider, marketIcons)}
+                  index={filtered.length + index}
+                  onManage={() => setPluginDialogId(provider.id)}
+                />
+              ))}
             </div>
           )}
         </>
       )}
 
       <SubscriptionAccountsSection providers={providers} onChanged={onChanged} />
+      <PluginProvidersSection
+        onChanged={onChanged}
+        onCatalogChange={handleCatalogChange}
+        openProviderId={pluginDialogId}
+        onCloseOpenProvider={() => setPluginDialogId(null)}
+      />
     </div>
   )
 }

@@ -17,6 +17,7 @@ antx-config = { path = "crates/config" }
 antx-usage = { path = "crates/usage" }
 antx-agents = { path = "crates/agents" }
 antx-sessions = { path = "crates/sessions" }
+antx-plugins = { path = "crates/plugins" }
 antx-gateway = { path = "crates/gateway" }
 
 # Async runtime and HTTP
@@ -33,12 +34,14 @@ futures-util = "0.3"
 # Serialization, IDs and errors
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+flate2 = "1"
 thiserror = "2"
 anyhow = "1"
 uuid = { version = "1", features = ["v4"] }
 ring = "0.17"
 base64 = "0.22"
 sha2 = "0.10"
+regex = "1"
 url = "2"
 time = { version = "0.3", features = ["parsing"] }
 toml_edit = "0.25"

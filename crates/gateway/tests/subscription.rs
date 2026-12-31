@@ -96,6 +96,7 @@ fn subscription_provider(
         accent: "#6E73F7".into(),
         headers: HashMap::new(),
         extra_body: HashMap::new(),
+        client_identity: Default::default(),
     }
 }
 

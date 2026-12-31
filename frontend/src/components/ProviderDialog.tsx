@@ -17,7 +17,6 @@ import {
   Check,
   ChevronDown,
   CircleHelp,
-  CircleX,
   Copy,
   Eye,
   EyeOff,
@@ -40,14 +39,26 @@ import {
   fetchProviderModels,
   testProviderModel,
   updateProvider,
+  type ClientIdentity,
   type CreateProviderInput,
   type ModelSettings as ApiModelSettings,
   type PublicProvider,
   type TestProviderModelResult,
   type UpdateProviderInput,
 } from '@/api/client'
+import { useProviderFavicon } from '@/utils/providerFavicon'
+import {
+  MODEL_KIND_LABELS,
+  MODEL_KIND_ORDER,
+  groupRank,
+  modelGroupFor,
+  modelKindFor,
+  type ModelKind,
+} from '@/utils/modelGroups'
+import { lookupModelsDev } from '@/utils/modelsDev'
 import { Toggle } from '@/components/Toggle'
 import { useToast } from '@/components/Toast'
+import { CLIENT_IDENTITY_OPTIONS } from '@/constants/clientIdentity'
 import { PROTOCOL_LABELS, PROTOCOL_ORDER } from '@/constants/protocols'
 import type { Protocol } from '@/types'
 import styles from './ProviderDialog.module.css'
@@ -117,48 +128,6 @@ const MODEL_REASONING_EFFORTS: Array<[string, string]> = [
   ['max', '最高'],
 ]
 
-const MAKER_PREFIXES: Array<[string, string]> = [
-  ['claude', 'Anthropic'],
-  ['gpt', 'OpenAI'],
-  ['o1', 'OpenAI'],
-  ['o3', 'OpenAI'],
-  ['o4', 'OpenAI'],
-  ['codex', 'OpenAI'],
-  ['gemini', 'Google'],
-  ['gemma', 'Google'],
-  ['deepseek', 'DeepSeek'],
-  ['grok', 'xAI'],
-  ['qwen', 'Qwen'],
-  ['qwq', 'Qwen'],
-  ['kimi', 'Moonshot AI'],
-  ['moonshot', 'Moonshot AI'],
-  ['glm', 'Zhipu'],
-  ['mistral', 'Mistral'],
-  ['codestral', 'Mistral'],
-  ['devstral', 'Mistral'],
-  ['magistral', 'Mistral'],
-  ['minimax', 'MiniMax'],
-  ['mimo', 'Xiaomi'],
-  ['xiaomi', 'Xiaomi'],
-  ['step', 'StepFun'],
-]
-
-const MAKER_VENDORS: Record<string, string> = {
-  anthropic: 'Anthropic',
-  openai: 'OpenAI',
-  google: 'Google',
-  deepseek: 'DeepSeek',
-  xai: 'xAI',
-  moonshot: 'Moonshot AI',
-  moonshotai: 'Moonshot AI',
-  zai: 'Zhipu',
-  qwen: 'Qwen',
-  mistral: 'Mistral',
-  minimax: 'MiniMax',
-}
-
-const GROUP_ORDER = [...new Set(MAKER_PREFIXES.map(([, group]) => group)), '其他']
-
 type ProtocolUrls = Record<Protocol, string>
 type InvalidField = 'id' | 'name' | 'endpoint' | null
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -199,10 +168,6 @@ type TestState =
   | { state: 'ok'; latencyMs: number }
   | { state: 'fail'; error?: string }
 
-type TestSummary =
-  | { kind: 'single'; model: string; ok: boolean; latencyMs?: number; error?: string }
-  | { kind: 'batch'; total: number; ok: number; failed: number }
-
 interface ContextMenuState {
   modelId: string
   x: number
@@ -232,18 +197,71 @@ function emptyModelConfig(): ModelConfigDraft {
   }
 }
 
-function draftFromApi(settings?: ApiModelSettings): ModelConfigDraft {
-  if (!settings) return emptyModelConfig()
+function inferredModelDefaults(modelId: string): Pick<ModelConfigDraft, 'inputTypes' | 'capabilities' | 'reasoningEfforts'> {
+  const catalog = lookupModelsDev(modelId)
+  if (
+    catalog?.inputTypes?.length ||
+    catalog?.capabilities?.length ||
+    catalog?.reasoningEfforts?.length
+  ) {
+    return {
+      inputTypes: catalog?.inputTypes?.length ? [...catalog.inputTypes] : ['text'],
+      capabilities: catalog?.capabilities?.length ? [...catalog.capabilities] : [],
+      reasoningEfforts: catalog?.reasoningEfforts?.length ? [...catalog.reasoningEfforts] : [],
+    }
+  }
+  const id = modelId.toLowerCase()
+  const reasoning =
+    /(deepseek-v4|deepseek-r|gpt-5|gpt-6|(^|[^a-z0-9])o[134]([^0-9]|$)|claude-(3[.-]?7|4|5)|claude-(opus|sonnet|haiku|fable)|gemini|kimi-k[23]|glm-5|grok-4|qwen3|qwq|minimax-m|step-[3-5])/.test(
+      id,
+    )
+  const vision =
+    /(deepseek-v4|gpt-4o|gpt-4\.1|gpt-5|gpt-6|claude-(3|4|5)|claude-(opus|sonnet|haiku|fable)|gemini|glm-4\.?6v|glm-5|qwen[34].*vl|qwen[34]|kimi.*vl|kimi-k3|grok.*vision)/.test(
+      id,
+    )
+  return {
+    inputTypes: vision ? ['text', 'image'] : ['text'],
+    capabilities: reasoning ? ['tools', 'reasoning'] : ['tools'],
+    reasoningEfforts: reasoning ? ['low', 'medium', 'high'] : [],
+  }
+}
+
+function defaultModelConfig(modelId: string): ModelConfigDraft {
+  const catalog = lookupModelsDev(modelId)
+  return {
+    ...emptyModelConfig(),
+    ...inferredModelDefaults(modelId),
+    contextWindow: catalog?.context ? String(catalog.context) : '',
+    maxOutput: catalog?.maxOutput ? String(catalog.maxOutput) : '',
+    priceInput: catalog?.priceInput != null ? String(catalog.priceInput) : '',
+    priceOutput: catalog?.priceOutput != null ? String(catalog.priceOutput) : '',
+  }
+}
+
+function draftFromApi(settings: ApiModelSettings | undefined, modelId: string): ModelConfigDraft {
+  const defaults = defaultModelConfig(modelId)
+  if (!settings) return defaults
   return {
     contextWindow: settings.contextWindow != null ? String(settings.contextWindow) : '',
     maxOutput: settings.maxOutput != null ? String(settings.maxOutput) : '',
     priceInput: settings.priceInput != null ? String(settings.priceInput) : '',
     priceOutput: settings.priceOutput != null ? String(settings.priceOutput) : '',
-    inputTypes: settings.inputTypes ? [...settings.inputTypes] : ['text'],
-    capabilities: settings.capabilities ? [...settings.capabilities] : [],
-    reasoningEfforts: settings.reasoningEfforts ? [...settings.reasoningEfforts] : [],
+    inputTypes: settings.inputTypes?.length ? [...settings.inputTypes] : defaults.inputTypes,
+    capabilities: settings.capabilities?.length ? [...settings.capabilities] : defaults.capabilities,
+    reasoningEfforts: settings.reasoningEfforts?.length
+      ? [...settings.reasoningEfforts]
+      : defaults.reasoningEfforts,
   }
 }
+
+function formatContextLabel(raw: string | undefined): string {
+  const value = Number(raw)
+  if (!raw || !Number.isFinite(value) || value <= 0) return ''
+  if (value >= 1_000_000) return `${Number((value / 1_000_000).toFixed(1))}M`
+  if (value >= 1_000) return `${Math.round(value / 1_000)}K`
+  return String(Math.round(value))
+}
+
 
 function hasMeaningfulConfig(draft: ModelConfigDraft): boolean {
   const hasNumbers = [
@@ -305,26 +323,6 @@ function validateModelConfigDraft(
     }
   }
   return null
-}
-
-function modelGroupFor(rawId: string): string {
-  let id = rawId.trim().toLowerCase()
-  const slash = id.lastIndexOf('/')
-  if (slash >= 0) id = id.slice(slash + 1)
-  id = id.replace(/^(?:global|us-gov|us|eu|apac|jp|au|ca|in)\./, '')
-  const vendor = /^([a-z0-9]+)\./.exec(id)?.[1]
-  if (vendor && vendor in MAKER_VENDORS) {
-    return MAKER_VENDORS[vendor] ?? '其他'
-  }
-  for (const [prefix, group] of MAKER_PREFIXES) {
-    if (id.startsWith(prefix)) return group
-  }
-  return '其他'
-}
-
-function groupRank(group: string): number {
-  const index = GROUP_ORDER.indexOf(group)
-  return index === -1 ? GROUP_ORDER.length : index
 }
 
 function splitKeyValues(raw: string): string[] {
@@ -699,6 +697,7 @@ export function ProviderDialog({
 }: ProviderDialogProps) {
   const { showToast } = useToast()
   const isSubscription = provider?.authMode === 'subscription'
+  const faviconSrc = useProviderFavicon(provider)
 
   const [providerId, setProviderId] = useState('')
   const [name, setName] = useState('')
@@ -712,10 +711,8 @@ export function ProviderDialog({
   const [manualModel, setManualModel] = useState('')
   const [fetching, setFetching] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [testingLabel, setTestingLabel] = useState('')
   const [detecting, setDetecting] = useState(false)
   const [testStates, setTestStates] = useState<Record<string, TestState>>({})
-  const [testSummary, setTestSummary] = useState<TestSummary | null>(null)
   const [newKeys, setNewKeys] = useState<DraftKey[]>([])
   const [removedKeyIndexes, setRemovedKeyIndexes] = useState<number[]>([])
   const [addKeyOpen, setAddKeyOpen] = useState(false)
@@ -723,6 +720,7 @@ export function ProviderDialog({
   const [newKeyVisible, setNewKeyVisible] = useState(false)
   const [headersRows, setHeadersRows] = useState<HeaderRow[]>([])
   const [extraBodyText, setExtraBodyText] = useState('')
+  const [clientIdentity, setClientIdentity] = useState<ClientIdentity>('passthrough')
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [mappings, setMappings] = useState<MappingRow[]>([])
   const [modelConfigs, setModelConfigs] = useState<Record<string, ModelConfigDraft>>({})
@@ -760,7 +758,7 @@ export function ProviderDialog({
       setSelectedModels(cleanModelIds(provider.modelNames ?? []))
       const drafts: Record<string, ModelConfigDraft> = {}
       for (const [modelId, settings] of Object.entries(provider.modelSettings ?? {})) {
-        drafts[modelId] = draftFromApi(settings)
+        drafts[modelId] = draftFromApi(settings, modelId)
       }
       setModelConfigs(drafts)
       setMappings(
@@ -782,6 +780,7 @@ export function ProviderDialog({
           ? JSON.stringify(provider.extraBody, null, 2)
           : '',
       )
+      setClientIdentity(provider.clientIdentity ?? 'passthrough')
     } else {
       setProviderId('')
       setName('')
@@ -793,6 +792,7 @@ export function ProviderDialog({
       setMappings([])
       setHeadersRows([])
       setExtraBodyText('')
+      setClientIdentity('passthrough')
     }
     setFetchedModels([])
     setExtraModels([])
@@ -800,10 +800,8 @@ export function ProviderDialog({
     setManualModel('')
     setFetching(false)
     setTesting(false)
-    setTestingLabel('')
     setDetecting(false)
     setTestStates({})
-    setTestSummary(null)
     setNewKeys([])
     setRemovedKeyIndexes([])
     setAddKeyOpen(false)
@@ -841,19 +839,31 @@ export function ProviderDialog({
     return out
   }, [fetchedModels, extraModels, selectedModels])
 
-  const groupedModels = useMemo(() => {
+  const modelSections = useMemo(() => {
     const keyword = modelFilter.trim().toLowerCase()
-    const groups = new Map<string, string[]>()
+    const sections = new Map<ModelKind, Map<string, string[]>>()
     for (const id of availableModels) {
       if (keyword && !id.toLowerCase().includes(keyword)) continue
+      const kind = modelKindFor(id)
       const group = modelGroupFor(id)
-      const list = groups.get(group)
+      let families = sections.get(kind)
+      if (!families) {
+        families = new Map<string, string[]>()
+        sections.set(kind, families)
+      }
+      const list = families.get(group)
       if (list) list.push(id)
-      else groups.set(group, [id])
+      else families.set(group, [id])
     }
-    return [...groups.entries()].sort(
-      (a, b) => groupRank(a[0]) - groupRank(b[0]) || a[0].localeCompare(b[0]),
-    )
+    return MODEL_KIND_ORDER.flatMap((kind) => {
+      const families = sections.get(kind)
+      if (!families) return []
+      const groups = [...families.entries()].sort(
+        (a, b) => groupRank(a[0]) - groupRank(b[0]) || a[0].localeCompare(b[0]),
+      )
+      const count = groups.reduce((total, [, ids]) => total + ids.length, 0)
+      return [{ kind, label: MODEL_KIND_LABELS[kind], count, groups }]
+    })
   }, [availableModels, modelFilter])
 
   const closeModelSettings = useCallback(() => {
@@ -868,7 +878,7 @@ export function ProviderDialog({
   const updateModelConfig = useCallback(
     (modelId: string, updater: (current: ModelConfigDraft) => ModelConfigDraft) => {
       setModelConfigs((prev) => {
-        const current = prev[modelId] ?? emptyModelConfig()
+        const current = prev[modelId] ?? defaultModelConfig(modelId)
         return { ...prev, [modelId]: updater(current) }
       })
     },
@@ -879,7 +889,7 @@ export function ProviderDialog({
     setContextMenu(null)
     setModelConfigs((prev) => {
       if (prev[modelId]) return prev
-      return { ...prev, [modelId]: emptyModelConfig() }
+      return { ...prev, [modelId]: defaultModelConfig(modelId) }
     })
     setModelSettingsId(modelId)
   }, [])
@@ -888,6 +898,7 @@ export function ProviderDialog({
     apiKey?: string
     headers: Record<string, string>
     extraBody: Record<string, unknown>
+    clientIdentity: ClientIdentity
   }> => {
     const headersResult = collectHeaders(headersRows)
     if (!headersResult.ok) return headersResult
@@ -900,6 +911,7 @@ export function ProviderDialog({
         apiKey: draftKey || undefined,
         headers: headersResult.value,
         extraBody: extraResult.value,
+        clientIdentity,
       },
     }
   }
@@ -942,6 +954,7 @@ export function ProviderDialog({
         model: selectedModels[0],
         headers: extras.headers,
         extraBody: extras.extraBody,
+        clientIdentity: extras.clientIdentity,
       })
       if (result.detected) {
         const detected = result.detected
@@ -1028,8 +1041,6 @@ export function ProviderDialog({
     const extras = extrasResult.value
 
     setTesting(true)
-    setTestingLabel(models.length === 1 ? (models[0] ?? '') : `${models.length} 个模型`)
-    setTestSummary(null)
     setTestStates((prev) => {
       const next = { ...prev }
       for (const id of models) next[id] = { state: 'testing' }
@@ -1055,34 +1066,19 @@ export function ProviderDialog({
             ...prev,
             [id]: { state: 'ok', latencyMs: result.latencyMs },
           }))
-          if (single) {
-            setTestSummary({
-              kind: 'single',
-              model: id,
-              ok: true,
-              latencyMs: result.latencyMs,
-            })
-          }
         } else {
           const message = result.error ?? '无响应'
           failures.push({ model: id, error: message })
           setTestStates((prev) => ({ ...prev, [id]: { state: 'fail', error: message } }))
-          if (single) {
-            setTestSummary({ kind: 'single', model: id, ok: false, error: message })
-          }
         }
       } catch (err) {
         const message = errorText(err)
         failures.push({ model: id, error: message })
         setTestStates((prev) => ({ ...prev, [id]: { state: 'fail', error: message } }))
-        if (single) {
-          setTestSummary({ kind: 'single', model: id, ok: false, error: message })
-        }
       }
     })
 
     setTesting(false)
-    setTestingLabel('')
     if (single) {
       const model = models[0] ?? ''
       const failure = failures[0]
@@ -1093,12 +1089,6 @@ export function ProviderDialog({
       }
     } else {
       const failed = failures.length
-      setTestSummary({
-        kind: 'batch',
-        total: models.length,
-        ok: okCount,
-        failed,
-      })
       showToast(
         failed === 0 ? 'success' : 'error',
         failed === 0
@@ -1109,7 +1099,6 @@ export function ProviderDialog({
   }
 
   const toggleModel = (id: string) => {
-    setTestSummary(null)
     setSelectedModels((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     )
@@ -1128,7 +1117,6 @@ export function ProviderDialog({
     setExtraModels((prev) => (prev.includes(id) ? prev : [...prev, id]))
     setSelectedModels((prev) => [...prev, id])
     setManualModel('')
-    setTestSummary(null)
     showToast('success', `已添加 ${id}`)
   }
 
@@ -1138,13 +1126,11 @@ export function ProviderDialog({
       return
     }
     setSelectedModels(availableModels)
-    setTestSummary(null)
     showToast('info', `已选择全部 ${availableModels.length} 个模型`)
   }
 
   const clearModels = () => {
     setSelectedModels([])
-    setTestSummary(null)
   }
 
   const addKeysFromInput = () => {
@@ -1360,6 +1346,7 @@ export function ProviderDialog({
       enabled,
       headers: headersResult.value,
       extraBody: extraResult.value,
+      clientIdentity,
     }
 
     if (provider) {
@@ -1427,7 +1414,7 @@ export function ProviderDialog({
     ? mappings.filter((row) => row.target === modelSettingsId)
     : []
   const activeConfig = modelSettingsId
-    ? (modelConfigs[modelSettingsId] ?? emptyModelConfig())
+    ? (modelConfigs[modelSettingsId] ?? defaultModelConfig(modelSettingsId))
     : null
 
   const renderChoiceGroup = (
@@ -1489,8 +1476,26 @@ export function ProviderDialog({
         >
           <div className={styles.header}>
             <div className={styles.headerMain}>
-              <span className={styles.avatar} aria-hidden="true">
-                <Sparkles size={19} strokeWidth={1.8} />
+              <span
+                className={styles.avatar}
+                aria-hidden="true"
+                style={
+                  provider
+                    ? {
+                        color: provider.accent,
+                        background: `${provider.accent}1a`,
+                        borderColor: `${provider.accent}33`,
+                      }
+                    : undefined
+                }
+              >
+                {faviconSrc ? (
+                  <img src={faviconSrc} alt="" />
+                ) : provider ? (
+                  provider.name.charAt(0).toUpperCase()
+                ) : (
+                  <Sparkles size={19} strokeWidth={1.8} />
+                )}
               </span>
               <div className={styles.titleWrap}>
                 <Dialog.Title className={styles.title}>
@@ -1869,59 +1874,93 @@ export function ProviderDialog({
                       <Sparkles size={13} aria-hidden="true" />
                       尚未获取模型，点击「获取模型」或手动添加模型 ID
                     </div>
-                  ) : groupedModels.length === 0 ? (
+                  ) : modelSections.length === 0 ? (
                     <div className={styles.modelEmpty}>
                       <Search size={13} aria-hidden="true" />
                       没有匹配的模型
                     </div>
                   ) : (
                     <div className={styles.modelGroups}>
-                      {groupedModels.map(([group, ids]) => (
-                        <div key={group} className={styles.modelGroup}>
-                          <span className={styles.modelGroupLabel}>{group}</span>
-                          <div className={styles.modelChipRow}>
-                            {ids.map((id) => {
-                              const isSelected = selectedSet.has(id)
-                              const testState = testStates[id]
-                              const stateTitle =
-                                testState?.state === 'fail'
-                                  ? (testState.error ?? '测试失败')
-                                  : testState?.state === 'ok'
-                                    ? `可用 · ${testState.latencyMs} 毫秒`
-                                    : testState?.state === 'testing'
-                                      ? '测试中'
-                                      : id
-                              return (
-                                <button
-                                  key={id}
-                                  type="button"
-                                  className={styles.modelChip}
-                                  data-model-id={id}
-                                  data-selected={isSelected}
-                                  role="checkbox"
-                                  aria-checked={isSelected}
-                                  aria-haspopup="menu"
-                                  title={stateTitle}
-                                  onClick={() => toggleModel(id)}
-                                  onContextMenu={(event) => openModelMenu(event, id)}
-                                >
-                                  <span className={styles.chipCheck}>
-                                    <Check size={10} strokeWidth={2.6} aria-hidden="true" />
-                                  </span>
-                                  <span>{id}</span>
-                                  {testState ? (
-                                    <span
-                                      className={styles.testDot}
-                                      data-state={testState.state}
-                                      role="img"
-                                      aria-label={stateTitle}
-                                    />
-                                  ) : null}
-                                </button>
-                              )
-                            })}
+                      {modelSections.map((section) => (
+                        <section key={section.kind} className={styles.modelKindSection}>
+                          <div className={styles.modelKindHead}>
+                            <span className={styles.modelKindLabel}>{section.label}</span>
+                            <span className={styles.modelKindCount}>{section.count}</span>
                           </div>
-                        </div>
+                          <div className={styles.modelFamilyList}>
+                            {section.groups.map(([group, ids]) => (
+                              <div key={group} className={styles.modelGroup}>
+                                <span className={styles.modelGroupLabel}>{group}</span>
+                                <div className={styles.modelChipRow}>
+                                  {ids.map((id) => {
+                                    const isSelected = selectedSet.has(id)
+                                    const testState = testStates[id]
+                                    const stateTitle =
+                                      testState?.state === 'fail'
+                                        ? `测试失败：${testState.error ?? '无响应'}`
+                                        : testState?.state === 'ok'
+                                          ? `测试通过 · ${testState.latencyMs} ms`
+                                          : testState?.state === 'testing'
+                                            ? '测试中'
+                                            : id
+                                    return (
+                                      <button
+                                        key={id}
+                                        type="button"
+                                        className={styles.modelChip}
+                                        data-model-id={id}
+                                        data-selected={isSelected}
+                                        data-test-state={testState?.state ?? 'idle'}
+                                        role="checkbox"
+                                        aria-checked={isSelected}
+                                        aria-haspopup="menu"
+                                        title={stateTitle}
+                                        onClick={() => toggleModel(id)}
+                                        onContextMenu={(event) => openModelMenu(event, id)}
+                                      >
+                                        <span className={styles.chipCheck}>
+                                          {testState?.state === 'testing' ? (
+                                            <LoaderCircle
+                                              size={10}
+                                              strokeWidth={2.4}
+                                              className={styles.spin}
+                                              aria-hidden="true"
+                                            />
+                                          ) : testState?.state === 'fail' ? (
+                                            <X size={10} strokeWidth={2.6} aria-hidden="true" />
+                                          ) : (
+                                            <Check size={10} strokeWidth={2.6} aria-hidden="true" />
+                                          )}
+                                        </span>
+                                        <span>{id}</span>
+                                        {(() => {
+                                          const draftContext = modelConfigs[id]?.contextWindow?.trim()
+                                          const contextLabel = formatContextLabel(
+                                            draftContext ||
+                                              (lookupModelsDev(id)?.context != null
+                                                ? String(lookupModelsDev(id)?.context)
+                                                : ''),
+                                          )
+                                          if (!contextLabel) return null
+                                          const titleValue =
+                                            draftContext || lookupModelsDev(id)?.context || ''
+                                          return (
+                                            <span
+                                              className={styles.chipMeta}
+                                              title={`上下文窗口 ${titleValue} tokens`}
+                                            >
+                                              {contextLabel}
+                                            </span>
+                                          )
+                                        })()}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </section>
                       ))}
                     </div>
                   )}
@@ -1952,49 +1991,6 @@ export function ProviderDialog({
                     </button>
                   </div>
                 </div>
-
-                {testing ? (
-                  <div className={styles.testResult} data-testing="true" role="status">
-                    <LoaderCircle size={12} className={styles.spin} aria-hidden="true" />
-                    <span>正在测试 {testingLabel}…</span>
-                  </div>
-                ) : testSummary ? (
-                  testSummary.kind === 'single' ? (
-                    <div
-                      className={styles.testResult}
-                      data-tone={testSummary.ok ? 'ok' : 'error'}
-                      role="status"
-                    >
-                      {testSummary.ok ? (
-                        <Check size={14} strokeWidth={2.2} aria-hidden="true" />
-                      ) : (
-                        <CircleX size={14} strokeWidth={2} aria-hidden="true" />
-                      )}
-                      <span>
-                        {testSummary.ok
-                          ? `${testSummary.model} 测试通过 · ${testSummary.latencyMs ?? 0} ms`
-                          : `${testSummary.model} 测试失败：${testSummary.error ?? '无响应'}`}
-                      </span>
-                    </div>
-                  ) : (
-                    <div
-                      className={styles.testResult}
-                      data-tone={testSummary.failed === 0 ? 'ok' : 'error'}
-                      role="status"
-                    >
-                      {testSummary.failed === 0 ? (
-                        <Check size={14} strokeWidth={2.2} aria-hidden="true" />
-                      ) : (
-                        <CircleX size={14} strokeWidth={2} aria-hidden="true" />
-                      )}
-                      <span>
-                        {testSummary.failed === 0
-                          ? `${testSummary.total} 个模型测试通过`
-                          : `测试完成：${testSummary.ok} 个可用，${testSummary.failed} 个失败`}
-                      </span>
-                    </div>
-                  )
-                ) : null}
               </section>
 
               <section className={`${styles.formSection} ${styles.advancedSection}`}>
@@ -2017,7 +2013,7 @@ export function ProviderDialog({
                   <span className={styles.sectionTitleGroup}>
                     <span className={styles.sectionTitle}>高级设置</span>
                     <HelpTip
-                      text="自定义请求头、额外请求体；模型映射在模型的右键「模型高级设置」中配置。"
+                      text="客户端标识、自定义请求头、额外请求体；模型映射在模型的右键「模型高级设置」中配置。"
                       label="高级设置说明"
                     />
                   </span>
@@ -2030,6 +2026,41 @@ export function ProviderDialog({
                 </div>
                 {advancedOpen ? (
                   <div className={styles.advancedBody} id="advancedBody">
+                    <div className={styles.advancedBlock}>
+                      <div className={styles.blockHead}>
+                        <span className={styles.blockTitle}>客户端标识</span>
+                      </div>
+                      <div
+                        className={styles.clientIdentityGrid}
+                        role="radiogroup"
+                        aria-label="客户端标识"
+                      >
+                        {CLIENT_IDENTITY_OPTIONS.map((option) => (
+                          <label
+                            key={option.value}
+                            className={`${styles.clientIdentityOption} ${
+                              clientIdentity === option.value ? styles.clientIdentityActive : ''
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="clientIdentity"
+                              value={option.value}
+                              checked={clientIdentity === option.value}
+                              onChange={() => setClientIdentity(option.value)}
+                            />
+                            <span className={styles.clientIdentityText}>
+                              <strong>{option.label}</strong>
+                              <em title={option.sample}>{option.sample}</em>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                      <p className={styles.clientIdentityHint}>
+                        透传时发送调用方 Agent 的 User-Agent；选择客户端时固定发送对应客户端的
+                        User-Agent。自定义请求头中的 User-Agent 优先。
+                      </p>
+                    </div>
                     <div className={styles.advancedBlock}>
                       <div className={styles.blockHead}>
                         <span className={styles.blockTitle}>自定义请求头</span>

@@ -3,9 +3,15 @@
 
 mod affinity;
 mod api;
+mod client_identity;
 mod error;
+mod favicon;
+mod plugin_bridge;
+mod plugins_api;
 mod probe;
+mod provider_plugins_api;
 mod proxy;
+mod security;
 mod subscription;
 mod upstream;
 
@@ -33,7 +39,11 @@ fn build_http_client(preferences: &PreferencesConfig) -> anyhow::Result<Client> 
     builder = match preferences.proxy_mode {
         ProxyMode::System => builder,
         ProxyMode::Off => builder.no_proxy(),
-        ProxyMode::Manual => builder.proxy(reqwest::Proxy::all(preferences.proxy_url.trim())?),
+        // Loopback (the local plugin bridge) never goes through the proxy.
+        ProxyMode::Manual => builder.proxy(
+            reqwest::Proxy::all(preferences.proxy_url.trim())?
+                .no_proxy(reqwest::NoProxy::from_string("localhost,127.0.0.1,::1")),
+        ),
     };
     Ok(builder.build()?)
 }
@@ -82,6 +92,15 @@ pub(crate) struct Inner {
     pub agent_home: PathBuf,
     /// Whether to honor CLAUDE_CONFIG_DIR / CODEX_HOME overrides (production only).
     pub agent_env_overrides: bool,
+    /// Installed 「供应商接入」 plugins (Bun provider host) and the plugin market.
+    pub plugins: antx_plugins::PluginManager,
+    /// Random path segment guarding the local plugin bridge
+    /// (`/__plugin_bridge/{bridge_token}/...`).
+    pub bridge_token: String,
+    /// Website favicon cache for API providers.
+    pub favicons: favicon::FaviconCache,
+    /// Outbound request protection (masking, placeholder restore, code egress).
+    pub security: Arc<security::SecurityEngine>,
 }
 
 impl AppState {
@@ -150,7 +169,12 @@ impl AppState {
             }
         };
 
-        Ok(Self {
+        let plugins = antx_plugins::PluginManager::new(vault_dir.clone());
+        plugins.init().await;
+        let favicons = favicon::FaviconCache::new(vault_dir.join("favicons"));
+        let security = Arc::new(security::SecurityEngine::load(&vault_dir));
+
+        let state = Self {
             inner: Arc::new(Inner {
                 config_store: store,
                 config: RwLock::new(config),
@@ -167,8 +191,27 @@ impl AppState {
                 refresh_locks: Mutex::new(HashMap::new()),
                 agent_home,
                 agent_env_overrides,
+                plugins,
+                bridge_token: uuid::Uuid::new_v4().simple().to_string(),
+                favicons,
+                security,
             }),
-        })
+        };
+        let scheduler = state.clone();
+        tokio::spawn(async move {
+            let mut wait = Duration::from_secs(120);
+            loop {
+                tokio::time::sleep(wait).await;
+                scheduler
+                    .inner
+                    .plugins
+                    .providers()
+                    .run_auto_checkins()
+                    .await;
+                wait = Duration::from_secs(30 * 60);
+            }
+        });
+        Ok(state)
     }
 
     pub async fn config_snapshot(&self) -> AppConfig {
@@ -270,6 +313,11 @@ pub fn router(state: AppState) -> Router {
     api::router(state)
 }
 
+/// Starts loading the built-in subscription provider host in the background.
+fn spawn_provider_start(state: &AppState) {
+    state.inner.plugins.kick_providers(&state.inner.http);
+}
+
 /// Binds and serves the gateway on `addr` until shutdown is signalled.
 pub async fn serve_listener(
     listener: tokio::net::TcpListener,
@@ -278,6 +326,7 @@ pub async fn serve_listener(
     if let Ok(addr) = listener.local_addr() {
         state.record_runtime_addr(addr).await;
     }
+    spawn_provider_start(&state);
     axum::serve(listener, router(state))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
@@ -295,6 +344,7 @@ pub async fn run_listener(
     if let Ok(addr) = listener.local_addr() {
         state.record_runtime_addr(addr).await;
     }
+    spawn_provider_start(&state);
     axum::serve(listener, router(state)).await?;
     Ok(())
 }
@@ -312,6 +362,7 @@ where
     let listener = tokio::net::TcpListener::bind((bind, port)).await?;
     let local_addr = listener.local_addr()?;
     state.record_runtime_addr(local_addr).await;
+    spawn_provider_start(&state);
     tokio::spawn(async move {
         if let Err(err) = axum::serve(listener, router(state))
             .with_graceful_shutdown(shutdown)

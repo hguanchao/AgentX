@@ -6,10 +6,10 @@ use antx_agents::{AgentContext, AgentInfo};
 use antx_auth::SubscriptionKind;
 use antx_config::{
     is_valid_provider_id, normalize_api_keys, AppConfig, AuthMode, CloseBehavior, ModelSettings,
-    PreferencesConfig, ProviderConfig, ProxyMode, PublicProvider, ReduceMotionMode,
+    PreferencesConfig, ProviderConfig, ProxyMode, PublicProvider, ReduceMotionMode, SecurityConfig,
 };
 use antx_core::ir::unique_models;
-use antx_core::Protocol;
+use antx_core::{ClientIdentity, Protocol};
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
@@ -43,11 +43,13 @@ pub fn router(state: AppState) -> Router {
                 .delete(delete_provider),
         )
         .route("/api/providers/{id}/enabled", patch(set_provider_enabled))
+        .route("/api/providers/{id}/favicon", get(get_provider_favicon))
         .route("/api/agents", get(list_agents))
         .route("/api/agents/{id}/connect", post(connect_agent))
         .route("/api/agents/{id}/model", post(set_agent_model))
         .route("/api/agents/{id}/disconnect", post(disconnect_agent))
         .route("/api/usage", get(get_usage).delete(clear_usage))
+        .route("/api/usage/requests", get(list_usage_requests))
         .route("/api/sessions", get(list_sessions))
         .route("/api/sessions/{agent}/{id}", get(get_session_detail))
         .route("/api/settings", get(get_settings).put(update_settings))
@@ -55,9 +57,13 @@ pub fn router(state: AppState) -> Router {
             "/api/preferences",
             get(get_preferences).put(update_preferences),
         )
+        .route("/api/security", get(get_security).put(update_security))
+        .route("/api/security/preview", post(preview_security))
         .route("/api/backup/export", post(export_backup))
         .route("/api/backup/import", post(import_backup));
     let api = subscription::add_routes(api);
+    let api = crate::plugins_api::add_routes(api);
+    let api = crate::provider_plugins_api::add_routes(api);
 
     let client = Router::new()
         .route("/v1/models", get(list_models))
@@ -80,6 +86,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(api)
         .merge(client)
+        .route("/__plugin_bridge/{*rest}", post(crate::plugin_bridge::handle_bridge))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(desktop_cors())
         .layer(TraceLayer::new_for_http())
@@ -266,6 +273,8 @@ pub struct ProviderInput {
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub extra_body: HashMap<String, Value>,
+    #[serde(default)]
+    pub client_identity: ClientIdentity,
 }
 
 fn default_enabled() -> bool {
@@ -322,6 +331,7 @@ async fn create_provider(
         accent: input.accent.unwrap_or_else(|| "#6E73F7".into()),
         headers: clean_headers(input.headers),
         extra_body: clean_extra_body(input.extra_body),
+        client_identity: input.client_identity,
     };
 
     let public = provider.to_public();
@@ -353,6 +363,7 @@ pub struct ProviderUpdate {
     pub accent: Option<String>,
     pub headers: Option<HashMap<String, String>>,
     pub extra_body: Option<HashMap<String, Value>>,
+    pub client_identity: Option<ClientIdentity>,
 }
 
 async fn update_provider(
@@ -454,9 +465,15 @@ async fn update_provider(
     if let Some(extra_body) = input.extra_body {
         provider.extra_body = clean_extra_body(extra_body);
     }
+    if let Some(client_identity) = input.client_identity {
+        provider.client_identity = client_identity;
+    }
 
     let public = provider.to_public();
     state.persist_config(cfg).await?;
+    if public.id != id {
+        state.inner.favicons.remove(&id).await;
+    }
     Ok(Json(public))
 }
 
@@ -481,6 +498,57 @@ async fn set_provider_enabled(
     Ok(Json(public))
 }
 
+#[derive(Debug, Deserialize)]
+struct FaviconQuery {
+    refresh: Option<String>,
+}
+
+/// Returns a provider's website icon, discovering and caching it on first use.
+async fn get_provider_favicon(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<FaviconQuery>,
+) -> Response {
+    let provider = {
+        let cfg = state.config_snapshot().await;
+        cfg.providers.into_iter().find(|provider| provider.id == id)
+    };
+    let Some(provider) = provider else {
+        return ApiError::not_found("未找到供应商").into_response();
+    };
+    let refresh = query
+        .refresh
+        .as_deref()
+        .is_some_and(|value| matches!(value, "1" | "true" | "yes"));
+    match state
+        .inner
+        .favicons
+        .get(&state.inner.http, &provider, refresh)
+        .await
+    {
+        Ok(icon) => {
+            let mut headers = HeaderMap::new();
+            if let Ok(value) = HeaderValue::from_str(&icon.content_type) {
+                headers.insert(header::CONTENT_TYPE, value);
+            }
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, max-age=3600"),
+            );
+            headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+            headers.insert(
+                "content-security-policy",
+                HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'"),
+            );
+            (headers, icon.bytes.as_ref().clone()).into_response()
+        }
+        Err(err) => {
+            tracing::debug!(provider = %provider.id, error = %err, "供应商网站图标获取失败");
+            ApiError::not_found("未获取到供应商网站图标").into_response()
+        }
+    }
+}
+
 async fn delete_provider(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -493,6 +561,7 @@ async fn delete_provider(
     cfg.providers.retain(|p| p.id != id);
     state.persist_config(cfg).await?;
     subscription::remove_provider_credentials(&state, &removed);
+    state.inner.favicons.remove(&removed.id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -516,6 +585,34 @@ async fn get_usage(
         .await
         .map_err(|e| ApiError::internal(e.to_string()))?;
     serde_json::to_value(summary)
+        .map(Json)
+        .map_err(|e| ApiError::internal(e.to_string()))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UsageRequestsQuery {
+    range: Option<String>,
+    tz_offset_minutes: Option<i32>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+async fn list_usage_requests(
+    State(state): State<AppState>,
+    Query(query): Query<UsageRequestsQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let range = antx_usage::UsageRange::parse(query.range.as_deref());
+    let tz_offset_minutes = query.tz_offset_minutes.unwrap_or(0);
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    let offset = query.offset.unwrap_or(0);
+    let page = state
+        .inner
+        .usage_store
+        .requests(range, now_ms(), tz_offset_minutes, limit, offset)
+        .await
+        .map_err(|e| ApiError::internal(format!("读取请求记录失败：{e}")))?;
+    serde_json::to_value(page)
         .map(Json)
         .map_err(|e| ApiError::internal(e.to_string()))
 }
@@ -630,7 +727,7 @@ async fn connect_agent(
 ) -> Result<Json<AgentInfo>, ApiError> {
     let cfg = state.config_snapshot().await;
     let ctx = agent_context(&state, &cfg).await;
-    let models = enabled_models(&cfg);
+    let models = enabled_models_with_plugins(&state, &cfg).await;
     Ok(Json(antx_agents::connect_agent_with_models(
         &ctx,
         &id,
@@ -646,7 +743,7 @@ async fn set_agent_model(
 ) -> Result<Json<AgentInfo>, ApiError> {
     let cfg = state.config_snapshot().await;
     let ctx = agent_context(&state, &cfg).await;
-    let models = enabled_models(&cfg);
+    let models = enabled_models_with_plugins(&state, &cfg).await;
     Ok(Json(antx_agents::connect_agent_with_models(
         &ctx,
         &id,
@@ -671,6 +768,84 @@ async fn get_settings(State(state): State<AppState>) -> Json<Value> {
 
 async fn get_preferences(State(state): State<AppState>) -> Json<PreferencesConfig> {
     Json(state.config_snapshot().await.preferences)
+}
+
+async fn get_security(State(state): State<AppState>) -> Json<SecurityConfig> {
+    Json(state.config_snapshot().await.security)
+}
+
+async fn update_security(
+    State(state): State<AppState>,
+    Json(mut input): Json<SecurityConfig>,
+) -> Result<Json<SecurityConfig>, ApiError> {
+    input.custom_words = input
+        .custom_words
+        .into_iter()
+        .map(|word| word.trim().to_string())
+        .filter(|word| !word.is_empty())
+        .collect();
+    input.custom_rules = input
+        .custom_rules
+        .into_iter()
+        .filter(|rule| !rule.kind.trim().is_empty() || !rule.prefix.trim().is_empty() || !rule.regex.trim().is_empty())
+        .map(|mut rule| {
+            rule.kind = rule.kind.trim().to_string();
+            rule.prefix = rule.prefix.trim().to_string();
+            rule.regex = rule.regex.trim().to_string();
+            rule
+        })
+        .collect();
+    input.allowlist = input
+        .allowlist
+        .into_iter()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect();
+    input.skipped_providers = input
+        .skipped_providers
+        .into_iter()
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty())
+        .collect();
+    crate::security::validate_security_config(&input).map_err(ApiError::bad_request)?;
+    let current = state.config_snapshot().await;
+    if current.security != input {
+        let mut next = current.clone();
+        next.security = input.clone();
+        state.persist_config(next).await?;
+    }
+    Ok(Json(input))
+}
+
+#[derive(Debug, Deserialize)]
+struct SecurityPreviewInput {
+    text: String,
+    #[serde(default)]
+    config: Option<SecurityConfig>,
+}
+
+async fn preview_security(
+    State(state): State<AppState>,
+    Json(input): Json<SecurityPreviewInput>,
+) -> Result<Json<Value>, ApiError> {
+    if input.text.chars().count() > 200_000 {
+        return Err(ApiError::bad_request("预览文本不能超过 20 万字"));
+    }
+    let config = match input.config {
+        Some(config) => {
+            crate::security::validate_security_config(&config).map_err(ApiError::bad_request)?;
+            config
+        }
+        None => state.config_snapshot().await.security,
+    };
+    let (output, record) = state.inner.security.preview(&config, &input.text);
+    Ok(Json(json!({
+        "output": output,
+        "masked": record.masked,
+        "warned": record.warned,
+        "blocked": record.blocked,
+        "hits": record.hits,
+    })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -978,6 +1153,7 @@ async fn fetch_provider_models(
         input.api_key.as_deref(),
         input.headers.as_ref(),
         input.extra_body.as_ref(),
+        input.client_identity,
     );
     let models = probe::fetch_models(
         &state.inner.http,
@@ -1001,6 +1177,7 @@ async fn test_provider_model(
         input.api_key.as_deref(),
         input.headers.as_ref(),
         input.extra_body.as_ref(),
+        input.client_identity,
     );
     let result = probe::test_model(
         &state.inner.http,
@@ -1025,6 +1202,7 @@ async fn detect_provider(
         input.api_key.as_deref(),
         input.headers.as_ref(),
         input.extra_body.as_ref(),
+        input.client_identity,
     );
     let result = probe::detect_protocol(
         &state.inner.http,
@@ -1076,11 +1254,31 @@ async fn settings_json(state: &AppState, cfg: &antx_config::AppConfig) -> Json<V
 
 async fn list_models(State(state): State<AppState>) -> Json<Value> {
     let cfg = state.config_snapshot().await;
-    let data: Vec<Value> = enabled_models(&cfg)
+    let names = enabled_models_with_plugins(&state, &cfg).await;
+    let data: Vec<Value> = names
         .into_iter()
         .map(|id| json!({ "id": id, "object": "model", "created": 0, "owned_by": "antx" }))
         .collect();
     Json(json!({ "object": "list", "data": data }))
+}
+
+/// 普通供应商模型 + 已登录插件供应商的虚拟模型（`供应商ID/模型ID`），
+/// 供 `/v1/models` 与内置 Agent 接入写入模型目录共用。
+async fn enabled_models_with_plugins(state: &AppState, cfg: &AppConfig) -> Vec<String> {
+    let plugin_providers = crate::plugin_bridge::virtual_providers(state).await;
+    enabled_models_with_plugin_providers(cfg, &plugin_providers)
+}
+
+fn enabled_models_with_plugin_providers(
+    cfg: &AppConfig,
+    plugin_providers: &[ProviderConfig],
+) -> Vec<String> {
+    let mut names = enabled_models(cfg);
+    for provider in plugin_providers.iter().filter(|provider| provider.enabled) {
+        names.extend(provider.models.iter().cloned());
+        names.extend(provider.model_map.keys().cloned());
+    }
+    unique_models(names)
 }
 
 fn enabled_models(cfg: &AppConfig) -> Vec<String> {
@@ -1122,6 +1320,69 @@ fn clean_model_settings(
         .filter(|(model_id, _)| !model_id.trim().is_empty())
         .map(|(model_id, value)| (model_id.trim().to_string(), value.normalized()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn provider_from_json(value: Value) -> ProviderConfig {
+        serde_json::from_value(value).expect("provider config")
+    }
+
+    #[test]
+    fn enabled_models_merges_logged_in_plugin_models() {
+        let cfg: AppConfig = serde_json::from_value(json!({
+            "providers": [
+                {
+                    "id": "plain",
+                    "name": "Plain",
+                    "protocol": "openai",
+                    "baseUrl": "https://example.test/v1",
+                    "enabled": true,
+                    "models": ["plain-model"],
+                    "modelMap": { "plain-alias": "plain-model" }
+                },
+                {
+                    "id": "disabled",
+                    "name": "Disabled",
+                    "protocol": "openai",
+                    "baseUrl": "https://example.test/v1",
+                    "enabled": false,
+                    "models": ["disabled-model"]
+                }
+            ]
+        }))
+        .expect("app config");
+        let plugins = vec![
+            provider_from_json(json!({
+                "id": "plugin-mock-chat",
+                "name": "Mock · Chat",
+                "protocol": "openai",
+                "baseUrl": "http://127.0.0.1:3426/__plugin_bridge/token/mock/chat/v1",
+                "enabled": true,
+                "models": ["mock/mock-chat"],
+                "modelMap": { "mock/mock-chat": "mock-chat" }
+            })),
+            provider_from_json(json!({
+                "id": "plugin-off-chat",
+                "name": "Off · Chat",
+                "protocol": "openai",
+                "baseUrl": "http://127.0.0.1:3426/__plugin_bridge/token/off/chat/v1",
+                "enabled": false,
+                "models": ["off/off-chat"]
+            })),
+        ];
+        let merged = enabled_models_with_plugin_providers(&cfg, &plugins);
+        assert_eq!(
+            merged,
+            vec![
+                "plain-model".to_string(),
+                "plain-alias".to_string(),
+                "mock/mock-chat".to_string()
+            ]
+        );
+    }
 }
 
 fn clean_headers(headers: HashMap<String, String>) -> HashMap<String, String> {

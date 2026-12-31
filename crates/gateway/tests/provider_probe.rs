@@ -33,6 +33,7 @@ fn saved_provider(id: &str, protocol: Protocol, base_url: &str) -> ProviderConfi
         accent: "#6E73F7".to_string(),
         headers: HashMap::new(),
         extra_body: HashMap::new(),
+        client_identity: Default::default(),
     }
 }
 
@@ -456,4 +457,79 @@ async fn detect_protocol_uses_catalogs_and_model_probe_fallback() {
     assert_eq!(results.len(), 3);
     assert!(results.iter().all(|r| r["ok"] == false));
     assert!(results[0]["error"].as_str().unwrap().contains("401"));
+}
+
+#[tokio::test]
+async fn fetch_models_merges_every_key_and_test_model_falls_back_to_next_key() {
+    let app = Router::new()
+        .route(
+            "/v1/models",
+            get(|req: Request| async move {
+                match req
+                    .headers()
+                    .get("authorization")
+                    .and_then(|value| value.to_str().ok())
+                {
+                    Some("Bearer sk-a") => axum::Json(json!({
+                        "data": [{ "id": "gpt-a" }, { "id": "gpt-image-1" }]
+                    }))
+                    .into_response(),
+                    Some("Bearer sk-b") => axum::Json(json!({
+                        "data": [{ "id": "gpt-a" }, { "id": "gpt-b" }]
+                    }))
+                    .into_response(),
+                    _ => unauthorized().await,
+                }
+            }),
+        )
+        .route(
+            "/v1/chat/completions",
+            post(|req: Request| async move {
+                if req
+                    .headers()
+                    .get("authorization")
+                    .and_then(|value| value.to_str().ok())
+                    != Some("Bearer sk-b")
+                {
+                    return unauthorized().await;
+                }
+                axum::Json(json!({
+                    "id": "chatcmpl-multi",
+                    "object": "chat.completion",
+                    "model": "gpt-b",
+                    "choices": [{ "index": 0, "message": { "role": "assistant", "content": "pong" }, "finish_reason": "stop" }]
+                }))
+                .into_response()
+            }),
+        );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let base = format!("http://{addr}/v1");
+    let mut provider = saved_provider("multi-key", Protocol::OpenAi, &base);
+    provider.api_keys = vec!["sk-a".to_string(), "sk-b".to_string()];
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![provider]).await;
+
+    let (status, body) = call(
+        &state,
+        Method::POST,
+        "/api/providers/models",
+        json!({ "id": "multi-key", "protocol": "openai", "baseUrl": base }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["models"], json!(["gpt-a", "gpt-image-1", "gpt-b"]));
+
+    let (status, body) = call(
+        &state,
+        Method::POST,
+        "/api/providers/test",
+        json!({ "id": "multi-key", "protocol": "openai", "baseUrl": base, "model": "gpt-b" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ok"], true, "{body}");
 }

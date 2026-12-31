@@ -1,10 +1,18 @@
-import { useId, useMemo } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Activity, Database, Gauge, Inbox, Layers, Timer } from 'lucide-react'
-import type { PublicProvider, UsageRange, UsageSummary } from '@/api/client'
+import {
+  fetchPluginProviders,
+  fetchUsageRequests,
+  type PluginProviderInfo,
+  type PublicProvider,
+  type UsageRange,
+  type UsageRecord,
+  type UsageSummary,
+} from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
 import { UsageHeatmapCard } from '@/components/UsageHeatmapCard'
+import { UsageRequestDetailDialog } from '@/components/UsageRequestDetailDialog'
 import { UsageTrendCard } from '@/components/UsageTrendCard'
-import { PROTOCOL_LABELS } from '@/constants/protocols'
 import {
   formatCompact,
   formatDuration,
@@ -12,6 +20,17 @@ import {
   formatShare,
   formatThroughput,
 } from '@/utils/usage'
+import {
+  estimateRequestCost,
+  formatCost,
+  formatRequestDateTime,
+  formatRequestDuration,
+  formatRequestSpeed,
+  formatRequestTime,
+  protocolLabel,
+  requestCacheHitRate,
+  requestProviderMeta,
+} from '@/utils/usageRequest'
 import styles from './UsageView.module.css'
 
 interface UsageViewProps {
@@ -35,26 +54,7 @@ const RANGE_EMPTY_TITLE: Record<UsageRange, string> = {
   all: '还没有请求记录',
 }
 
-interface ProviderRow {
-  providerId: string
-  name: string
-  protocol: PublicProvider['protocol'] | null
-  accent: string
-  removed: boolean
-  requests: number
-  successRequests: number
-  promptTokens: number
-  completionTokens: number
-  totalTokens: number
-  cacheReadTokens: number
-  cacheWriteTokens: number
-  successDurationMs: number
-  share: number
-  successRate: number
-  cacheHitRate: number
-  cacheWriteRate: number
-  avgDurationMs: number
-}
+const REQUEST_PAGE_SIZE = 50
 
 function MiniSparkline({
   values,
@@ -126,39 +126,94 @@ function MiniSparkline({
 }
 
 export function UsageView({ summary, providers, range, endpoint }: UsageViewProps) {
-  const rows = useMemo<ProviderRow[]>(() => {
-    const total = summary.totalTokens
-    return [...(summary.byProvider ?? [])]
-      .map((item) => {
-        const meta = providers.find((provider) => provider.id === item.providerId)
-        const successRequests = Math.min(item.requests, item.successRequests ?? item.requests)
-        const successDurationMs = item.successDurationMs ?? 0
-        const promptTokens = item.promptTokens
-        return {
-          providerId: item.providerId,
-          name: meta?.name ?? item.providerId,
-          protocol: meta?.protocol ?? null,
-          accent: meta?.accent ?? 'var(--txt-3)',
-          removed: !meta,
-          requests: item.requests,
-          successRequests,
-          promptTokens,
-          completionTokens: item.completionTokens,
-          totalTokens: item.totalTokens,
-          cacheReadTokens: item.cacheReadTokens,
-          cacheWriteTokens: item.cacheWriteTokens,
-          successDurationMs,
-          share: total > 0 ? (item.totalTokens / total) * 100 : 0,
-          successRate: item.requests > 0 ? (successRequests / item.requests) * 100 : 0,
-          cacheHitRate:
-            promptTokens > 0 ? Math.min(100, (item.cacheReadTokens / promptTokens) * 100) : 0,
-          cacheWriteRate:
-            promptTokens > 0 ? Math.min(100, (item.cacheWriteTokens / promptTokens) * 100) : 0,
-          avgDurationMs: successRequests > 0 ? successDurationMs / successRequests : 0,
+  const [pluginProviders, setPluginProviders] = useState<PluginProviderInfo[]>([])
+  const [requests, setRequests] = useState<UsageRecord[]>([])
+  const [requestTotal, setRequestTotal] = useState(0)
+  const [requestsLoading, setRequestsLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [requestsError, setRequestsError] = useState<string | null>(null)
+  const [requestReloadKey, setRequestReloadKey] = useState(0)
+  const [detailRecord, setDetailRecord] = useState<UsageRecord | null>(null)
+  const loadedRangeRef = useRef<UsageRange | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const catalog = await fetchPluginProviders()
+        if (!cancelled && catalog.state === 'ready') {
+          setPluginProviders(catalog.providers)
         }
+      } catch {
+        // 插件目录暂不可用时保持普通供应商映射。
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load()
+    }, 15_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const rangeChanged = loadedRangeRef.current !== range
+    loadedRangeRef.current = range
+    if (rangeChanged) {
+      setRequests([])
+      setRequestTotal(0)
+      setDetailRecord(null)
+    }
+    setRequestsLoading(true)
+    setRequestsError(null)
+    fetchUsageRequests(range, REQUEST_PAGE_SIZE, 0)
+      .then((page) => {
+        if (cancelled) return
+        setRequests(page.items)
+        setRequestTotal(page.total)
       })
-      .sort((a, b) => b.totalTokens - a.totalTokens || b.requests - a.requests)
-  }, [summary, providers])
+      .catch((error: unknown) => {
+        if (cancelled) return
+        const reason = error instanceof Error ? error.message : '未知错误'
+        setRequestsError(`请求列表加载失败：${reason}`)
+      })
+      .finally(() => {
+        if (!cancelled) setRequestsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [range, requestReloadKey, summary.totalRequests])
+
+  const handleLoadMore = async () => {
+    if (loadingMore) return
+    setLoadingMore(true)
+    setRequestsError(null)
+    try {
+      const page = await fetchUsageRequests(range, REQUEST_PAGE_SIZE, requests.length)
+      setRequests((prev) => {
+        const seen = new Set(prev.map((item) => `${item.timestampMs}-${item.providerId}`))
+        const appended = page.items.filter(
+          (item) => !seen.has(`${item.timestampMs}-${item.providerId}`),
+        )
+        return [...prev, ...appended]
+      })
+      setRequestTotal(page.total)
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : '未知错误'
+      setRequestsError(`加载更多请求失败：${reason}`)
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  const detailMeta = detailRecord
+    ? requestProviderMeta(detailRecord.providerId, providers, pluginProviders)
+    : null
+  const detailCost = detailRecord ? estimateRequestCost(detailRecord, providers) : null
 
   const successRequests = Math.min(
     summary.totalRequests,
@@ -206,8 +261,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
   )
 
   const heatmapHasActivity = (summary.heatmap ?? []).some((day) => day.requests > 0)
-  const hasAnyData =
-    summary.totalRequests > 0 || rows.length > 0 || heatmapHasActivity
+  const hasAnyData = summary.totalRequests > 0 || heatmapHasActivity
   const timeline = summary.timeline ?? []
   const heatmap = summary.heatmap ?? []
 
@@ -418,17 +472,37 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
               <div>
                 <div className={styles.titleRow}>
                   <h2 id="usage-table-title" className={styles.cardTitle}>
-                    供应商明细
+                    请求列表
                   </h2>
-                  <span className={styles.countPill}>{rows.length} 个供应商</span>
+                  <span className={styles.countPill}>{formatInteger(requestTotal)} 条</span>
                 </div>
                 <p className={styles.cardSub}>
-                  按总 Token 从高到低排序；成功率、平均耗时与输出速度仅统计成功（2xx）请求
+                  按时间倒序；点击任意一行查看请求详情，首字耗时仅统计流式请求
                 </p>
               </div>
             </div>
 
-            {rows.length === 0 ? (
+            {requestsLoading && requests.length === 0 ? (
+              <div className={styles.tableEmpty}>
+                <strong>加载请求列表</strong>
+                <p>正在读取用量记录</p>
+              </div>
+            ) : requests.length === 0 && requestsError ? (
+              <div className={styles.tableEmpty}>
+                <span className={styles.tableEmptyIcon} aria-hidden="true">
+                  <Inbox size={18} strokeWidth={1.7} />
+                </span>
+                <strong>{RANGE_EMPTY_TITLE[range]}</strong>
+                <p>{requestsError}</p>
+                <button
+                  type="button"
+                  className={styles.loadMoreBtn}
+                  onClick={() => setRequestReloadKey((key) => key + 1)}
+                >
+                  重试
+                </button>
+              </div>
+            ) : requests.length === 0 ? (
               <div className={styles.tableEmpty}>
                 <span className={styles.tableEmptyIcon} aria-hidden="true">
                   <Inbox size={18} strokeWidth={1.7} />
@@ -437,147 +511,222 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                 <p>上方热力图保留了历史活跃记录，切换时间范围可查看对应明细。</p>
               </div>
             ) : (
-              <div className={styles.tableScroll}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th scope="col" className={styles.rankCol}>
-                        #
-                      </th>
-                      <th scope="col">供应商</th>
-                      <th scope="col" className={styles.num}>
-                        请求
-                      </th>
-                      <th scope="col">总 Token</th>
-                      <th scope="col">缓存命中</th>
-                      <th scope="col" className={styles.num}>
-                        平均耗时
-                      </th>
-                      <th scope="col" className={styles.num}>
-                        输出速度
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row, index) => {
-                      const rowDuration = formatDuration(row.avgDurationMs)
-                      const rowThroughput = formatThroughput(
-                        row.completionTokens,
-                        row.successDurationMs,
-                      )
-                      return (
-                        <tr key={row.providerId}>
-                          <td className={styles.rankCell}>
-                            {String(index + 1).padStart(2, '0')}
-                          </td>
-                          <td>
-                            <div className={styles.providerCell}>
-                              <span
-                                className={styles.providerDot}
-                                style={{ background: row.accent }}
-                                aria-hidden="true"
-                              />
-                              <div className={styles.providerMeta}>
-                                <div className={styles.nameLine}>
-                                  <span className={styles.providerName} title={row.name}>
-                                    {row.name}
-                                  </span>
-                                  {row.removed ? (
-                                    <span className={styles.removed}>已删除</span>
-                                  ) : null}
-                                </div>
-                                <div className={styles.providerSub}>
-                                  {row.protocol ? (
-                                    <span className={styles.protocolPill}>
-                                      {PROTOCOL_LABELS[row.protocol]}
+              <>
+                <div className={styles.tableScroll}>
+                  <table className={`${styles.table} ${styles.reqTable}`}>
+                    <thead>
+                      <tr>
+                        <th scope="col">时间</th>
+                        <th scope="col">Agent</th>
+                        <th scope="col">请求模型</th>
+                        <th scope="col">供应商 · 账号</th>
+                        <th scope="col">实际模型</th>
+                        <th scope="col" className={styles.num}>
+                          输入（含缓存）
+                        </th>
+                        <th scope="col" className={styles.num}>
+                          输出
+                        </th>
+                        <th scope="col" className={styles.num}>
+                          缓存命中率
+                        </th>
+                        <th scope="col" className={styles.num}>
+                          费用
+                        </th>
+                        <th scope="col" className={styles.num}>
+                          首字耗时
+                        </th>
+                        <th scope="col" className={styles.num}>
+                          耗时
+                        </th>
+                        <th scope="col" className={styles.num}>
+                          速度
+                        </th>
+                        <th scope="col">状态</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {requests.map((record, index) => {
+                        const meta = requestProviderMeta(
+                          record.providerId,
+                          providers,
+                          pluginProviders,
+                        )
+                        const cost = estimateRequestCost(record, providers)
+                        const cacheRate = requestCacheHitRate(record)
+                        const success = record.status >= 200 && record.status < 300
+                        const protocol = protocolLabel(meta.protocol)
+                        return (
+                          <tr
+                            key={`${record.timestampMs}-${record.providerId}-${index}`}
+                            className={styles.reqRow}
+                            tabIndex={0}
+                            onClick={() => setDetailRecord(record)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault()
+                                setDetailRecord(record)
+                              }
+                            }}
+                            aria-label={`查看请求详情：${record.model}`}
+                          >
+                            <td
+                              className={styles.reqTime}
+                              title={formatRequestDateTime(record.timestampMs)}
+                            >
+                              {formatRequestTime(record.timestampMs)}
+                            </td>
+                            <td>
+                              {record.agent ? (
+                                <span className={styles.agentTag}>{record.agent}</span>
+                              ) : (
+                                <span className={styles.muted}>—</span>
+                              )}
+                            </td>
+                            <td className={styles.reqModel} title={record.model}>
+                              {record.model}
+                            </td>
+                            <td>
+                              <div className={styles.providerCell}>
+                                <span
+                                  className={styles.providerDot}
+                                  style={{ background: meta.accent }}
+                                  aria-hidden="true"
+                                />
+                                <div className={styles.reqProviderMeta}>
+                                  <div className={styles.reqProviderName} title={meta.name}>
+                                    <span>{meta.name}</span>
+                                    {meta.removed ? (
+                                      <span className={styles.removed}>已删除</span>
+                                    ) : null}
+                                  </div>
+                                  <div className={styles.reqProviderSub}>
+                                    {protocol ? (
+                                      <span className={styles.protocolPill}>{protocol}</span>
+                                    ) : null}
+                                    <span
+                                      className={styles.reqAccount}
+                                      title={record.account ?? undefined}
+                                    >
+                                      {record.account ?? '未记录账号'}
                                     </span>
-                                  ) : (
-                                    <span className={styles.mutedSmall}>协议未知</span>
-                                  )}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          </td>
-                          <td className={styles.num}>
-                            <div className={styles.cellMain}>
-                              {formatInteger(row.requests)}
-                            </div>
-                            <div className={styles.cellSub}>
-                              成功 {formatShare(row.successRate)} · 失败{' '}
-                              {formatInteger(Math.max(0, row.requests - row.successRequests))}
-                            </div>
-                          </td>
-                          <td className={styles.tokenCell}>
-                            <div className={styles.tokenTop}>
-                              <strong title={`${formatInteger(row.totalTokens)} Token`}>
-                                {formatCompact(row.totalTokens)}
-                              </strong>
-                              <span>{formatShare(row.share)}</span>
-                            </div>
-                            <div className={styles.shareTrack} aria-hidden="true">
-                              <i
-                                style={{
-                                  width: `${row.share > 0 ? Math.max(row.share, 2) : 0}%`,
-                                }}
-                              />
-                            </div>
-                            <div className={styles.cellSub}>
-                              输入 {formatCompact(row.promptTokens)} · 输出{' '}
-                              {formatCompact(row.completionTokens)}
-                            </div>
-                          </td>
-                          <td>
-                            {row.promptTokens > 0 ? (
-                              <>
-                                <div className={styles.cacheCellTop}>
-                                  <strong>{formatShare(row.cacheHitRate)}</strong>
-                                  <span>命中</span>
-                                </div>
-                                <div className={styles.cacheTrack} aria-hidden="true">
-                                  <i
-                                    className={styles.cacheReadFill}
-                                    style={{ width: `${row.cacheHitRate}%` }}
-                                  />
-                                  <i
-                                    className={styles.cacheWriteFill}
-                                    style={{ width: `${row.cacheWriteRate}%` }}
-                                  />
-                                </div>
-                                <div className={styles.cellSub}>
-                                  读 {formatCompact(row.cacheReadTokens)} · 写{' '}
-                                  {formatCompact(row.cacheWriteTokens)}
-                                </div>
-                              </>
-                            ) : (
-                              <span className={styles.muted}>—</span>
-                            )}
-                          </td>
-                          <td className={styles.num}>
-                            <span className={styles.metricNum}>{rowDuration.value}</span>
-                            <span className={styles.metricUnit}>{rowDuration.unit}</span>
-                            <div className={styles.cellSub}>成功请求均值</div>
-                          </td>
-                          <td className={styles.num}>
-                            {rowThroughput ? (
-                              <>
-                                <span className={styles.metricNum}>{rowThroughput.value}</span>
-                                <span className={styles.metricUnit}>{rowThroughput.unit}</span>
-                                <div className={styles.cellSub}>按总耗时估算</div>
-                              </>
-                            ) : (
-                              <span className={styles.muted}>—</span>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </td>
+                            <td className={styles.reqModel} title={record.upstreamModel}>
+                              {record.upstreamModel || '—'}
+                            </td>
+                            <td
+                              className={styles.num}
+                              title={`${formatInteger(record.promptTokens)} Token`}
+                            >
+                              {formatCompact(record.promptTokens)}
+                            </td>
+                            <td
+                              className={styles.num}
+                              title={`${formatInteger(record.completionTokens)} Token`}
+                            >
+                              {formatCompact(record.completionTokens)}
+                            </td>
+                            <td className={styles.num}>
+                              {cacheRate == null ? (
+                                <span className={styles.muted}>—</span>
+                              ) : (
+                                formatShare(cacheRate)
+                              )}
+                            </td>
+                            <td
+                              className={styles.num}
+                              title={cost ? '按当前模型价格估算' : '未配置模型价格'}
+                            >
+                              {cost ? (
+                                <span className={styles.costText}>{formatCost(cost.value)}</span>
+                              ) : (
+                                <span className={styles.muted}>—</span>
+                              )}
+                            </td>
+                            <td className={styles.num}>
+                              {record.firstTokenMs != null ? (
+                                formatRequestDuration(record.firstTokenMs)
+                              ) : (
+                                <span className={styles.muted}>
+                                  {record.stream ? '未记录' : '—'}
+                                </span>
+                              )}
+                            </td>
+                            <td className={styles.num}>
+                              {formatRequestDuration(record.durationMs)}
+                            </td>
+                            <td className={styles.num}>
+                              {formatRequestSpeed(record.completionTokens, record.durationMs)}
+                            </td>
+                            <td>
+                              <div className={styles.statusCell}>
+                                <span
+                                  className={`${styles.statusChip} ${
+                                    success ? styles.statusOk : styles.statusFail
+                                  }`}
+                                  title={record.error ?? `HTTP ${record.status}`}
+                                >
+                                  <i className={styles.statusDot} aria-hidden="true" />
+                                  {success ? '成功' : '失败'}
+                                </span>
+                                {record.security &&
+                                record.security.masked +
+                                  record.security.warned +
+                                  record.security.blocked >
+                                  0 ? (
+                                  <span
+                                    className={styles.protectionBadge}
+                                    title={(record.security.hits ?? [])
+                                      .map(
+                                        (hit) =>
+                                          `${hit.kind} × ${hit.count}（${hit.action}）`,
+                                      )
+                                      .join('\n')}
+                                  >
+                                    防护{' '}
+                                    {record.security.masked +
+                                      record.security.warned +
+                                      record.security.blocked}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className={styles.reqFooter}>
+                  <span className={styles.reqCount}>
+                    已显示 {formatInteger(requests.length)} / 共 {formatInteger(requestTotal)} 条
+                  </span>
+                  {requestsError ? <span className={styles.reqError}>{requestsError}</span> : null}
+                  {requests.length < requestTotal ? (
+                    <button
+                      type="button"
+                      className={styles.loadMoreBtn}
+                      onClick={handleLoadMore}
+                      disabled={loadingMore}
+                    >
+                      {loadingMore ? '加载中' : '加载更多'}
+                    </button>
+                  ) : null}
+                </div>
+              </>
             )}
           </section>
         </>
       )}
+      <UsageRequestDetailDialog
+        record={detailRecord}
+        meta={detailMeta}
+        cost={detailCost}
+        onClose={() => setDetailRecord(null)}
+      />
     </div>
   )
 }

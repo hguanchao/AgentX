@@ -33,6 +33,7 @@ fn provider(id: &str, base_url: &str) -> ProviderConfig {
         accent: "#6E73F7".to_string(),
         headers: HashMap::new(),
         extra_body: HashMap::new(),
+        client_identity: Default::default(),
     }
 }
 
@@ -577,4 +578,218 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid_settings}");
 }
 
+
+#[tokio::test]
+async fn proxy_uses_client_identity_passthrough_preset_and_custom_header() {
+    let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen_route = seen.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move |req: Request<Body>| {
+            let seen = seen_route.clone();
+            async move {
+                let ua = req
+                    .headers()
+                    .get(header::USER_AGENT)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                seen.lock().await.push(ua);
+                axum::Json(completion_json("hello"))
+            }
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![provider("p1", &base_url)]).await;
+    let key = state
+        .config_snapshot()
+        .await
+        .gateway
+        .api_key
+        .unwrap_or_default();
+
+    async fn proxy_call(state: &AppState, key: &str, ua: &str) -> StatusCode {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/v1/chat/completions")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::USER_AGENT, ua)
+            .body(Body::from(
+                json!({
+                    "model": "m",
+                    "messages": [{ "role": "user", "content": "hi" }]
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let response = antx_gateway::router(state.clone())
+            .oneshot(request)
+            .await
+            .unwrap();
+        let status = response.status();
+        let _ = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        status
+    }
+
+    // Default: forward the caller's own User-Agent.
+    assert_eq!(
+        proxy_call(&state, &key, "claude-cli/2.9.9 (external, cli)").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        seen.lock().await.last().map(String::as_str),
+        Some("claude-cli/2.9.9 (external, cli)")
+    );
+
+    // Fixed preset overrides the caller's User-Agent and survives API round-trips.
+    let (status, updated) = call_json(
+        &state,
+        Method::PUT,
+        "/api/providers/p1",
+        json!({ "clientIdentity": "codex" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["clientIdentity"], "codex");
+    assert_eq!(
+        proxy_call(&state, &key, "custom-caller/1.0").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        seen.lock().await.last().map(String::as_str),
+        antx_core::ClientIdentity::Codex.user_agent()
+    );
+
+    // An explicit custom User-Agent header takes precedence over the identity preset.
+    let (status, updated) = call_json(
+        &state,
+        Method::PUT,
+        "/api/providers/p1",
+        json!({ "headers": { "User-Agent": "custom-relay/1.0" } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(
+        proxy_call(&state, &key, "claude-cli/2.9.9 (external, cli)").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        seen.lock().await.last().map(String::as_str),
+        Some("custom-relay/1.0")
+    );
+}
 use axum::response::IntoResponse;
+
+#[tokio::test]
+async fn usage_records_capture_agent_account_and_stream_first_token() {
+    let sse = concat!(
+        "data: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"up-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"hi\"},\"finish_reason\":null}]}\n\n",
+        "data: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"up-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move |req: Request<Body>| async move {
+            let bytes = axum::body::to_bytes(req.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            if body.get("stream").and_then(Value::as_bool).unwrap_or(false) {
+                axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "text/event-stream")
+                    .body(Body::from(sse))
+                    .unwrap()
+                    .into_response()
+            } else {
+                axum::Json(completion_json("hello")).into_response()
+            }
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![provider("p1", &base_url)]).await;
+    let key = state
+        .config_snapshot()
+        .await
+        .gateway
+        .api_key
+        .unwrap_or_default();
+
+    let non_stream = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/chat/completions")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .header(header::USER_AGENT, "claude-cli/2.1.0")
+        .body(Body::from(
+            json!({
+                "model": "m",
+                "messages": [{ "role": "user", "content": "hi" }]
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let response = antx_gateway::router(state.clone())
+        .oneshot(non_stream)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let raw = tokio::fs::read_to_string(dir.path().join("usage.jsonl"))
+        .await
+        .unwrap();
+    let record: Value = serde_json::from_str(raw.lines().last().unwrap()).unwrap();
+    assert_eq!(record["agent"], "Claude Code");
+    assert_eq!(record["account"], "密钥 #1");
+    assert_eq!(record["stream"], false);
+    assert!(record.get("firstTokenMs").is_none());
+
+    let stream_request = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/chat/completions")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .header(header::USER_AGENT, "codex_cli_rs/0.1.0")
+        .body(Body::from(
+            json!({
+                "model": "m",
+                "stream": true,
+                "messages": [{ "role": "user", "content": "hi" }]
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let response = antx_gateway::router(state.clone())
+        .oneshot(stream_request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let mut stream_record: Option<Value> = None;
+    for _ in 0..40 {
+        let raw = tokio::fs::read_to_string(dir.path().join("usage.jsonl"))
+            .await
+            .unwrap();
+        if let Some(line) = raw.lines().last() {
+            let value: Value = serde_json::from_str(line).unwrap();
+            if value["stream"] == true {
+                stream_record = Some(value);
+                break;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let stream_record = stream_record.expect("stream usage record");
+    assert_eq!(stream_record["agent"], "Codex");
+    assert_eq!(stream_record["account"], "密钥 #1");
+    assert!(stream_record["firstTokenMs"].is_number());
+}

@@ -1,0 +1,24 @@
+[package]
+name = "antx-plugins"
+description = "AntX provider plugins: install Magpie «供应商接入» (OpenCode provider/auth) plugins and run them in the Bun host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["process"] }
+reqwest.workspace = true
+tracing.workspace = true
+sha2.workspace = true
+base64.workspace = true
+flate2 = "1"
+tar = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile.workspace = true

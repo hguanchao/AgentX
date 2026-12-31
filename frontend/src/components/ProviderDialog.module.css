@@ -60,6 +60,16 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--acc) 11%, var(--panel-2));
   color: var(--acc);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.avatar img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  border-radius: 5px;
 }
 
 .titleWrap {
@@ -734,10 +744,56 @@
 .modelGroups {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-height: 172px;
+  gap: 12px;
+  max-height: 220px;
   padding: 10px;
   overflow-y: auto;
+}
+
+.modelKindSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modelKindSection + .modelKindSection {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.modelKindHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modelKindLabel {
+  color: var(--txt-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.modelKindCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--hover-subtle);
+  color: var(--txt-3);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.modelFamilyList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 1px;
 }
 
 .modelGroup {
@@ -800,6 +856,19 @@
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
+.chipMeta {
+  flex: none;
+  color: var(--txt-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.modelChip[data-selected='true'] .chipMeta {
+  color: color-mix(in srgb, var(--acc) 66%, var(--txt-3));
+}
+
 .modelChip[data-selected='true'] {
   border-color: color-mix(in srgb, var(--acc) 38%, transparent);
   background: color-mix(in srgb, var(--acc) 9%, var(--panel));
@@ -813,27 +882,63 @@
   color: var(--on-acc);
 }
 
-.testDot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--txt-3);
-}
-
-.testDot[data-state='ok'] {
-  background: var(--acc-2);
-}
-
-.testDot[data-state='fail'] {
-  background: var(--rose);
-}
-
-.testDot[data-state='testing'] {
-  border: 1.5px solid var(--line-2);
-  border-top-color: var(--acc);
+.modelChip[data-test-state='testing'] .chipCheck,
+.modelChip[data-selected='true'][data-test-state='testing'] .chipCheck {
+  border-color: transparent;
   background: transparent;
-  animation: spin 0.8s linear infinite;
+  color: var(--acc);
+}
+
+.modelChip[data-test-state='fail'] {
+  border-color: color-mix(in srgb, var(--rose) 42%, var(--line-2));
+}
+
+.modelChip[data-test-state='fail'] .chipCheck {
+  border-color: var(--rose);
+  background: color-mix(in srgb, var(--rose) 12%, transparent);
+  color: var(--rose);
+}
+
+.modelChip[data-selected='true'][data-test-state='fail'] {
+  border-color: color-mix(in srgb, var(--rose) 42%, transparent);
+  background: color-mix(in srgb, var(--rose) 9%, var(--panel));
+  color: var(--rose);
+}
+
+.modelChip[data-selected='true'][data-test-state='fail'] .chipCheck {
+  border-color: var(--rose);
+  background: var(--rose);
+  color: var(--on-acc);
+}
+
+.modelChip[data-test-state='fail'] .chipMeta {
+  color: color-mix(in srgb, var(--rose) 66%, var(--txt-3));
+}
+
+.modelChip[data-test-state='ok'] {
+  border-color: color-mix(in srgb, var(--acc-2) 38%, var(--line-2));
+}
+
+.modelChip[data-test-state='ok'] .chipCheck {
+  border-color: var(--acc-2);
+  background: color-mix(in srgb, var(--acc-2) 12%, transparent);
+  color: var(--acc-2);
+}
+
+.modelChip[data-selected='true'][data-test-state='ok'] {
+  border-color: color-mix(in srgb, var(--acc-2) 42%, transparent);
+  background: color-mix(in srgb, var(--acc-2) 9%, var(--panel));
+  color: var(--acc-2);
+}
+
+.modelChip[data-selected='true'][data-test-state='ok'] .chipCheck {
+  border-color: var(--acc-2);
+  background: var(--acc-2);
+  color: var(--on-acc);
+}
+
+.modelChip[data-test-state='ok'] .chipMeta {
+  color: color-mix(in srgb, var(--acc-2) 66%, var(--txt-3));
 }
 
 .modelEmpty {
@@ -892,34 +997,6 @@
 .modelAddInput input::placeholder {
   color: var(--txt-3);
   font-family: var(--font-body);
-}
-
-.testResult {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: 6px;
-  margin-top: 9px;
-  padding: 5px 9px;
-  border: 1px solid color-mix(in srgb, var(--acc-2) 28%, var(--line));
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--acc-2) 8%, var(--panel));
-  color: var(--acc-2);
-  font-size: 11.5px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.testResult[data-testing='true'] {
-  border-color: var(--line);
-  background: var(--panel);
-  color: var(--txt-2);
-}
-
-.testResult[data-tone='error'] {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
-  color: var(--rose);
 }
 
 .advancedSection {
@@ -1665,4 +1742,75 @@
   .advancedBody {
     animation-duration: 0.01ms !important;
   }
+}
+
+.clientIdentityGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.clientIdentityOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.clientIdentityOption:hover {
+  border-color: var(--line-2);
+}
+
+.clientIdentityOption:focus-within {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.clientIdentityActive {
+  border-color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 7%, var(--bg));
+}
+
+.clientIdentityOption input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--acc);
+}
+
+.clientIdentityText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clientIdentityText strong {
+  color: var(--txt);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.clientIdentityText em {
+  overflow: hidden;
+  color: var(--txt-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-style: normal;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clientIdentityHint {
+  margin: 0;
+  color: var(--txt-3);
+  font-size: 11px;
+  line-height: 1.5;
 }

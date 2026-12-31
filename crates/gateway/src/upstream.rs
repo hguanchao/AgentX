@@ -1,11 +1,12 @@
 use std::convert::Infallible;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use antx_core::codec::{response_usage, StreamDecoder, StreamEncodeOptions, StreamEncoder};
 use antx_core::ir::{StreamEvent, Usage};
 use antx_core::routing::ProviderTarget;
 use antx_core::Protocol;
-use antx_usage::{UsageRecord, UsageStore};
+use antx_usage::{SecurityRecord, UsageRecord, UsageStore};
 use axum::body::Body;
 use axum::http::{header, StatusCode};
 use axum::response::Response;
@@ -15,6 +16,8 @@ use reqwest::Client;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_util::io::StreamReader;
+
+use crate::security::SecurityEngine;
 
 /// Timeout for connecting and receiving upstream response headers on streams.
 pub const STREAM_HEADER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -310,6 +313,10 @@ pub fn stream_same_protocol_passthrough(
     started: Instant,
     usage_store: UsageStore,
     gemini_json_array: bool,
+    agent: Option<String>,
+    account: Option<String>,
+    security: Option<SecurityRecord>,
+    security_engine: Arc<SecurityEngine>,
 ) -> Response {
     let byte_stream = response
         .bytes_stream()
@@ -319,10 +326,15 @@ pub fn stream_same_protocol_passthrough(
 
     tokio::spawn(async move {
         let mut decoder = StreamDecoder::for_protocol(protocol);
+        let mut restorer = security
+            .as_ref()
+            .is_some_and(|record| record.masked > 0)
+            .then(|| security_engine.stream_restorer());
         let mut usage = Usage::default();
         let mut saw_done = false;
         let mut json_first = true;
         let mut stream_error: Option<String> = None;
+        let mut first_token_ms: Option<u64> = None;
 
         loop {
             match lines.next_line().await {
@@ -351,16 +363,22 @@ pub fn stream_same_protocol_passthrough(
                             }
                         } else {
                             for ev in decoder.push_data(data) {
+                                if first_token_ms.is_none() && is_first_token_event(&ev) {
+                                    first_token_ms = Some(started.elapsed().as_millis() as u64);
+                                }
                                 if let StreamEvent::MessageDelta { usage: Some(u), .. } = ev {
                                     merge_ir_usage(&mut usage, u);
                                 }
                             }
                             if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(data) {
-                                let changed = rewrite_stream_event_model(
+                                let mut changed = rewrite_stream_event_model(
                                     protocol,
                                     &mut value,
                                     &requested_model,
                                 );
+                                if let Some(restorer) = restorer.as_mut() {
+                                    changed |= restorer.restore_json_value(&mut value, "");
+                                }
                                 if gemini_json_array {
                                     let json = if changed {
                                         serde_json::to_string(&value)
@@ -428,6 +446,9 @@ pub fn stream_same_protocol_passthrough(
 
         if stream_error.as_deref() != Some("client disconnected") {
             for ev in decoder.finish() {
+                if first_token_ms.is_none() && is_first_token_event(&ev) {
+                    first_token_ms = Some(started.elapsed().as_millis() as u64);
+                }
                 if let StreamEvent::MessageDelta { usage: Some(u), .. } = ev {
                     merge_ir_usage(&mut usage, u);
                 }
@@ -451,6 +472,10 @@ pub fn stream_same_protocol_passthrough(
             started,
             Some(usage),
             stream_error,
+            first_token_ms,
+            agent,
+            account,
+            security,
         )
         .await;
     });
@@ -485,6 +510,10 @@ pub struct StreamTranslateParams {
     pub usage_store: UsageStore,
     /// Gemini clients that did not ask for SSE expect a JSON array stream.
     pub gemini_json_array: bool,
+    pub agent: Option<String>,
+    pub account: Option<String>,
+    pub security: Option<SecurityRecord>,
+    pub security_engine: Arc<SecurityEngine>,
 }
 
 /// Converts upstream SSE into the client's inbound stream protocol via IR events.
@@ -497,6 +526,10 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
         started,
         usage_store,
         gemini_json_array,
+        agent,
+        account,
+        security,
+        security_engine,
     } = params;
 
     let byte_stream = response
@@ -513,10 +546,15 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
                 model: requested_model.clone(),
             },
         );
+        let mut restorer = security
+            .as_ref()
+            .is_some_and(|record| record.masked > 0)
+            .then(|| security_engine.stream_restorer());
 
         let mut usage = Usage::default();
         let mut stream_error: Option<String> = None;
         let mut json_first = true;
+        let mut first_token_ms: Option<u64> = None;
 
         macro_rules! deliver_frames {
             ($frames:expr) => {{
@@ -560,8 +598,16 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
                         if data.is_empty() {
                             continue;
                         }
-                        let events = decoder.push_data(data);
+                        let mut events = decoder.push_data(data);
+                        if let Some(restorer) = restorer.as_mut() {
+                            for ev in &mut events {
+                                restorer.restore_ir_event(ev);
+                            }
+                        }
                         for ev in &events {
+                            if first_token_ms.is_none() && is_first_token_event(ev) {
+                                first_token_ms = Some(started.elapsed().as_millis() as u64);
+                            }
                             if let antx_core::ir::StreamEvent::MessageDelta {
                                 usage: Some(u), ..
                             } = ev
@@ -571,6 +617,9 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
                         }
                         let mut frames = Vec::new();
                         for ev in events {
+                            if is_empty_restored_delta(&ev) {
+                                continue;
+                            }
                             frames.extend(encoder.push(&ev));
                         }
                         deliver_frames!(frames);
@@ -587,6 +636,9 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
         if stream_error.as_deref() != Some("client disconnected") {
             let tail_events = decoder.finish();
             for ev in &tail_events {
+                if first_token_ms.is_none() && is_first_token_event(ev) {
+                    first_token_ms = Some(started.elapsed().as_millis() as u64);
+                }
                 if let antx_core::ir::StreamEvent::MessageDelta { usage: Some(u), .. } = ev {
                     merge_ir_usage(&mut usage, *u);
                 }
@@ -616,6 +668,10 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
             started,
             Some(usage),
             stream_error,
+            first_token_ms,
+            agent,
+            account,
+            security,
         )
         .await;
     });
@@ -648,6 +704,25 @@ fn extract_frame_data(frame: &str) -> &str {
         .unwrap_or("")
 }
 
+/// 首个输出增量（文本、思考或工具参数）到达即视为首字。
+fn is_first_token_event(event: &StreamEvent) -> bool {
+    match event {
+        StreamEvent::TextDelta { text, .. } | StreamEvent::ThinkingDelta { text, .. } => {
+            !text.is_empty()
+        }
+        StreamEvent::ToolArgsDelta { json, .. } => !json.is_empty(),
+        _ => false,
+    }
+}
+
+fn is_empty_restored_delta(event: &StreamEvent) -> bool {
+    match event {
+        StreamEvent::TextDelta { text, .. } => text.is_empty(),
+        StreamEvent::ToolArgsDelta { json, .. } => json.is_empty(),
+        _ => false,
+    }
+}
+
 async fn record_stream_usage(
     store: &UsageStore,
     target: ProviderTarget,
@@ -655,6 +730,10 @@ async fn record_stream_usage(
     started: Instant,
     usage: Option<Usage>,
     stream_error: Option<String>,
+    first_token_ms: Option<u64>,
+    agent: Option<String>,
+    account: Option<String>,
+    security: Option<SecurityRecord>,
 ) {
     let u = usage.unwrap_or_default();
     let record = UsageRecord {
@@ -676,6 +755,10 @@ async fn record_stream_usage(
         cache_read_tokens: u.cache_read_tokens,
         cache_write_tokens: u.cache_write_tokens,
         error: stream_error.filter(|e| e != "client disconnected"),
+        agent,
+        account,
+        first_token_ms,
+        security,
     };
     if let Err(err) = store.append(&record).await {
         tracing::warn!(%err, "failed to persist stream usage record");

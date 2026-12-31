@@ -227,14 +227,17 @@ async fn usage_query_returns_timeline_and_53_week_heatmap() {
             "providerId": "p1",
             "model": "m",
             "upstreamModel": "m",
-            "stream": false,
+            "stream": true,
             "status": 200,
             "durationMs": 420,
             "promptTokens": 100,
             "completionTokens": 20,
             "totalTokens": 120,
             "cacheReadTokens": 30,
-            "cacheWriteTokens": 10
+            "cacheWriteTokens": 10,
+            "agent": "Claude Code",
+            "account": "user@example.com",
+            "firstTokenMs": 120
         }),
         serde_json::json!({
             "timestampMs": now_ms - 500,
@@ -283,6 +286,35 @@ async fn usage_query_returns_timeline_and_53_week_heatmap() {
         assert_eq!(usage["byProvider"][0]["successRequests"], 1);
         assert_eq!(usage["byProvider"][0]["successDurationMs"], 420);
     }
+
+    let (status, first_page) = send(
+        &state,
+        Request::get("/api/usage/requests?range=24h&tzOffsetMinutes=480&limit=1&offset=0")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first_page["total"], 2);
+    let first_items = first_page["items"].as_array().unwrap();
+    assert_eq!(first_items.len(), 1);
+    assert_eq!(first_items[0]["timestampMs"], now_ms - 500);
+    assert_eq!(first_items[0]["error"], "upstream failed");
+
+    let (status, second_page) = send(
+        &state,
+        Request::get("/api/usage/requests?range=24h&tzOffsetMinutes=480&limit=1&offset=1")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let second_items = second_page["items"].as_array().unwrap();
+    assert_eq!(second_items.len(), 1);
+    assert_eq!(second_items[0]["timestampMs"], now_ms - 1_000);
+    assert_eq!(second_items[0]["agent"], "Claude Code");
+    assert_eq!(second_items[0]["account"], "user@example.com");
+    assert_eq!(second_items[0]["firstTokenMs"], 120);
 }
 
 #[tokio::test]

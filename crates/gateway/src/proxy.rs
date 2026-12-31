@@ -8,7 +8,7 @@ use antx_core::codec::{
 use antx_core::ir::Request;
 use antx_core::routing::{select_provider, ProviderTarget};
 use antx_core::Protocol;
-use antx_usage::UsageRecord;
+use antx_usage::{SecurityRecord, UsageRecord};
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::affinity::{self, AffinityTarget};
+use crate::client_identity::{apply_client_identity, request_user_agent};
 use crate::subscription;
 use crate::upstream::{
     json_response, proxy_error_response, read_non_stream_body, rewrite_same_protocol_response,
@@ -26,18 +27,66 @@ use crate::upstream::{
 use crate::{now_ms, AppState};
 
 /// Entry for `POST /v1/chat/completions`.
-pub async fn openai_chat(State(state): State<AppState>, raw: Bytes) -> Response {
-    handle_proxy(state, Protocol::OpenAi, None, None, false, raw).await
+pub async fn openai_chat(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    raw: Bytes,
+) -> Response {
+    let agent = detect_agent(&headers);
+    let caller_user_agent = request_user_agent(&headers);
+    handle_proxy(
+        state,
+        Protocol::OpenAi,
+        None,
+        None,
+        false,
+        raw,
+        agent,
+        caller_user_agent,
+    )
+    .await
 }
 
 /// Entry for `POST /v1/responses`.
-pub async fn openai_responses(State(state): State<AppState>, raw: Bytes) -> Response {
-    handle_proxy(state, Protocol::Responses, None, None, false, raw).await
+pub async fn openai_responses(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    raw: Bytes,
+) -> Response {
+    let agent = detect_agent(&headers);
+    let caller_user_agent = request_user_agent(&headers);
+    handle_proxy(
+        state,
+        Protocol::Responses,
+        None,
+        None,
+        false,
+        raw,
+        agent,
+        caller_user_agent,
+    )
+    .await
 }
 
 /// Entry for `POST /v1/messages` (Anthropic Messages).
-pub async fn anthropic_messages(State(state): State<AppState>, raw: Bytes) -> Response {
-    handle_proxy(state, Protocol::Anthropic, None, None, false, raw).await
+pub async fn anthropic_messages(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    raw: Bytes,
+) -> Response {
+    let agent = detect_agent(&headers);
+    let caller_user_agent = request_user_agent(&headers);
+    handle_proxy(
+        state,
+        Protocol::Anthropic,
+        None,
+        None,
+        false,
+        raw,
+        agent,
+        caller_user_agent,
+    )
+    .await
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,6 +114,8 @@ pub async fn gemini_generate(
         .map(|s| s.contains("text/event-stream"))
         .unwrap_or(false);
     let sse_requested = stream_from_action && (params.alt.as_deref() == Some("sse") || accept_sse);
+    let agent = detect_agent(&headers);
+    let caller_user_agent = request_user_agent(&headers);
 
     handle_proxy(
         state,
@@ -73,6 +124,8 @@ pub async fn gemini_generate(
         Some(stream_from_action),
         sse_requested,
         raw,
+        agent,
+        caller_user_agent,
     )
     .await
 }
@@ -116,8 +169,10 @@ async fn handle_proxy(
     force_stream: Option<bool>,
     gemini_sse: bool,
     raw: Bytes,
+    agent: Option<String>,
+    caller_user_agent: Option<String>,
 ) -> Response {
-    let value: Value = match serde_json::from_slice(&raw) {
+    let mut value: Value = match serde_json::from_slice(&raw) {
         Ok(v) => v,
         Err(err) => {
             return proxy_error_response(
@@ -128,8 +183,27 @@ async fn handle_proxy(
         }
     };
 
-    let model_override_ref = model_override.as_deref();
-    let mut req: Request = match decode_request(inbound, &value, model_override_ref) {
+    // Magpie puts a Gemini request's model into its body too, so route
+    // decisions can read `body.model` like any API.
+    if inbound == Protocol::Gemini {
+        if let (Some(model), Some(obj)) = (model_override.as_deref(), value.as_object_mut()) {
+            obj.insert("model".to_string(), Value::String(model.to_string()));
+        }
+    }
+
+    let model_override_after: Option<String> = if inbound == Protocol::Gemini {
+        value
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|model| !model.is_empty())
+            .map(str::to_string)
+            .or_else(|| model_override.clone())
+    } else {
+        model_override.clone()
+    };
+
+    let mut req: Request = match decode_request(inbound, &value, model_override_after.as_deref()) {
         Ok(req) => req,
         Err(err) => {
             return proxy_error_response(inbound, StatusCode::BAD_REQUEST, &err.to_string())
@@ -156,7 +230,13 @@ async fn handle_proxy(
 
     let session_key = affinity::session_key(inbound, &value, &req);
 
-    let cfg = state.config_snapshot().await;
+    let mut cfg = state.config_snapshot().await;
+    // Provider plugins are ordinary providers here: their virtual configs
+    // point at the local plugin bridge on this gateway.
+    let plugin_providers = crate::plugin_bridge::virtual_providers(&state).await;
+    if !plugin_providers.is_empty() {
+        cfg.providers.extend(plugin_providers);
+    }
     let endpoints: Vec<_> = cfg.providers.iter().map(|p| p.to_endpoint()).collect();
     let request_timeout = Duration::from_secs(cfg.gateway.request_timeout_secs.max(5));
 
@@ -248,6 +328,31 @@ async fn handle_proxy(
     };
     apply_extra_body(&mut upstream_body, &target.provider.extra_body);
 
+    let wire_bytes = serde_json::to_vec(&upstream_body)
+        .map(|bytes| bytes.len())
+        .unwrap_or(0);
+    let security_record = match state.inner.security.inspect_request(
+        &cfg.security,
+        &target.provider.id,
+        &mut upstream_body,
+        wire_bytes,
+    ) {
+        crate::security::GuardOutcome::Allow(record) => record,
+        crate::security::GuardOutcome::Block { record, message } => {
+            record_blocked(
+                &state,
+                &target,
+                &requested_model,
+                req.stream,
+                &message,
+                &record,
+                agent.as_deref(),
+            )
+            .await;
+            return proxy_error_response(inbound, StatusCode::FORBIDDEN, &message);
+        }
+    };
+
     let wire_protocol = target.provider.protocol;
 
     if provider_cfg.auth_mode == AuthMode::Subscription {
@@ -280,6 +385,7 @@ async fn handle_proxy(
         };
         'accounts: for offset in 0..accounts.len() {
             let account = accounts[(start + offset) % accounts.len()];
+            let account_label = subscription_account_label(account);
             let mut token = match subscription::ensure_access_token(
                 &state,
                 &provider_cfg.id,
@@ -303,17 +409,24 @@ async fn handle_proxy(
             };
             let mut refreshed_once = false;
             loop {
-                let headers = subscription::subscription_request_headers(
+                let mut headers = subscription::subscription_request_headers(
                     kind,
                     &token,
                     &target.provider.headers,
                 );
+                apply_client_identity(
+                    &mut headers,
+                    &target.provider.headers,
+                    target.provider.client_identity,
+                    caller_user_agent.as_deref(),
+                );
+                let try_body = upstream_body.clone();
                 let started = Instant::now();
                 let response = match send_upstream(
                     &state.inner.http,
                     &url,
                     &headers,
-                    &upstream_body,
+                    &try_body,
                     req.stream,
                     request_timeout,
                 )
@@ -328,6 +441,9 @@ async fn handle_proxy(
                             &requested_model,
                             req.stream,
                             &failure,
+                            agent.as_deref(),
+                            Some(account_label.as_str()),
+                            security_record.clone(),
                         )
                         .await;
                         if failure.raw_status() == 401 && !refreshed_once {
@@ -392,6 +508,9 @@ async fn handle_proxy(
                         gemini_sse,
                         request_timeout,
                         started,
+                        agent: agent.clone(),
+                        account: Some(account_label.clone()),
+                        security: security_record.clone(),
                     },
                     response,
                 )
@@ -418,6 +537,9 @@ async fn handle_proxy(
                             &requested_model,
                             req.stream,
                             &failure,
+                            agent.as_deref(),
+                            Some(account_label.as_str()),
+                            security_record.clone(),
                         )
                         .await;
                         subscription::record_upstream_failure(
@@ -472,15 +594,24 @@ async fn handle_proxy(
     };
 
     'keys: for offset in 0..keys.len() {
-        let key = keys[(start + offset) % keys.len()];
-        let headers = wire_protocol.auth_headers_with(key, &target.provider.headers);
+        let key_index = (start + offset) % keys.len();
+        let key = keys[key_index];
+        let account_label = api_key_account_label(&state, &target.provider.id, key, key_index + 1);
+        let mut headers = wire_protocol.auth_headers_with(key, &target.provider.headers);
+        apply_client_identity(
+            &mut headers,
+            &target.provider.headers,
+            target.provider.client_identity,
+            caller_user_agent.as_deref(),
+        );
+        let try_body = upstream_body.clone();
         let started = Instant::now();
 
         let response = match send_upstream(
             &state.inner.http,
             &url,
             &headers,
-            &upstream_body,
+            &try_body,
             req.stream,
             request_timeout,
         )
@@ -495,6 +626,9 @@ async fn handle_proxy(
                     &requested_model,
                     req.stream,
                     &failure,
+                    agent.as_deref(),
+                    account_label.as_deref(),
+                    security_record.clone(),
                 )
                 .await;
                 if offset + 1 < keys.len() && should_try_next_key(&failure) {
@@ -525,6 +659,9 @@ async fn handle_proxy(
                 gemini_sse,
                 request_timeout,
                 started,
+                agent: agent.clone(),
+                account: account_label.clone(),
+                security: security_record.clone(),
             },
             response,
         )
@@ -549,6 +686,9 @@ async fn handle_proxy(
                     &requested_model,
                     req.stream,
                     &failure,
+                    agent.as_deref(),
+                    account_label.as_deref(),
+                    security_record.clone(),
                 )
                 .await;
                 if let Some(key) = &affinity_key {
@@ -576,6 +716,9 @@ struct SuccessContext<'a> {
     gemini_sse: bool,
     request_timeout: Duration,
     started: Instant,
+    agent: Option<String>,
+    account: Option<String>,
+    security: Option<SecurityRecord>,
 }
 
 async fn finalize_success(
@@ -592,10 +735,13 @@ async fn finalize_success(
         gemini_sse,
         request_timeout,
         started,
+        agent,
+        account,
+        security,
     } = ctx;
     if req.stream {
-        if is_passthrough {
-            return Ok(stream_same_protocol_passthrough(
+        let response = if is_passthrough {
+            stream_same_protocol_passthrough(
                 response,
                 target.provider.protocol,
                 requested_model.to_string(),
@@ -603,23 +749,34 @@ async fn finalize_success(
                 started,
                 state.inner.usage_store.clone(),
                 inbound == Protocol::Gemini && !gemini_sse,
-            ));
-        }
-        return Ok(stream_translated(
-            response,
-            StreamTranslateParams {
-                upstream_protocol: target.provider.protocol,
-                inbound_protocol: inbound,
-                requested_model: requested_model.to_string(),
-                target: target.clone(),
-                started,
-                usage_store: state.inner.usage_store.clone(),
-                gemini_json_array: inbound == Protocol::Gemini && !gemini_sse,
-            },
-        ));
+                agent,
+                account,
+                security,
+                state.inner.security.clone(),
+            )
+        } else {
+            stream_translated(
+                response,
+                StreamTranslateParams {
+                    upstream_protocol: target.provider.protocol,
+                    inbound_protocol: inbound,
+                    requested_model: requested_model.to_string(),
+                    target: target.clone(),
+                    started,
+                    usage_store: state.inner.usage_store.clone(),
+                    gemini_json_array: inbound == Protocol::Gemini && !gemini_sse,
+                    agent,
+                    account,
+                    security,
+                    security_engine: state.inner.security.clone(),
+                },
+            )
+        };
+        return Ok(response);
     }
 
     let bytes = read_non_stream_body(response, request_timeout).await?;
+    let bytes = state.inner.security.restore_json_bytes(&bytes);
     if is_passthrough {
         let (rewritten, usage) =
             rewrite_same_protocol_response(&bytes, target.provider.protocol, requested_model);
@@ -629,6 +786,9 @@ async fn finalize_success(
             started,
             requested_model,
             usage.unwrap_or_default(),
+            agent.as_deref(),
+            account.as_deref(),
+            security,
         )
         .await;
         let body = rewritten.unwrap_or_else(|| bytes.to_vec());
@@ -649,9 +809,32 @@ async fn finalize_success(
     match decoded {
         Ok(ir_resp) => {
             let usage = ir_resp.usage;
-            record_success(state, target, started, requested_model, usage).await;
+            record_success(
+                state,
+                target,
+                started,
+                requested_model,
+                usage,
+                agent.as_deref(),
+                account.as_deref(),
+                security,
+            )
+            .await;
             let out = encode_response(inbound, &ir_resp, requested_model);
-            Ok(json_response(StatusCode::OK, &out))
+            let bytes = serde_json::to_vec(&out)
+                .map_err(|_| UpstreamFailure::Transport {
+                    message: "failed to serialize response".into(),
+                    timeout: false,
+                })?;
+            let response = Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(bytes))
+                .map_err(|_| UpstreamFailure::Transport {
+                    message: "failed to build response".into(),
+                    timeout: false,
+                })?;
+            Ok(response)
         }
         Err(err_msg) => Err(UpstreamFailure::Transport {
             message: format!("upstream returned undecodable response: {err_msg}"),
@@ -727,12 +910,48 @@ fn supports_openai_prompt_cache_key(provider: &antx_core::routing::ProviderEndpo
     }
 }
 
+async fn record_blocked(
+    state: &AppState,
+    target: &ProviderTarget,
+    requested_model: &str,
+    stream: bool,
+    message: &str,
+    security: &SecurityRecord,
+    agent: Option<&str>,
+) {
+    let record = UsageRecord {
+        timestamp_ms: now_ms(),
+        provider_id: target.provider.id.clone(),
+        model: requested_model.to_string(),
+        upstream_model: target.upstream_model.clone(),
+        stream,
+        status: StatusCode::FORBIDDEN.as_u16(),
+        duration_ms: 0,
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        total_tokens: 0,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        error: Some(message.to_string()),
+        agent: agent.map(str::to_string),
+        account: None,
+        first_token_ms: None,
+        security: Some(security.clone()),
+    };
+    if let Err(err) = state.inner.usage_store.append(&record).await {
+        tracing::warn!(%err, "failed to persist blocked usage record");
+    }
+}
+
 async fn record_success(
     state: &AppState,
     target: &ProviderTarget,
     started: Instant,
     requested_model: &str,
     usage: antx_core::ir::Usage,
+    agent: Option<&str>,
+    account: Option<&str>,
+    security: Option<SecurityRecord>,
 ) {
     let record = UsageRecord {
         timestamp_ms: now_ms(),
@@ -748,6 +967,10 @@ async fn record_success(
         cache_read_tokens: usage.cache_read_tokens,
         cache_write_tokens: usage.cache_write_tokens,
         error: None,
+        agent: agent.map(str::to_string),
+        account: account.map(str::to_string),
+        first_token_ms: None,
+        security,
     };
     if let Err(err) = state.inner.usage_store.append(&record).await {
         tracing::warn!(%err, "failed to persist usage record");
@@ -761,6 +984,9 @@ async fn record_failure(
     requested_model: &str,
     stream: bool,
     failure: &UpstreamFailure,
+    agent: Option<&str>,
+    account: Option<&str>,
+    security: Option<SecurityRecord>,
 ) {
     tracing::warn!(provider = %target.provider.id, error = %failure.summary(), "upstream attempt failed");
     let record = UsageRecord {
@@ -777,8 +1003,84 @@ async fn record_failure(
         cache_read_tokens: 0,
         cache_write_tokens: 0,
         error: Some(failure.error_message()),
+        agent: agent.map(str::to_string),
+        account: account.map(str::to_string),
+        first_token_ms: None,
+        security,
     };
     if let Err(err) = state.inner.usage_store.append(&record).await {
         tracing::warn!(%err, "failed to persist failure usage record");
     }
+}
+
+/// 从请求头识别调用方 Agent，写入请求记录供用量页展示。
+fn detect_agent(headers: &HeaderMap) -> Option<String> {
+    let ua = headers
+        .get(header::USER_AGENT)?
+        .to_str()
+        .ok()?
+        .to_ascii_lowercase();
+    let rules: [(&str, &str); 10] = [
+        ("claude-cli", "Claude Code"),
+        ("claude-code", "Claude Code"),
+        ("codex", "Codex"),
+        ("gemini-cli", "Gemini CLI"),
+        ("gemini", "Gemini CLI"),
+        ("qoder", "Qoder"),
+        ("zcode", "ZCode"),
+        ("workbuddy", "WorkBuddy"),
+        ("pi-coding-agent", "Pi"),
+        ("opencode", "OpenCode"),
+    ];
+    rules
+        .iter()
+        .find(|(needle, _)| ua.contains(needle))
+        .map(|(_, name)| (*name).to_string())
+}
+
+fn subscription_account_label(account: &antx_config::AccountConfig) -> String {
+    account
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            let label = account.label.trim();
+            (!label.is_empty()).then(|| label.to_string())
+        })
+        .unwrap_or_else(|| account.id.clone())
+}
+
+fn api_key_account_label(
+    state: &AppState,
+    provider_id: &str,
+    key: &str,
+    key_number: usize,
+) -> Option<String> {
+    if key.is_empty() {
+        return None;
+    }
+    if provider_id.starts_with("plugin-") {
+        let catalog = state.inner.plugins.providers().catalog();
+        for provider in &catalog.providers {
+            let prefix = format!("plugin-{}-", provider.id);
+            if !provider_id.starts_with(&prefix) {
+                continue;
+            }
+            if let Some(account) = provider.accounts.iter().find(|account| account.key == key) {
+                let label = [
+                    account.label.trim(),
+                    account.account_id.trim(),
+                    account.key.trim(),
+                ]
+                .into_iter()
+                .find(|value| !value.is_empty());
+                if let Some(label) = label {
+                    return Some(label.to_string());
+                }
+            }
+        }
+    }
+    Some(format!("密钥 #{key_number}"))
 }

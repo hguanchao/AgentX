@@ -52,6 +52,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [providerDialogOpen, setProviderDialogOpen] = useState(false)
   const [editingProvider, setEditingProvider] = useState<PublicProvider | null>(null)
+  const [providersViewHasAny, setProvidersViewHasAny] = useState(false)
   const [maximized, setMaximized] = useState(false)
   const { mode: themeMode, setMode: setThemeMode } = useThemeMode()
   const { configure: configureToast } = useToast()
@@ -285,7 +286,7 @@ export default function App() {
             <p className={styles.pageSub}>{meta.subtitle}</p>
           </div>
 
-          {activeView === 'providers' && providers.length > 0 ? (
+          {activeView === 'providers' && (providers.length > 0 || providersViewHasAny) ? (
             <button type="button" className={styles.addBtn} onClick={openAddProvider}>
               <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
               添加供应商
@@ -326,6 +327,7 @@ export default function App() {
               onEdit={openEditProvider}
               onAdd={openAddProvider}
               onChanged={refreshAll}
+              onHasProvidersChange={setProvidersViewHasAny}
             />
           )}
 

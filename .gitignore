@@ -14,3 +14,5 @@ frontend/dist/
 # Misc
 .DS_Store
 Thumbs.db
+# Local build target override (.cargo/config.toml)
+.cargo/

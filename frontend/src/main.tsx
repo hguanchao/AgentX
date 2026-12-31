@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from '@/App'
 import { ToastProvider } from '@/components/Toast'
+import { loadModelsDevCatalog } from '@/utils/modelsDev'
 import '@/styles/tokens.css'
 import '@/styles/global.css'
 
@@ -10,10 +11,12 @@ if (!container) {
   throw new Error('Root element #root not found')
 }
 
-createRoot(container).render(
-  <StrictMode>
-    <ToastProvider>
-      <App />
-    </ToastProvider>
-  </StrictMode>,
-)
+void loadModelsDevCatalog().finally(() => {
+  createRoot(container).render(
+    <StrictMode>
+      <ToastProvider>
+        <App />
+      </ToastProvider>
+    </StrictMode>,
+  )
+})

@@ -859,6 +859,7 @@ async fn complete_account_binding(
                     accent: preset.accent.to_string(),
                     headers: HashMap::new(),
                     extra_body: HashMap::new(),
+                    client_identity: antx_core::ClientIdentity::Passthrough,
                 });
                 id
             }

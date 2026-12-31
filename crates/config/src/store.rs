@@ -44,6 +44,101 @@ pub enum ReduceMotionMode {
     Off,
 }
 
+/// What AntX does when a protected value is found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SecurityAction {
+    #[default]
+    Mask,
+    Warn,
+    Block,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityRule {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub prefix: String,
+    #[serde(default)]
+    pub regex: String,
+}
+
+fn security_default_true() -> bool {
+    true
+}
+
+fn default_code_action() -> SecurityAction {
+    SecurityAction::Warn
+}
+
+fn default_code_max_files() -> u32 {
+    50
+}
+
+fn default_code_max_bytes() -> u64 {
+    2 * 1024 * 1024
+}
+
+/// Outbound request protection applied before requests leave AntX.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "security_default_true", rename = "maskSecrets")]
+    pub protect_secrets: bool,
+    #[serde(default = "security_default_true", rename = "maskPersonal")]
+    pub protect_personal: bool,
+    #[serde(default = "security_default_true", rename = "maskCode")]
+    pub protect_code: bool,
+    #[serde(default)]
+    pub secrets_action: SecurityAction,
+    #[serde(default)]
+    pub personal_action: SecurityAction,
+    #[serde(default = "default_code_action")]
+    pub code_action: SecurityAction,
+    #[serde(default)]
+    pub custom_words: Vec<String>,
+    #[serde(default)]
+    pub words_any_case: bool,
+    #[serde(default)]
+    pub words_whole: bool,
+    #[serde(default)]
+    pub custom_rules: Vec<SecurityRule>,
+    #[serde(default)]
+    pub allowlist: Vec<String>,
+    #[serde(default)]
+    pub skipped_providers: Vec<String>,
+    #[serde(default = "default_code_max_files")]
+    pub code_max_files: u32,
+    #[serde(default = "default_code_max_bytes")]
+    pub code_max_bytes: u64,
+}
+
+impl Default for SecurityConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            protect_secrets: true,
+            protect_personal: true,
+            protect_code: true,
+            secrets_action: SecurityAction::Mask,
+            personal_action: SecurityAction::Mask,
+            code_action: SecurityAction::Warn,
+            custom_words: Vec::new(),
+            words_any_case: false,
+            words_whole: false,
+            custom_rules: Vec::new(),
+            allowlist: Vec::new(),
+            skipped_providers: Vec::new(),
+            code_max_files: default_code_max_files(),
+            code_max_bytes: default_code_max_bytes(),
+        }
+    }
+}
+
 /// Desktop preferences persisted alongside gateway configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +193,8 @@ pub struct AppConfig {
     pub providers: Vec<ProviderConfig>,
     #[serde(default)]
     pub preferences: PreferencesConfig,
+    #[serde(default)]
+    pub security: SecurityConfig,
 }
 
 fn default_version() -> u32 {
@@ -111,6 +208,7 @@ impl Default for AppConfig {
             gateway: GatewayConfig::default(),
             providers: Vec::new(),
             preferences: PreferencesConfig::default(),
+            security: SecurityConfig::default(),
         }
     }
 }
@@ -320,6 +418,7 @@ mod tests {
             accent: "#6E73F7".into(),
             headers: HashMap::new(),
             extra_body: HashMap::new(),
+            client_identity: antx_core::ClientIdentity::Passthrough,
         }
     }
 

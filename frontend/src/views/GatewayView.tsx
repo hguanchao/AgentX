@@ -8,7 +8,9 @@ import {
   X,
 } from 'lucide-react'
 import {
+  fetchPluginProviders,
   updateSettings,
+  type PluginProviderInfo,
   type PublicProvider,
   type SettingsPayload,
 } from '@/api/client'
@@ -199,6 +201,29 @@ export function GatewayView({
   const [lang, setLang] = useState<SnippetLang>('curl')
   const [selectedModel, setSelectedModel] = useState('')
   const [query, setQuery] = useState('')
+  const [pluginProviders, setPluginProviders] = useState<PluginProviderInfo[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const catalog = await fetchPluginProviders()
+        if (!cancelled && catalog.state === 'ready') {
+          setPluginProviders(catalog.providers)
+        }
+      } catch {
+        // 插件目录不可用时只展示普通供应商模型。
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load()
+    }, 15_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [])
 
   const [bindDraft, setBindDraft] = useState(settings?.bind ?? '127.0.0.1')
   const [portDraft, setPortDraft] = useState(String(settings?.port ?? 3426))
@@ -241,8 +266,30 @@ export function GatewayView({
         })
       }
     }
+    const pluginProtocols: Record<string, Protocol> = {
+      anthropic: 'anthropic',
+      responses: 'responses',
+      chat: 'openai',
+    }
+    for (const provider of pluginProviders) {
+      if (!provider.signedIn || provider.accounts.length === 0) continue
+      for (const model of provider.models) {
+        const protocol = pluginProtocols[model.protocol]
+        if (!protocol) continue
+        const id = `${provider.id}/${model.id}`
+        if (seen.has(id)) continue
+        seen.add(id)
+        out.push({
+          id,
+          providerId: `plugin-${provider.id}-${model.protocol}`,
+          providerName: provider.name,
+          protocol,
+          alias: false,
+        })
+      }
+    }
     return out
-  }, [providers])
+  }, [pluginProviders, providers])
 
   useEffect(() => {
     if (!models.some((item) => item.id === selectedModel)) {

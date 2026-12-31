@@ -1,0 +1,668 @@
+//! Local bridge that turns plugin providers into ordinary AntX providers.
+//!
+//! [`virtual_providers`] builds one virtual [`ProviderConfig`] per plugin
+//! provider and AntX protocol (Anthropic / Responses / Chat). Their
+//! `base_url` points at `/__plugin_bridge/{token}/{provider}/{protocol}/v1`
+//! on the local gateway; requests AntX generates normally are forwarded by
+//! [`handle_bridge`] through the provider plugin host's streaming `fetch`.
+
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use antx_config::ProviderConfig;
+use antx_core::Protocol;
+use antx_plugins::provider::{
+    model_protocol, npm_base, HostMessage, PluginProtocol, ProviderHost, ProviderModelView,
+    ProviderView,
+};
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use base64::Engine as _;
+use futures_util::Stream;
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+
+use crate::AppState;
+
+const BRIDGE_PREFIX: &str = "/__plugin_bridge";
+
+fn antx_protocol(proto: PluginProtocol) -> Protocol {
+    match proto {
+        PluginProtocol::Anthropic => Protocol::Anthropic,
+        PluginProtocol::Responses => Protocol::Responses,
+        PluginProtocol::Chat => Protocol::OpenAi,
+    }
+}
+
+fn protocol_label(proto: PluginProtocol) -> &'static str {
+    match proto {
+        PluginProtocol::Anthropic => "Anthropic",
+        PluginProtocol::Responses => "Responses",
+        PluginProtocol::Chat => "Chat",
+    }
+}
+
+fn protocol_from_segment(segment: &str) -> Option<PluginProtocol> {
+    match segment {
+        "anthropic" => Some(PluginProtocol::Anthropic),
+        "responses" => Some(PluginProtocol::Responses),
+        "chat" => Some(PluginProtocol::Chat),
+        _ => None,
+    }
+}
+
+fn loopback_host(bind: &str) -> String {
+    let bind = bind.trim();
+    if bind.is_empty() || bind == "0.0.0.0" || bind == "::" {
+        return "127.0.0.1".to_string();
+    }
+    if bind.contains(':') && !bind.starts_with('[') {
+        return format!("[{bind}]");
+    }
+    bind.to_string()
+}
+
+/// Groups a plugin provider's models by the AntX protocol they are served
+/// on, primary protocol first, keeping the host's model order in each group.
+fn provider_groups(provider: &ProviderView) -> Vec<(PluginProtocol, Vec<&ProviderModelView>)> {
+    let primary = model_protocol(&ProviderModelView {
+        npm: provider.npm.clone(),
+        ..Default::default()
+    })
+    .unwrap_or(PluginProtocol::Chat);
+    let mut order = vec![
+        PluginProtocol::Anthropic,
+        PluginProtocol::Responses,
+        PluginProtocol::Chat,
+    ];
+    order.sort_by_key(|proto| u8::from(*proto != primary));
+    let mut groups = Vec::new();
+    for proto in order {
+        let models: Vec<&ProviderModelView> = provider
+            .models
+            .iter()
+            .filter(|model| model.protocol == proto.as_str())
+            .collect();
+        if !models.is_empty() {
+            groups.push((proto, models));
+        }
+    }
+    groups
+}
+
+fn virtual_provider_id(provider_id: &str, proto: PluginProtocol) -> String {
+    format!("plugin-{provider_id}-{}", proto.as_str())
+}
+
+/// Virtual providers for every provider plugin currently loaded, ready to be
+/// appended to `AppConfig::providers` for routing and model listing.
+pub(crate) async fn virtual_providers(state: &AppState) -> Vec<ProviderConfig> {
+    let catalog = state.inner.plugins.providers().catalog();
+    if catalog.state != "ready" || catalog.providers.is_empty() {
+        return Vec::new();
+    }
+    let cfg = state.config_snapshot().await;
+    let runtime = state.runtime_snapshot().await;
+    let (bind, port) = match runtime {
+        Some(runtime) => (runtime.bind, runtime.port),
+        None => (cfg.gateway.bind.clone(), cfg.gateway.port),
+    };
+    if port == 0 {
+        return Vec::new();
+    }
+    let host = loopback_host(&bind);
+    let token = state.inner.bridge_token.as_str();
+    let root = format!("http://{host}:{port}{BRIDGE_PREFIX}/{token}");
+
+    let mut out = Vec::new();
+    for provider in &catalog.providers {
+        let account_keys: Vec<String> = provider
+            .accounts
+            .iter()
+            .map(|account| account.key.clone())
+            .filter(|key| !key.trim().is_empty())
+            .collect();
+        // 未登录账号前不生成虚拟 Provider：模型不进入 /v1/models、Agent 可选列表与路由。
+        if !provider.signed_in || account_keys.is_empty() {
+            continue;
+        }
+        let groups = provider_groups(provider);
+        let multi = groups.len() > 1;
+        for (proto, models) in groups {
+            let mut model_names = Vec::new();
+            let mut model_map = std::collections::HashMap::new();
+            let mut model_settings = std::collections::HashMap::new();
+            for model in models {
+                if !model.selected {
+                    continue;
+                }
+                let antx_name = format!("{}/{}", provider.id, model.id);
+                let upstream = if model.api_id.trim().is_empty() {
+                    model.id.clone()
+                } else {
+                    model.api_id.clone()
+                };
+                if !model_names.contains(&antx_name) {
+                    model_names.push(antx_name.clone());
+                }
+                model_map.insert(antx_name.clone(), upstream);
+                if let Some(settings) = provider.model_settings.get(&model.id) {
+                    model_settings.insert(
+                        antx_name,
+                        antx_config::ModelSettings {
+                            context_window: settings.context_window,
+                            max_output: settings.max_output,
+                            price_input: settings.price_input,
+                            price_output: settings.price_output,
+                            input_types: settings.input_types.clone(),
+                            capabilities: settings.capabilities.clone(),
+                            reasoning_efforts: settings.reasoning_efforts.clone(),
+                        },
+                    );
+                }
+            }
+            if model_names.is_empty() {
+                continue;
+            }
+            let name = if multi {
+                format!("{} · {}", provider.name, protocol_label(proto))
+            } else {
+                provider.name.clone()
+            };
+            out.push(ProviderConfig {
+                id: virtual_provider_id(&provider.id, proto),
+                name,
+                protocol: antx_protocol(proto),
+                base_url: format!("{root}/{}/{}/v1", provider.id, proto.as_str()),
+                base_urls: std::collections::HashMap::new(),
+                auth_mode: antx_config::AuthMode::ApiKey,
+                subscription_kind: None,
+                api_keys: account_keys.clone(),
+                accounts: Vec::new(),
+                models: model_names,
+                model_map,
+                model_settings,
+                enabled: true,
+                accent: "#6E73F7".to_string(),
+                headers: std::collections::HashMap::new(),
+                extra_body: std::collections::HashMap::new(),
+                client_identity: antx_core::ClientIdentity::Passthrough,
+            });
+        }
+    }
+    out
+}
+
+/// The Magpie `pluginRequestBase` rule: loader base, else the model's URL,
+/// the provider's API, the AI SDK package's default, with an Anthropic model
+/// whose own URL ends in `/v1` kept under the loader's `/v1`.
+fn plugin_request_base(
+    loader: &str,
+    model_url: &str,
+    provider_api: &str,
+    npm: &str,
+    proto: PluginProtocol,
+) -> String {
+    let first = [loader, model_url, provider_api, npm_base(npm).unwrap_or("")]
+        .into_iter()
+        .find(|part| !part.trim().is_empty())
+        .unwrap_or("");
+    let mut base = first.trim().trim_end_matches('/').to_string();
+    if base.is_empty() || loader.trim().is_empty() || proto != PluginProtocol::Anthropic {
+        return base;
+    }
+    if model_url.trim().trim_end_matches('/').ends_with("/v1") && !base.ends_with("/v1") {
+        base.push_str("/v1");
+    }
+    base
+}
+
+fn account_from_headers(headers: &HeaderMap) -> String {
+    if let Some(key) = headers
+        .get("x-api-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return key.to_string();
+    }
+    if let Some(value) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+    {
+        if let Some(rest) = value
+            .strip_prefix("Bearer ")
+            .or_else(|| value.strip_prefix("bearer "))
+        {
+            return rest.trim().to_string();
+        }
+        if !value.is_empty() {
+            return value.to_string();
+        }
+    }
+    String::new()
+}
+
+fn bridge_error(status: StatusCode, message: impl AsRef<str>) -> Response {
+    (
+        status,
+        Json(json!({
+            "error": {
+                "message": message.as_ref(),
+                "type": "plugin_bridge_error",
+            }
+        })),
+    )
+        .into_response()
+}
+
+/// Entry for `POST /__plugin_bridge/{*rest}`.
+pub(crate) async fn handle_bridge(
+    State(state): State<AppState>,
+    Path(rest): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    match forward(state, rest, headers, body).await {
+        Ok(response) => response,
+        Err((status, message)) => bridge_error(status, &message),
+    }
+}
+
+async fn forward(
+    state: AppState,
+    rest: String,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, (StatusCode, String)> {
+    let Some((prefix, tail)) = rest.split_once("/v1/") else {
+        return Err((StatusCode::BAD_REQUEST, "无效的插件桥接地址".into()));
+    };
+    let segments: Vec<&str> = prefix.split('/').collect();
+    if segments.len() != 3 || segments[0] != state.inner.bridge_token {
+        return Err((StatusCode::NOT_FOUND, "插件桥接地址不存在".into()));
+    }
+    let (provider_id, proto_segment) = (segments[1], segments[2]);
+    let proto = protocol_from_segment(proto_segment)
+        .ok_or_else(|| (StatusCode::BAD_REQUEST, "无效的插件供应商协议".into()))?;
+    let manager = state.inner.plugins.providers();
+    let provider = manager
+        .provider(provider_id)
+        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("未找到插件供应商：{provider_id}")))?;
+
+    let payload: Value = serde_json::from_slice(&body)
+        .map_err(|err| (StatusCode::BAD_REQUEST, format!("解析请求体失败：{err}")))?;
+    let model_name = payload
+        .get("model")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| (StatusCode::BAD_REQUEST, "`model` must not be empty".to_string()))?;
+    let model = provider
+        .models
+        .iter()
+        .find(|model| {
+            (model.api_id == model_name || model.id == model_name)
+                && model.protocol == proto.as_str()
+        })
+        .or_else(|| {
+            provider
+                .models
+                .iter()
+                .find(|model| model.api_id == model_name || model.id == model_name)
+        })
+        .cloned()
+        .unwrap_or_else(|| ProviderModelView {
+            id: model_name.clone(),
+            name: model_name.clone(),
+            npm: provider.npm.clone(),
+            api_id: model_name.clone(),
+            ..Default::default()
+        });
+    let account = account_from_headers(&headers);
+    let host = manager
+        .host()
+        .await
+        .map_err(|err| (StatusCode::BAD_GATEWAY, err))?;
+    let loaded = manager
+        .load_account(provider_id, &account)
+        .await
+        .map_err(|err| {
+            (
+                StatusCode::BAD_GATEWAY,
+                format!("读取 {} 的账号配置失败：{err}", provider.name),
+            )
+        })?;
+    let loader_base = loaded
+        .get("baseURL")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let model_npm = if model.npm.trim().is_empty() {
+        provider.npm.as_str()
+    } else {
+        model.npm.as_str()
+    };
+    let base = plugin_request_base(
+        loader_base,
+        &model.url,
+        &provider.api,
+        model_npm,
+        proto,
+    );
+    if base.is_empty() {
+        return Err((
+            StatusCode::BAD_GATEWAY,
+            format!("{} 的插件未提供接口地址", provider.name),
+        ));
+    }
+    let url = format!("{}/{}", base.trim_end_matches('/'), tail);
+
+    let mut forwarded = serde_json::Map::new();
+    for (name, value) in headers.iter() {
+        let lower = name.as_str().to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "authorization"
+                | "x-api-key"
+                | "x-goog-api-key"
+                | "host"
+                | "content-length"
+                | "connection"
+                | "transfer-encoding"
+                | "accept-encoding"
+                | "proxy-authorization"
+                | "keep-alive"
+                | "upgrade"
+                | "te"
+                | "trailer"
+        ) {
+            continue;
+        }
+        if let Ok(text) = value.to_str() {
+            forwarded.insert(lower, Value::String(text.to_string()));
+        }
+    }
+    if proto == PluginProtocol::Anthropic && !forwarded.contains_key("anthropic-version") {
+        forwarded.insert("anthropic-version".into(), json!("2023-06-01"));
+    }
+    if !forwarded.contains_key("content-type") {
+        forwarded.insert("content-type".into(), json!("application/json"));
+    }
+    let api_id = if model.api_id.trim().is_empty() {
+        model.id.clone()
+    } else {
+        model.api_id.clone()
+    };
+    let params = json!({
+        "provider": provider_id,
+        "account": account,
+        "model": api_id,
+        "npm": model_npm,
+        "url": url,
+        "method": "POST",
+        "headers": Value::Object(forwarded),
+        "body": base64::engine::general_purpose::STANDARD.encode(&body),
+    });
+    let (stream_id, mut rx) = host.fetch(params).await.map_err(|err| {
+        (
+            StatusCode::BAD_GATEWAY,
+            format!("调用 {} 的插件失败：{err}", provider.name),
+        )
+    })?;
+    let first = tokio::time::timeout(Duration::from_secs(180), rx.recv())
+        .await
+        .map_err(|_| {
+            let host = host.clone();
+            tokio::spawn(async move { host.abort(stream_id).await });
+            (
+                StatusCode::GATEWAY_TIMEOUT,
+                format!("等待 {} 响应超时", provider.name),
+            )
+        })?;
+    match first {
+        Some(HostMessage::Head {
+            status,
+            headers: response_headers,
+        }) => {
+            if let Some(said) = sign_in_header(&response_headers) {
+                manager.record_sign_in(provider_id, &account, said, "request", "");
+            }
+            build_stream_response(host, stream_id, rx, status, response_headers)
+        }
+        Some(HostMessage::Error(message)) => Err((
+            StatusCode::BAD_GATEWAY,
+            format!("{} 请求失败：{message}", provider.name),
+        )),
+        Some(HostMessage::Chunk(_)) => Err((
+            StatusCode::BAD_GATEWAY,
+            format!("{} 的插件返回了不完整的响应", provider.name),
+        )),
+        Some(HostMessage::Done) | None => Err((
+            StatusCode::BAD_GATEWAY,
+            format!("{} 的插件未返回响应内容", provider.name),
+        )),
+    }
+}
+
+fn sign_in_header(headers: &std::collections::HashMap<String, String>) -> Option<&str> {
+    headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("x-magpie-sign-in"))
+        .map(|(_, value)| value.trim())
+        .filter(|value| !value.is_empty())
+}
+
+fn build_stream_response(
+    host: Arc<ProviderHost>,
+    stream_id: u64,
+    rx: mpsc::UnboundedReceiver<HostMessage>,
+    status: u16,
+    headers: std::collections::HashMap<String, String>,
+) -> Result<Response, (StatusCode, String)> {
+    let status_code = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY);
+    let mut builder = Response::builder().status(status_code);
+    let mut has_content_type = false;
+    for (name, value) in headers {
+        let lower = name.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "content-length"
+                | "content-encoding"
+                | "connection"
+                | "keep-alive"
+                | "transfer-encoding"
+                | "trailer"
+                | "upgrade"
+                | "te"
+                | "proxy-authenticate"
+        ) || lower.starts_with("x-magpie-")
+        {
+            continue;
+        }
+        if lower == "content-type" {
+            has_content_type = true;
+        }
+        if let Ok(header_value) = HeaderValue::from_str(&value) {
+            builder = builder.header(lower, header_value);
+        }
+    }
+    if !has_content_type {
+        builder = builder.header(header::CONTENT_TYPE, "application/json");
+    }
+    builder
+        .body(Body::from_stream(HostBodyStream {
+            rx,
+            host,
+            id: stream_id,
+            finished: false,
+        }))
+        .map_err(|err| {
+            (
+                StatusCode::BAD_GATEWAY,
+                format!("构造插件响应失败：{err}"),
+            )
+        })
+}
+
+/// Streams host `chunk` messages as the HTTP response body and aborts the
+/// host fetch when the client goes away.
+struct HostBodyStream {
+    rx: mpsc::UnboundedReceiver<HostMessage>,
+    host: Arc<ProviderHost>,
+    id: u64,
+    finished: bool,
+}
+
+impl Stream for HostBodyStream {
+    type Item = Result<Bytes, std::io::Error>;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        loop {
+            match this.rx.poll_recv(cx) {
+                Poll::Pending => return Poll::Pending,
+                Poll::Ready(None) => {
+                    this.finished = true;
+                    return Poll::Ready(None);
+                }
+                Poll::Ready(Some(HostMessage::Head { .. })) => continue,
+                Poll::Ready(Some(HostMessage::Chunk(bytes))) => {
+                    let host = this.host.clone();
+                    let id = this.id;
+                    let credit = bytes.len() as u64 + 64;
+                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                        handle.spawn(async move { host.credit(id, credit).await });
+                    }
+                    return Poll::Ready(Some(Ok(Bytes::from(bytes))));
+                }
+                Poll::Ready(Some(HostMessage::Done)) => {
+                    this.finished = true;
+                    return Poll::Ready(None);
+                }
+                Poll::Ready(Some(HostMessage::Error(message))) => {
+                    this.finished = true;
+                    return Poll::Ready(Some(Err(std::io::Error::other(message))));
+                }
+            }
+        }
+    }
+}
+
+impl Drop for HostBodyStream {
+    fn drop(&mut self) {
+        if !self.finished {
+            let host = self.host.clone();
+            let id = self.id;
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move { host.abort(id).await });
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn request_base_follows_magpie_rules() {
+        // Loader base wins, trailing slashes dropped.
+        assert_eq!(
+            plugin_request_base(
+                "https://api.example.com/v1/",
+                "https://other.example.com/v1",
+                "https://provider.example.com",
+                "@ai-sdk/openai-compatible",
+                PluginProtocol::Chat
+            ),
+            "https://api.example.com/v1"
+        );
+        // Model URL, provider API and npm default as fallbacks.
+        assert_eq!(
+            plugin_request_base("", "https://model.example.com/v1", "https://provider.example.com", "@ai-sdk/anthropic", PluginProtocol::Anthropic),
+            "https://model.example.com/v1"
+        );
+        assert_eq!(
+            plugin_request_base("", "", "https://provider.example.com/", "x", PluginProtocol::Chat),
+            "https://provider.example.com"
+        );
+        assert_eq!(
+            plugin_request_base("", "", "", "@ai-sdk/deepseek", PluginProtocol::Chat),
+            "https://api.deepseek.com/v1"
+        );
+        // Anthropic model on /v1 under a loader base without /v1 gets /v1.
+        assert_eq!(
+            plugin_request_base("https://api.githubcopilot.com", "https://api.githubcopilot.com/v1", "x", "@ai-sdk/anthropic", PluginProtocol::Anthropic),
+            "https://api.githubcopilot.com/v1"
+        );
+        // Non-Anthropic models keep the loader base as is.
+        assert_eq!(
+            plugin_request_base("https://api.example.com", "https://api.example.com/v1", "x", "@ai-sdk/openai-compatible", PluginProtocol::Chat),
+            "https://api.example.com"
+        );
+    }
+
+    #[test]
+    fn groups_models_by_protocol_with_primary_first() {
+        let provider = ProviderView {
+            id: "workbuddy".into(),
+            name: "WorkBuddy".into(),
+            npm: "@ai-sdk/openai-compatible".into(),
+            models: vec![
+                ProviderModelView {
+                    id: "chat-1".into(),
+                    api_id: "chat-1".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+                ProviderModelView {
+                    id: "claude-1".into(),
+                    api_id: "claude-1".into(),
+                    npm: "@ai-sdk/anthropic".into(),
+                    protocol: "anthropic".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let groups = provider_groups(&provider);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].0, PluginProtocol::Chat);
+        assert_eq!(groups[0].1[0].id, "chat-1");
+        assert_eq!(groups[1].0, PluginProtocol::Anthropic);
+        assert_eq!(groups[1].1[0].id, "claude-1");
+    }
+
+    #[test]
+    fn loopback_host_maps_wildcard_binds() {
+        assert_eq!(loopback_host("0.0.0.0"), "127.0.0.1");
+        assert_eq!(loopback_host("::"), "127.0.0.1");
+        assert_eq!(loopback_host("127.0.0.1"), "127.0.0.1");
+        assert_eq!(loopback_host("192.168.1.8"), "192.168.1.8");
+        assert_eq!(loopback_host("::1"), "[::1]");
+    }
+
+    #[test]
+    fn reads_magpie_sign_in_header_case_insensitively() {
+        let headers = std::collections::HashMap::from([
+            ("content-type".to_string(), "application/json".to_string()),
+            ("x-magpie-sign-in".to_string(), "expired".to_string()),
+        ]);
+        assert_eq!(sign_in_header(&headers), Some("expired"));
+        let headers = std::collections::HashMap::from([(
+            "X-Magpie-Sign-In".to_string(),
+            "renewed".to_string(),
+        )]);
+        assert_eq!(sign_in_header(&headers), Some("renewed"));
+        let headers = std::collections::HashMap::new();
+        assert_eq!(sign_in_header(&headers), None);
+    }
+}

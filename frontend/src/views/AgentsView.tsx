@@ -19,6 +19,7 @@ import {
   connectAgent,
   disconnectAgent,
   fetchAgents,
+  fetchPluginProviders,
   setAgentModel,
   type AgentInfo,
   type PublicProvider,
@@ -219,6 +220,42 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
     void loadAgents()
   }, [loadAgents])
 
+  // 供应商接入插件的模型也可绑定给 Agent：从插件供应商目录读取「供应商ID/模型ID」。
+  const [pluginModels, setPluginModels] = useState<string[]>([])
+  useEffect(() => {
+    let cancelled = false
+    let timer: number | undefined
+    const load = async () => {
+      try {
+        const catalog = await fetchPluginProviders()
+        if (cancelled) return
+        if (catalog.state === 'ready') {
+          const names: string[] = []
+          for (const provider of catalog.providers) {
+            if (!provider.signedIn) continue
+            for (const model of provider.models) {
+              if (model.protocol) names.push(`${provider.id}/${model.id}`)
+            }
+          }
+          setPluginModels(names)
+        } else if (catalog.state === 'starting' || catalog.state === 'unloaded') {
+          timer = window.setTimeout(() => {
+            void load()
+          }, 1500)
+        } else {
+          setPluginModels([])
+        }
+      } catch {
+        // 插件供应商目录暂不可用时不影响其他模型。
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [])
+
   const models = useMemo(() => {
     const seen = new Set<string>()
     const list: string[] = []
@@ -235,8 +272,14 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
         list.push(id)
       }
     }
+    for (const candidate of pluginModels) {
+      const id = candidate.trim()
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      list.push(id)
+    }
     return list
-  }, [providers])
+  }, [pluginModels, providers])
 
   useEffect(() => {
     if (!agents) return
@@ -299,7 +342,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
   const handleConnect = async (agent: AgentInfo) => {
     const model = selected[agent.id]?.trim() ?? ''
     if (!model || models.length === 0) {
-      showToast('error', '暂无可接入模型，请先配置供应商')
+      showToast('error', '暂无可接入模型，请先在「供应商」页添加模型或登录供应商接入插件')
       return
     }
     setBusy({ id: agent.id, action: 'connect' })
@@ -440,7 +483,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
           </span>
           <div className={styles.noModelCopy}>
             <strong>尚无可用模型</strong>
-            <p>请先在「供应商」页添加并启用模型，再接入 Agent。</p>
+            <p>请先在「供应商」页添加并启用模型，或登录供应商接入插件，再接入 Agent。</p>
           </div>
           <button type="button" className={styles.linkBtn} onClick={onGoProviders}>
             去配置供应商
@@ -480,7 +523,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                 const busyLabel = busyText(busyHere)
                 const restoring = busyHere === 'disconnect'
                 const open = Boolean(expandedCards[agent.id])
-                const modelValue = selected[agent.id] ?? ''
+                const modelValue = selected[agent.id] ?? agent.model ?? ''
                 const cardModels =
                   modelValue && !models.includes(modelValue) ? [modelValue, ...models] : models
                 const switchDisabled =
@@ -643,7 +686,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                               </div>
                             ) : (
                               <Select.Root
-                                value={modelValue || undefined}
+                                value={modelValue}
                                 onValueChange={(value) => handleModelChange(agent, value)}
                                 disabled={busy !== null || Boolean(agent.error)}
                               >

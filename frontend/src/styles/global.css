@@ -15,6 +15,7 @@ body,
 
 body {
   overflow: hidden;
+  overflow: clip;
   background: var(--bg);
   color: var(--txt);
   font-family: var(--font-body);

@@ -5,6 +5,7 @@ mod record;
 mod store;
 
 pub use record::{
-    summarize_report, HeatmapDay, ProviderUsage, UsageBucket, UsageRange, UsageRecord, UsageSummary,
+    range_start_ms, summarize_report, HeatmapDay, ProviderUsage, SecurityHitRecord, SecurityRecord,
+    UsageBucket, UsageRange, UsageRecord, UsageRequestsPage, UsageSummary,
 };
 pub use store::{UsageError, UsageStore};

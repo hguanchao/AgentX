@@ -11,7 +11,7 @@ pub use model::{
 };
 pub use store::{
     default_config_path, default_data_dir, AppConfig, CloseBehavior, ConfigError, ConfigStore,
-    PreferencesConfig, ProxyMode, ReduceMotionMode,
+    PreferencesConfig, ProxyMode, ReduceMotionMode, SecurityAction, SecurityConfig, SecurityRule,
 };
 
 /// Generates a fresh gateway client API key.

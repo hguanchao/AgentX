@@ -49,6 +49,7 @@ fn provider_for(id: &str, proto: Protocol, base_url: &str, api_key: &str) -> Pro
         accent: "#6E73F7".to_string(),
         headers: HashMap::new(),
         extra_body: HashMap::new(),
+        client_identity: Default::default(),
     }
 }
 

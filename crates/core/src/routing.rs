@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::client_identity::ClientIdentity;
 use crate::protocol::Protocol;
 
 /// Lightweight view of a configured provider used by routing.
@@ -24,6 +25,9 @@ pub struct ProviderEndpoint {
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub extra_body: HashMap<String, Value>,
+    /// 发往上游时使用的客户端标识策略。
+    #[serde(default)]
+    pub client_identity: ClientIdentity,
 }
 
 /// A resolved provider with the upstream model name to request.
@@ -95,6 +99,7 @@ mod tests {
             enabled,
             headers: HashMap::new(),
             extra_body: HashMap::new(),
+            client_identity: ClientIdentity::Passthrough,
         }
     }
 

@@ -11,11 +11,28 @@
   gap: 10px 14px;
 }
 
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.toolbarRight {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .searchWrap {
   position: relative;
-  flex: 1;
-  min-width: 220px;
-  max-width: 380px;
+  flex: 0 0 260px;
+  width: 260px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .searchIcon {
@@ -31,12 +48,12 @@
   width: 100%;
   height: 36px;
   padding: 0 34px 0 34px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-2);
   border-radius: 9px;
   outline: none;
-  background: var(--panel);
+  background: var(--bg);
   color: var(--txt);
-  font-size: 13px;
+  font-size: 12.5px;
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 
@@ -46,7 +63,7 @@
 
 .search:focus {
   border-color: var(--acc);
-  background: var(--panel);
+  background: var(--bg);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
@@ -75,49 +92,64 @@
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--bg);
 }
 
 .filterBtn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 7px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: transparent;
   color: var(--txt-2);
   font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
-  transition: color 0.18s ease, background 0.18s ease;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .filterBtn:hover {
   color: var(--txt);
-  background: var(--hover-subtle);
 }
 
 .filterActive,
 .filterActive:hover {
-  background: var(--nav-active-bg);
-  color: var(--txt);
+  background: var(--acc);
+  color: var(--on-acc);
+  font-weight: 600;
+  box-shadow: var(--acc-shadow);
 }
 
 .filterCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--hover);
   color: var(--txt-3);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .filterActive .filterCount {
-  color: var(--txt-2);
+  background: color-mix(in srgb, var(--on-acc) 22%, transparent);
+  color: var(--on-acc);
 }
 
 .summary {
-  margin-left: auto;
   color: var(--txt-3);
   font-size: 12px;
   white-space: nowrap;

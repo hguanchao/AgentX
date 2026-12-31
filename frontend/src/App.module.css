@@ -5,15 +5,20 @@
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background: var(--bg);
+  /* clip 不会成为可滚动容器，避免聚焦/scrollIntoView 把整页外壳顶起 */
+  overflow: clip;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(closest-side, var(--ambient-accent), transparent),
+    radial-gradient(closest-side, var(--ambient-accent-2), transparent);
+  background-repeat: no-repeat;
+  background-position:
+    right -180px top -280px,
+    left 120px bottom -340px;
+  background-size:
+    820px 640px,
+    720px 560px;
   color: var(--txt);
-}
-
-.app::before,
-.app::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
 }
 
 .titlebar {
@@ -95,22 +100,6 @@
   min-width: 0;
 }
 
-.app::before {
-  top: -280px;
-  right: -180px;
-  width: 820px;
-  height: 640px;
-  background: radial-gradient(closest-side, var(--ambient-accent), transparent);
-}
-
-.app::after {
-  bottom: -340px;
-  left: 120px;
-  width: 720px;
-  height: 560px;
-  background: radial-gradient(closest-side, var(--ambient-accent-2), transparent);
-}
-
 .stage {
   position: relative;
   display: flex;
@@ -119,6 +108,7 @@
   min-width: 0;
   height: 100%;
   overflow: hidden;
+  overflow: clip;
 }
 
 .topbar {
@@ -237,6 +227,13 @@
   scrollbar-gutter: stable;
 }
 
+/* The Plugins view scrolls inside itself to keep its install bar pinned. */
+.viewPlugins {
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
 .loadingBox {
   padding: 40px 0;
   color: var(--txt-2);
@@ -255,6 +252,10 @@
 
   .view {
     padding: 0 24px 22px;
+  }
+
+  .viewPlugins {
+    padding: 0;
   }
 
   .pageTitle {
