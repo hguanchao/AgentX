@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use antx_gateway::AppState;
-use antx_plugins::provider::bun::cached_bun;
+use antx_plugins::provider::node::cached_node;
 use axum::body::Body;
 use axum::extract::State as AxumState;
 use axum::http::{HeaderMap, StatusCode};
@@ -121,10 +121,7 @@ async fn mock_chat(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_string();
-    let stream = body
-        .get("stream")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false);
     if stream {
         let chunk = json!({
             "id": "chatcmpl-mock",
@@ -189,11 +186,12 @@ where
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "第三方供应商插件接入已下线，仅内置订阅供应商受支持"]
 async fn provider_plugin_installs_signs_in_and_proxies_requests() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
-    if cached_bun(dir).is_none() || std::env::var("ANTX_BUN").is_err() {
-        eprintln!("skipping provider plugin e2e: no Bun available (set ANTX_BUN)");
+    if cached_node(dir).is_none() || std::env::var("ANTX_NODE").is_err() {
+        eprintln!("skipping provider plugin e2e: no Node available (set ANTX_NODE)");
         return;
     }
     let upstream = start_mock_upstream().await;
@@ -233,10 +231,9 @@ async fn provider_plugin_installs_signs_in_and_proxies_requests() {
         .unwrap();
     assert_eq!(installed["kind"], "provider", "install view: {installed}");
 
-    // 2. The Bun host loads both plugins the package exports and lists both providers.
+    // 2. The Node host loads both plugins the package exports and lists both providers.
     let catalog = wait_catalog(&client, &base, |value| {
-        value["state"] == "ready"
-            && value["providers"].as_array().is_some_and(|p| p.len() == 2)
+        value["state"] == "ready" && value["providers"].as_array().is_some_and(|p| p.len() == 2)
     })
     .await;
     let providers = catalog["providers"].as_array().unwrap();

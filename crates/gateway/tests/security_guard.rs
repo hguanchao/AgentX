@@ -51,21 +51,34 @@ async fn spawn_upstream(app: Router) -> String {
     format!("http://{addr}/v1")
 }
 
-async fn make_state(dir: &std::path::Path, base_url: &str, security: SecurityConfig) -> (AppState, std::path::PathBuf) {
-    let mut cfg = AppConfig::default();
-    cfg.providers = vec![provider(base_url)];
-    cfg.security = security;
+async fn make_state(
+    dir: &std::path::Path,
+    base_url: &str,
+    security: SecurityConfig,
+) -> (AppState, std::path::PathBuf) {
+    let cfg = AppConfig {
+        providers: vec![provider(base_url)],
+        security,
+        ..AppConfig::default()
+    };
     let config_path = dir.join("config.json");
     tokio::fs::write(&config_path, serde_json::to_vec_pretty(&cfg).unwrap())
         .await
         .unwrap();
     let usage_path = dir.join("usage.jsonl");
-    let state = AppState::load(config_path, usage_path.clone()).await.unwrap();
+    let state = AppState::load(config_path, usage_path.clone())
+        .await
+        .unwrap();
     (state, usage_path)
 }
 
 async fn call(state: &AppState, body: Value) -> (StatusCode, Vec<u8>) {
-    let key = state.config_snapshot().await.gateway.api_key.unwrap_or_default();
+    let key = state
+        .config_snapshot()
+        .await
+        .gateway
+        .api_key
+        .unwrap_or_default();
     let mut req = Request::post("/v1/chat/completions")
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(serde_json::to_vec(&body).unwrap()))
@@ -74,7 +87,10 @@ async fn call(state: &AppState, body: Value) -> (StatusCode, Vec<u8>) {
         header::AUTHORIZATION,
         HeaderValue::from_str(&format!("Bearer {key}")).unwrap(),
     );
-    let resp = antx_gateway::router(state.clone()).oneshot(req).await.unwrap();
+    let resp = antx_gateway::router(state.clone())
+        .oneshot(req)
+        .await
+        .unwrap();
     let status = resp.status();
     let bytes = axum::body::to_bytes(resp.into_body(), 16 * 1024 * 1024)
         .await
@@ -93,30 +109,31 @@ fn enabled_security() -> SecurityConfig {
 async fn masks_request_and_restores_placeholder_in_response_and_usage() {
     let received: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
     let received_clone = Arc::clone(&received);
-    let upstream = Router::new().route(
-        "/v1/chat/completions",
-        post(move |State(()): State<()>, Json(body): Json<Value>| {
-            let received = Arc::clone(&received_clone);
-            async move {
-                *received.lock().unwrap() = Some(body.clone());
-                let content = body["messages"][0]["content"].as_str().unwrap_or_default();
-                let reply = format!("vendor saw: {content}");
-                Json(json!({
-                    "id": "chatcmpl-1",
-                    "object": "chat.completion",
-                    "created": 0,
-                    "model": "mock-chat",
-                    "choices": [{
-                        "index": 0,
-                        "message": { "role": "assistant", "content": reply },
-                        "finish_reason": "stop"
-                    }],
-                    "usage": { "prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5 }
-                }))
-            }
-        }),
-    )
-    .with_state(());
+    let upstream = Router::new()
+        .route(
+            "/v1/chat/completions",
+            post(move |State(()): State<()>, Json(body): Json<Value>| {
+                let received = Arc::clone(&received_clone);
+                async move {
+                    *received.lock().unwrap() = Some(body.clone());
+                    let content = body["messages"][0]["content"].as_str().unwrap_or_default();
+                    let reply = format!("vendor saw: {content}");
+                    Json(json!({
+                        "id": "chatcmpl-1",
+                        "object": "chat.completion",
+                        "created": 0,
+                        "model": "mock-chat",
+                        "choices": [{
+                            "index": 0,
+                            "message": { "role": "assistant", "content": reply },
+                            "finish_reason": "stop"
+                        }],
+                        "usage": { "prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5 }
+                    }))
+                }
+            }),
+        )
+        .with_state(());
     let base_url = spawn_upstream(upstream).await;
     let dir = tempfile::tempdir().unwrap();
     let (state, usage_path) = make_state(dir.path(), &base_url, enabled_security()).await;
@@ -130,7 +147,11 @@ async fn masks_request_and_restores_placeholder_in_response_and_usage() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
-    let sent = received.lock().unwrap().clone().expect("upstream got request");
+    let sent = received
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("upstream got request");
     let sent_text = sent["messages"][0]["content"].as_str().unwrap();
     assert!(!sent_text.contains(TEST_KEY));
     assert!(!sent_text.contains(TEST_EMAIL));
@@ -138,9 +159,17 @@ async fn masks_request_and_restores_placeholder_in_response_and_usage() {
     assert!(sent_text.contains("{{EMAIL_"));
 
     let response: Value = serde_json::from_slice(&body).unwrap();
-    let content = response["choices"][0]["message"]["content"].as_str().unwrap();
-    assert!(content.contains(TEST_KEY), "response should restore key: {content}");
-    assert!(content.contains(TEST_EMAIL), "response should restore email: {content}");
+    let content = response["choices"][0]["message"]["content"]
+        .as_str()
+        .unwrap();
+    assert!(
+        content.contains(TEST_KEY),
+        "response should restore key: {content}"
+    );
+    assert!(
+        content.contains(TEST_EMAIL),
+        "response should restore email: {content}"
+    );
 
     let usage_raw = std::fs::read_to_string(&usage_path).unwrap();
     let record: Value = serde_json::from_str(usage_raw.lines().last().unwrap()).unwrap();
@@ -194,7 +223,10 @@ async fn streams_restore_placeholder_split_across_sse_events() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let text = String::from_utf8_lossy(&body);
-    assert!(!text.contains("{{API_KEY_"), "placeholder leaked in stream: {text}");
+    assert!(
+        !text.contains("{{API_KEY_"),
+        "placeholder leaked in stream: {text}"
+    );
     assert!(
         text.contains(&format!("vendor echo {TEST_KEY} done")) || text.contains(TEST_KEY),
         "expected restored key in SSE: {text}"
@@ -237,8 +269,15 @@ async fn block_rejects_before_upstream_and_records_audit() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     let text = String::from_utf8_lossy(&body);
     assert!(text.contains("EMAIL"), "{text}");
-    assert!(!text.contains(TEST_EMAIL), "error must not leak raw value: {text}");
-    assert_eq!(hits.load(Ordering::SeqCst), 0, "blocked request must not reach upstream");
+    assert!(
+        !text.contains(TEST_EMAIL),
+        "error must not leak raw value: {text}"
+    );
+    assert_eq!(
+        hits.load(Ordering::SeqCst),
+        0,
+        "blocked request must not reach upstream"
+    );
     let usage_raw = std::fs::read_to_string(&usage_path).unwrap();
     let record: Value = serde_json::from_str(usage_raw.lines().last().unwrap()).unwrap();
     assert_eq!(record["status"], 403);
@@ -283,7 +322,9 @@ async fn security_settings_api_validates_and_preview_works() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let saved: Value = serde_json::from_slice(
-        &axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap(),
+        &axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(saved["enabled"], true);
@@ -302,14 +343,19 @@ async fn security_settings_api_validates_and_preview_works() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let result: Value = serde_json::from_slice(
-        &axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap(),
+        &axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
     )
     .unwrap();
     let output = result["output"].as_str().unwrap();
     assert!(output.contains("{{CUSTOM_WORD_"));
     assert!(output.contains("{{API_KEY_"));
     assert!(!output.contains(TEST_KEY));
-    assert!(output.contains(TEST_EMAIL), "personal masking is off in draft");
+    assert!(
+        output.contains(TEST_EMAIL),
+        "personal masking is off in draft"
+    );
     assert_eq!(result["masked"], 2);
 
     // Bad custom regex is rejected without changing saved config.

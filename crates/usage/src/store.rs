@@ -215,22 +215,24 @@ mod tests {
             store.append(&rec(ts, "p1", 10)).await.unwrap();
         }
         let now = 400;
-        let first = store
-            .requests(UsageRange::All, now, 0, 2, 0)
-            .await
-            .unwrap();
+        let first = store.requests(UsageRange::All, now, 0, 2, 0).await.unwrap();
         assert_eq!(first.total, 3);
         assert_eq!(
-            first.items.iter().map(|item| item.timestamp_ms).collect::<Vec<_>>(),
+            first
+                .items
+                .iter()
+                .map(|item| item.timestamp_ms)
+                .collect::<Vec<_>>(),
             vec![300, 200]
         );
-        let second = store
-            .requests(UsageRange::All, now, 0, 2, 2)
-            .await
-            .unwrap();
+        let second = store.requests(UsageRange::All, now, 0, 2, 2).await.unwrap();
         assert_eq!(second.total, 3);
         assert_eq!(
-            second.items.iter().map(|item| item.timestamp_ms).collect::<Vec<_>>(),
+            second
+                .items
+                .iter()
+                .map(|item| item.timestamp_ms)
+                .collect::<Vec<_>>(),
             vec![100]
         );
     }

@@ -98,7 +98,9 @@ fn valid_pkg_name(name: &str) -> bool {
 fn valid_version(version: &str) -> bool {
     !version.is_empty()
         && version.len() <= 64
-        && !version.chars().any(|ch| ch.is_whitespace() || ch == '/' || ch == '\\')
+        && !version
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch == '/' || ch == '\\')
 }
 
 fn valid_repo_part(part: &str) -> bool {
@@ -477,9 +479,8 @@ async fn install_npm(
         .map_err(|err| PluginError::Io(format!("创建临时目录失败：{err}")))?;
     let result = (|| -> Result<PluginEntry, PluginError> {
         extract_tar_gz(&bytes, &staged)?;
-        let provider = inspect_provider_package(&staged).map_err(|err| {
-            PluginError::Invalid(format!("{name} 不是受支持的插件：{err}"))
-        })?;
+        let provider = inspect_provider_package(&staged)
+            .map_err(|err| PluginError::Invalid(format!("{name} 不是受支持的插件：{err}")))?;
         let package_name = provider.name.clone();
         let manifest_name = manifest
             .name
@@ -489,7 +490,11 @@ async fn install_npm(
         if manifest_name != name || package_name != name {
             return Err(PluginError::Invalid(format!(
                 "包内容与请求不一致：期望 {name}，包内为 {}",
-                if manifest_name != name { manifest_name } else { package_name }
+                if manifest_name != name {
+                    manifest_name
+                } else {
+                    package_name
+                }
             )));
         }
         let dest = store.packages_dir().join(name);

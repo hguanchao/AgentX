@@ -302,22 +302,48 @@ fn merge_ir_usage(current: &mut Usage, incoming: Usage) {
     merge_latest(current, incoming);
 }
 
+/// Target, client-facing model, timing, attribution and security state shared
+/// by both streaming paths.
+pub struct StreamContext {
+    pub target: ProviderTarget,
+    pub requested_model: String,
+    pub started: Instant,
+    pub agent: Option<String>,
+    pub account: Option<String>,
+    pub security: Option<SecurityRecord>,
+    pub security_engine: Arc<SecurityEngine>,
+}
+
+/// Parameters for same-protocol passthrough streaming.
+pub struct PassthroughParams {
+    pub protocol: Protocol,
+    pub gemini_json_array: bool,
+    pub usage_store: UsageStore,
+    pub ctx: StreamContext,
+}
+
 /// Fast path for same-protocol requests: streams upstream SSE verbatim while
 /// rewriting model fields and tracking usage. When a Gemini client did not ask
 /// for SSE, upstream SSE chunks are wrapped back into a JSON array.
 pub fn stream_same_protocol_passthrough(
     response: reqwest::Response,
-    protocol: Protocol,
-    requested_model: String,
-    target: ProviderTarget,
-    started: Instant,
-    usage_store: UsageStore,
-    gemini_json_array: bool,
-    agent: Option<String>,
-    account: Option<String>,
-    security: Option<SecurityRecord>,
-    security_engine: Arc<SecurityEngine>,
+    params: PassthroughParams,
 ) -> Response {
+    let PassthroughParams {
+        protocol,
+        gemini_json_array,
+        usage_store,
+        ctx,
+    } = params;
+    let StreamContext {
+        target,
+        requested_model,
+        started,
+        agent,
+        account,
+        security,
+        security_engine,
+    } = ctx;
     let byte_stream = response
         .bytes_stream()
         .map(|item| item.map_err(std::io::Error::other));
@@ -467,15 +493,19 @@ pub fn stream_same_protocol_passthrough(
 
         record_stream_usage(
             &usage_store,
-            target,
-            requested_model,
-            started,
-            Some(usage),
-            stream_error,
-            first_token_ms,
-            agent,
-            account,
-            security,
+            StreamUsageMeta {
+                target,
+                requested_model,
+                started,
+                agent,
+                account,
+                security,
+            },
+            StreamOutcome {
+                usage: Some(usage),
+                stream_error,
+                first_token_ms,
+            },
         )
         .await;
     });
@@ -504,16 +534,9 @@ pub fn stream_same_protocol_passthrough(
 pub struct StreamTranslateParams {
     pub upstream_protocol: Protocol,
     pub inbound_protocol: Protocol,
-    pub requested_model: String,
-    pub target: ProviderTarget,
-    pub started: Instant,
-    pub usage_store: UsageStore,
-    /// Gemini clients that did not ask for SSE expect a JSON array stream.
     pub gemini_json_array: bool,
-    pub agent: Option<String>,
-    pub account: Option<String>,
-    pub security: Option<SecurityRecord>,
-    pub security_engine: Arc<SecurityEngine>,
+    pub usage_store: UsageStore,
+    pub ctx: StreamContext,
 }
 
 /// Converts upstream SSE into the client's inbound stream protocol via IR events.
@@ -521,16 +544,19 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
     let StreamTranslateParams {
         upstream_protocol,
         inbound_protocol,
-        requested_model,
-        target,
-        started,
-        usage_store,
         gemini_json_array,
+        usage_store,
+        ctx,
+    } = params;
+    let StreamContext {
+        target,
+        requested_model,
+        started,
         agent,
         account,
         security,
         security_engine,
-    } = params;
+    } = ctx;
 
     let byte_stream = response
         .bytes_stream()
@@ -663,15 +689,19 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
 
         record_stream_usage(
             &usage_store,
-            target,
-            requested_model,
-            started,
-            Some(usage),
-            stream_error,
-            first_token_ms,
-            agent,
-            account,
-            security,
+            StreamUsageMeta {
+                target,
+                requested_model,
+                started,
+                agent,
+                account,
+                security,
+            },
+            StreamOutcome {
+                usage: Some(usage),
+                stream_error,
+                first_token_ms,
+            },
         )
         .await;
     });
@@ -723,18 +753,37 @@ fn is_empty_restored_delta(event: &StreamEvent) -> bool {
     }
 }
 
-async fn record_stream_usage(
-    store: &UsageStore,
+/// Attribution and timing fields shared by every streamed usage row.
+struct StreamUsageMeta {
     target: ProviderTarget,
     requested_model: String,
     started: Instant,
-    usage: Option<Usage>,
-    stream_error: Option<String>,
-    first_token_ms: Option<u64>,
     agent: Option<String>,
     account: Option<String>,
     security: Option<SecurityRecord>,
-) {
+}
+
+/// How a relayed stream ended, persisted alongside its usage.
+struct StreamOutcome {
+    usage: Option<Usage>,
+    stream_error: Option<String>,
+    first_token_ms: Option<u64>,
+}
+
+async fn record_stream_usage(store: &UsageStore, meta: StreamUsageMeta, outcome: StreamOutcome) {
+    let StreamUsageMeta {
+        target,
+        requested_model,
+        started,
+        agent,
+        account,
+        security,
+    } = meta;
+    let StreamOutcome {
+        usage,
+        stream_error,
+        first_token_ms,
+    } = outcome;
     let u = usage.unwrap_or_default();
     let record = UsageRecord {
         timestamp_ms: crate::now_ms(),

@@ -209,10 +209,7 @@ impl PluginManager {
     }
 
     fn view(&self, spec: &str) -> Option<PluginView> {
-        self.list()
-            .ok()?
-            .into_iter()
-            .find(|view| view.spec == spec)
+        self.list().ok()?.into_iter().find(|view| view.spec == spec)
     }
 
     /// Installs a 「供应商接入」 plugin and records it in `plugins.json`.
@@ -226,9 +223,8 @@ impl PluginManager {
         let mut list = self.store.load().map_err(PluginError::Io)?;
         upsert_entry(&mut list, entry.clone());
         self.store.save(&list).map_err(PluginError::Io)?;
-        self.view(&entry.spec).ok_or_else(|| {
-            PluginError::Io("插件已安装，但读取插件列表失败".into())
-        })
+        self.view(&entry.spec)
+            .ok_or_else(|| PluginError::Io("插件已安装，但读取插件列表失败".into()))
     }
 
     /// Removes a plugin from `plugins.json` and deletes its installed files

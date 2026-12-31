@@ -292,9 +292,12 @@ async fn forward(
     let proto = protocol_from_segment(proto_segment)
         .ok_or_else(|| (StatusCode::BAD_REQUEST, "无效的插件供应商协议".into()))?;
     let manager = state.inner.plugins.providers();
-    let provider = manager
-        .provider(provider_id)
-        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("未找到插件供应商：{provider_id}")))?;
+    let provider = manager.provider(provider_id).ok_or_else(|| {
+        (
+            StatusCode::NOT_FOUND,
+            format!("未找到插件供应商：{provider_id}"),
+        )
+    })?;
 
     let payload: Value = serde_json::from_slice(&body)
         .map_err(|err| (StatusCode::BAD_REQUEST, format!("解析请求体失败：{err}")))?;
@@ -304,7 +307,12 @@ async fn forward(
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .map(str::to_string)
-        .ok_or_else(|| (StatusCode::BAD_REQUEST, "`model` must not be empty".to_string()))?;
+        .ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                "`model` must not be empty".to_string(),
+            )
+        })?;
     let model = provider
         .models
         .iter()
@@ -349,13 +357,7 @@ async fn forward(
     } else {
         model.npm.as_str()
     };
-    let base = plugin_request_base(
-        loader_base,
-        &model.url,
-        &provider.api,
-        model_npm,
-        proto,
-    );
+    let base = plugin_request_base(loader_base, &model.url, &provider.api, model_npm, proto);
     if base.is_empty() {
         return Err((
             StatusCode::BAD_GATEWAY,
@@ -503,12 +505,7 @@ fn build_stream_response(
             id: stream_id,
             finished: false,
         }))
-        .map_err(|err| {
-            (
-                StatusCode::BAD_GATEWAY,
-                format!("构造插件响应失败：{err}"),
-            )
-        })
+        .map_err(|err| (StatusCode::BAD_GATEWAY, format!("构造插件响应失败：{err}")))
 }
 
 /// Streams host `chunk` messages as the HTTP response body and aborts the
@@ -586,11 +583,23 @@ mod tests {
         );
         // Model URL, provider API and npm default as fallbacks.
         assert_eq!(
-            plugin_request_base("", "https://model.example.com/v1", "https://provider.example.com", "@ai-sdk/anthropic", PluginProtocol::Anthropic),
+            plugin_request_base(
+                "",
+                "https://model.example.com/v1",
+                "https://provider.example.com",
+                "@ai-sdk/anthropic",
+                PluginProtocol::Anthropic
+            ),
             "https://model.example.com/v1"
         );
         assert_eq!(
-            plugin_request_base("", "", "https://provider.example.com/", "x", PluginProtocol::Chat),
+            plugin_request_base(
+                "",
+                "",
+                "https://provider.example.com/",
+                "x",
+                PluginProtocol::Chat
+            ),
             "https://provider.example.com"
         );
         assert_eq!(
@@ -599,12 +608,24 @@ mod tests {
         );
         // Anthropic model on /v1 under a loader base without /v1 gets /v1.
         assert_eq!(
-            plugin_request_base("https://api.githubcopilot.com", "https://api.githubcopilot.com/v1", "x", "@ai-sdk/anthropic", PluginProtocol::Anthropic),
+            plugin_request_base(
+                "https://api.githubcopilot.com",
+                "https://api.githubcopilot.com/v1",
+                "x",
+                "@ai-sdk/anthropic",
+                PluginProtocol::Anthropic
+            ),
             "https://api.githubcopilot.com/v1"
         );
         // Non-Anthropic models keep the loader base as is.
         assert_eq!(
-            plugin_request_base("https://api.example.com", "https://api.example.com/v1", "x", "@ai-sdk/openai-compatible", PluginProtocol::Chat),
+            plugin_request_base(
+                "https://api.example.com",
+                "https://api.example.com/v1",
+                "x",
+                "@ai-sdk/openai-compatible",
+                PluginProtocol::Chat
+            ),
             "https://api.example.com"
         );
     }

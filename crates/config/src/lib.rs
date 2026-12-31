@@ -6,8 +6,7 @@ mod store;
 
 pub use model::{
     is_valid_provider_id, AccountConfig, AuthMode, GatewayConfig, ModelSettings, ProviderConfig,
-    PublicAccount, PublicProvider, MODEL_CAPABILITIES, MODEL_INPUT_TYPES,
-    MODEL_REASONING_EFFORTS,
+    PublicAccount, PublicProvider, MODEL_CAPABILITIES, MODEL_INPUT_TYPES, MODEL_REASONING_EFFORTS,
 };
 pub use store::{
     default_config_path, default_data_dir, AppConfig, CloseBehavior, ConfigError, ConfigStore,

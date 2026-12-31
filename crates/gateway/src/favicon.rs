@@ -172,8 +172,7 @@ impl FaviconCache {
                 Ok(icon)
             }
             Err(err) => {
-                self
-                    .failures
+                self.failures
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .insert(
@@ -278,9 +277,7 @@ impl FaviconCache {
         if bytes.is_empty() || bytes.len() > MAX_ICON_BYTES {
             return None;
         }
-        if detect_image_type(&bytes, &entry.content_type).is_none() {
-            return None;
-        }
+        detect_image_type(&bytes, &entry.content_type)?;
         Some(ProviderFavicon {
             content_type: entry.content_type,
             bytes: Arc::new(bytes),
@@ -373,10 +370,8 @@ pub(crate) async fn fetch_favicon(
 }
 
 async fn site_icon(http: &Client, site: &str, allow_private: bool) -> SiteOutcome {
-    let (status_panel, page) = tokio::join!(
-        fetch_panel_status(http, site),
-        fetch_page_info(http, site)
-    );
+    let (status_panel, page) =
+        tokio::join!(fetch_panel_status(http, site), fetch_page_info(http, site));
     let is_panel = status_panel.is_some() || page.looks_like_panel;
     if is_panel {
         let mut candidates: Vec<String> = Vec::new();
@@ -414,7 +409,10 @@ fn is_default_panel_icon(candidate: &str) -> bool {
     let Ok(url) = Url::parse(candidate) else {
         return false;
     };
-    matches!(url.path().to_ascii_lowercase().as_str(), "/favicon.ico" | "/logo.png")
+    matches!(
+        url.path().to_ascii_lowercase().as_str(),
+        "/favicon.ico" | "/logo.png"
+    )
 }
 
 async fn fetch_panel_status(http: &Client, site: &str) -> Option<PanelInfo> {
@@ -557,7 +555,10 @@ fn extract_icon_links(html: &str, base: &Url) -> Vec<String> {
         cursor = end;
 
         let attrs = parse_tag_attrs(tag);
-        let rel = attrs.get("rel").map(|value| value.to_ascii_lowercase()).unwrap_or_default();
+        let rel = attrs
+            .get("rel")
+            .map(|value| value.to_ascii_lowercase())
+            .unwrap_or_default();
         let mut is_icon = false;
         let mut is_touch = false;
         for token in rel.split_whitespace() {
@@ -833,8 +834,8 @@ async fn fetch_icon(
     if bytes.is_empty() {
         return Err("图标内容为空".into());
     }
-    let content_type = detect_image_type(&bytes, &declared)
-        .ok_or_else(|| "响应不是可识别的图片".to_string())?;
+    let content_type =
+        detect_image_type(&bytes, &declared).ok_or_else(|| "响应不是可识别的图片".to_string())?;
     Ok(ProviderFavicon {
         content_type,
         bytes: Arc::new(bytes),
@@ -889,7 +890,10 @@ fn decode_data_uri(uri: &str) -> Option<Vec<u8>> {
     let rest = uri.strip_prefix("data:")?;
     let (meta, data) = rest.split_once(',')?;
     if meta.to_ascii_lowercase().ends_with(";base64") {
-        let cleaned: String = data.chars().filter(|ch| !ch.is_ascii_whitespace()).collect();
+        let cleaned: String = data
+            .chars()
+            .filter(|ch| !ch.is_ascii_whitespace())
+            .collect();
         return B64.decode(cleaned.as_bytes()).ok();
     }
     let bytes = data.as_bytes();
@@ -928,18 +932,14 @@ fn detect_image_type(bytes: &[u8], declared: &str) -> Option<String> {
     if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         return Some("image/gif".into());
     }
-    if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00])
-        || bytes.starts_with(&[0x00, 0x00, 0x02, 0x00])
+    if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) || bytes.starts_with(&[0x00, 0x00, 0x02, 0x00])
     {
         return Some("image/x-icon".into());
     }
     if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
         return Some("image/webp".into());
     }
-    if bytes.len() >= 12
-        && &bytes[4..8] == b"ftyp"
-        && matches!(&bytes[8..12], b"avif" | b"avis")
-    {
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" && matches!(&bytes[8..12], b"avif" | b"avis") {
         return Some("image/avif".into());
     }
     let head = &bytes[..bytes.len().min(512)];
@@ -961,8 +961,14 @@ fn detect_image_type(bytes: &[u8], declared: &str) -> Option<String> {
         .trim()
         .to_ascii_lowercase();
     match mime.as_str() {
-        "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/x-icon"
-        | "image/vnd.microsoft.icon" | "image/avif" | "image/bmp" => Some(mime),
+        "image/png"
+        | "image/jpeg"
+        | "image/webp"
+        | "image/gif"
+        | "image/x-icon"
+        | "image/vnd.microsoft.icon"
+        | "image/avif"
+        | "image/bmp" => Some(mime),
         "image/jpg" => Some("image/jpeg".into()),
         _ => None,
     }
@@ -1001,8 +1007,7 @@ fn is_public_host(host: &str) -> bool {
                     || v4.is_unspecified()
                     || v4.octets()[0] == 0
                     || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1]))
-                    || (v4.octets()[0] == 198
-                        && (18..=19).contains(&v4.octets()[1])))
+                    || (v4.octets()[0] == 198 && (18..=19).contains(&v4.octets()[1])))
             }
             IpAddr::V6(v6) => {
                 !(v6.is_loopback()
@@ -1013,22 +1018,20 @@ fn is_public_host(host: &str) -> bool {
             }
         };
     }
-    if normalized == "localhost"
-        || normalized.ends_with(".localhost")
-        || normalized.ends_with(".local")
-        || normalized.ends_with(".internal")
-        || normalized.ends_with(".home.arpa")
-        || !normalized.contains('.')
-    {
-        return false;
-    }
-    true
+    normalized != "localhost"
+        && !normalized.ends_with(".localhost")
+        && !normalized.ends_with(".local")
+        && !normalized.ends_with(".internal")
+        && !normalized.ends_with(".home.arpa")
+        && normalized.contains('.')
 }
 
 fn favicon_sites(base: &str, allow_private: bool) -> Result<Vec<String>, String> {
     let url = Url::parse(base.trim()).map_err(|_| "Base URL 格式无效".to_string())?;
     validate_public_url(&url, allow_private)?;
-    let host = url.host_str().ok_or_else(|| "Base URL 缺少域名".to_string())?;
+    let host = url
+        .host_str()
+        .ok_or_else(|| "Base URL 缺少域名".to_string())?;
     let mut sites: Vec<String> = Vec::new();
     let mut push = |site: String| {
         if !sites.contains(&site) {
@@ -1105,13 +1108,13 @@ mod tests {
     #[test]
     fn favicon_sites_walks_up_to_registrable_domain() {
         let sites = favicon_sites("https://api.deepseek.com/v1", false).unwrap();
-        assert_eq!(sites, vec!["https://api.deepseek.com", "https://deepseek.com"]);
-
-        let sites = favicon_sites("https://foo.bar.com.cn/v1", false).unwrap();
         assert_eq!(
             sites,
-            vec!["https://foo.bar.com.cn", "https://bar.com.cn"]
+            vec!["https://api.deepseek.com", "https://deepseek.com"]
         );
+
+        let sites = favicon_sites("https://foo.bar.com.cn/v1", false).unwrap();
+        assert_eq!(sites, vec!["https://foo.bar.com.cn", "https://bar.com.cn"]);
 
         let sites = favicon_sites("https://gogo.aiqingxiang.xyz/v1", false).unwrap();
         assert_eq!(
@@ -1193,13 +1196,25 @@ mod tests {
     #[test]
     fn detects_image_payloads_and_data_uris() {
         let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0];
-        assert_eq!(detect_image_type(&png, "application/octet-stream").as_deref(), Some("image/png"));
+        assert_eq!(
+            detect_image_type(&png, "application/octet-stream").as_deref(),
+            Some("image/png")
+        );
         assert_eq!(detect_image_type(b"<html></html>", "image/png"), None);
-        assert_eq!(detect_image_type(b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>", "").as_deref(), Some("image/svg+xml"));
-        assert_eq!(detect_image_type(&[0, 0, 1, 0, 1, 0], "application/octet-stream").as_deref(), Some("image/x-icon"));
+        assert_eq!(
+            detect_image_type(b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>", "").as_deref(),
+            Some("image/svg+xml")
+        );
+        assert_eq!(
+            detect_image_type(&[0, 0, 1, 0, 1, 0], "application/octet-stream").as_deref(),
+            Some("image/x-icon")
+        );
 
         let data = decode_data_uri("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3C%2Fsvg%3E").unwrap();
-        assert_eq!(detect_image_type(&data, "").as_deref(), Some("image/svg+xml"));
+        assert_eq!(
+            detect_image_type(&data, "").as_deref(),
+            Some("image/svg+xml")
+        );
 
         let base64_png = decode_data_uri("data:image/png;base64,iVBORw0KGgo=").unwrap();
         assert!(base64_png.starts_with(&[0x89, b'P', b'N', b'G']));
@@ -1242,10 +1257,13 @@ mod tests {
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let client = Client::builder().no_proxy().build().unwrap();
 
-        let (bytes, content_type) =
-            fetch_favicon(&client, &format!("http://127.0.0.1:{}/v1", addr.port()), true)
-                .await
-                .unwrap();
+        let (bytes, content_type) = fetch_favicon(
+            &client,
+            &format!("http://127.0.0.1:{}/v1", addr.port()),
+            true,
+        )
+        .await
+        .unwrap();
         assert_eq!(content_type, "image/png");
         assert!(bytes.starts_with(&[0x89, b'P', b'N', b'G']));
         assert_eq!(logo_hits.load(AtomicOrdering::SeqCst), 1);
@@ -1278,7 +1296,12 @@ mod tests {
             content_type: "image/png".into(),
             bytes: Arc::new(vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
         };
-        cached.memory_store("relay", &cache_source(&provider.base_url), &icon, now_secs());
+        cached.memory_store(
+            "relay",
+            &cache_source(&provider.base_url),
+            &icon,
+            now_secs(),
+        );
         let hit = cached.get(&client, &provider, false).await.unwrap();
         assert_eq!(hit.content_type, "image/png");
 

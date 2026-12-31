@@ -81,7 +81,10 @@ mod tests {
             .user_agent()
             .unwrap()
             .starts_with("GeminiCLI/"));
-        assert_eq!(ClientIdentity::OpenCode.user_agent(), Some("opencode/1.19.6"));
+        assert_eq!(
+            ClientIdentity::OpenCode.user_agent(),
+            Some("opencode/1.19.6")
+        );
         assert_eq!(ClientIdentity::Pi.user_agent(), Some("pi/1.8.0"));
     }
 }

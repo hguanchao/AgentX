@@ -92,7 +92,7 @@ pub(crate) struct Inner {
     pub agent_home: PathBuf,
     /// Whether to honor CLAUDE_CONFIG_DIR / CODEX_HOME overrides (production only).
     pub agent_env_overrides: bool,
-    /// Installed 「供应商接入」 plugins (Bun provider host) and the plugin market.
+    /// Installed 「供应商接入」 plugins (Node provider host) and the plugin market.
     pub plugins: antx_plugins::PluginManager,
     /// Random path segment guarding the local plugin bridge
     /// (`/__plugin_bridge/{bridge_token}/...`).

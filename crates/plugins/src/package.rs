@@ -21,7 +21,12 @@ pub fn short_name(package_name: &str) -> String {
 fn keywords_contain(pkg: &Value, keyword: &str) -> bool {
     pkg.get("keywords")
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).any(|item| item == keyword))
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|item| item == keyword)
+        })
         .unwrap_or(false)
 }
 
@@ -87,7 +92,9 @@ pub fn unsupported_kind_message(kind: &str) -> String {
     if kind == "网关中间件" {
         "AntX 已移除网关中间件支持，只支持供应商接入插件（OpenCode auth 插件包）".into()
     } else {
-        format!("AntX 不支持{kind}插件（Magpie 专属），只支持供应商接入插件（OpenCode auth 插件包）")
+        format!(
+            "AntX 不支持{kind}插件（Magpie 专属），只支持供应商接入插件（OpenCode auth 插件包）"
+        )
     }
 }
 
@@ -112,9 +119,10 @@ fn is_provider_package(target: &Path, pkg: &Value) -> bool {
         .get("keywords")
         .and_then(Value::as_array)
         .map(|items| {
-            items.iter().filter_map(Value::as_str).any(|keyword| {
-                matches!(keyword, "opencode" | "opencode-plugin" | "pi-package")
-            })
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|keyword| matches!(keyword, "opencode" | "opencode-plugin" | "pi-package"))
         })
         .unwrap_or(false);
     if keywords_match {
@@ -249,7 +257,10 @@ mod tests {
         assert_eq!(found.name, "demo-auth");
         assert_eq!(found.title, "Demo Auth");
         assert_eq!(found.version.as_deref(), Some("1.2.0"));
-        assert_eq!(found.options_example, Some(serde_json::json!({"region": "cn"})));
+        assert_eq!(
+            found.options_example,
+            Some(serde_json::json!({"region": "cn"}))
+        );
 
         let keywords = dir.path().join("kw-auth");
         write(

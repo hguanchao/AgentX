@@ -130,8 +130,7 @@ fn save_cache(store: &PluginStore, snapshot: &MarketSnapshot) -> Result<(), Stri
     let tmp = store
         .plugins_dir()
         .join(format!(".market.json.tmp-{}", std::process::id()));
-    fs::write(&tmp, json.as_bytes())
-        .map_err(|err| format!("写入插件市场缓存失败：{err}"))?;
+    fs::write(&tmp, json.as_bytes()).map_err(|err| format!("写入插件市场缓存失败：{err}"))?;
     if let Err(err) = fs::rename(&tmp, &path) {
         let _ = fs::remove_file(&tmp);
         return Err(format!("保存插件市场缓存失败：{err}"));
@@ -242,10 +241,12 @@ pub fn parse_market(registry: &[u8], stats: Option<&[u8]>) -> Result<Vec<MarketI
         if package.is_empty() {
             continue;
         }
-        let kind = non_empty(entry.kind.map(|value| value.trim().to_string()))
-            .unwrap_or_else(|| match entry.providers.as_ref() {
-                Some(providers) if !providers.is_empty() => "provider".to_string(),
-                _ => "other".to_string(),
+        let kind =
+            non_empty(entry.kind.map(|value| value.trim().to_string())).unwrap_or_else(|| {
+                match entry.providers.as_ref() {
+                    Some(providers) if !providers.is_empty() => "provider".to_string(),
+                    _ => "other".to_string(),
+                }
             });
         // 只收录「供应商接入」一类；中间件与 Magpie 专属的 Agent 集成 / 页面扩展 / 工具扩展不再展示。
         if !is_supported_kind(&kind) {
@@ -281,9 +282,7 @@ pub fn parse_market(registry: &[u8], stats: Option<&[u8]>) -> Result<Vec<MarketI
 
 /// Fetches `registry.json` and the usage stats, merging them into a snapshot.
 /// A failed stats request is not fatal: items simply carry zero counts.
-pub async fn fetch_snapshot(
-    client: &reqwest::Client,
-) -> Result<MarketSnapshot, PluginError> {
+pub async fn fetch_snapshot(client: &reqwest::Client) -> Result<MarketSnapshot, PluginError> {
     let registry = get_json_bytes(
         client,
         REGISTRY_URL,
@@ -364,7 +363,10 @@ mod tests {
         assert_eq!(cursor.kind, "provider");
         assert!(cursor.supported);
         assert_eq!(cursor.summary, "Cursor plan.");
-        assert_eq!(cursor.icon.as_deref(), Some("https://example.com/cursor.png"));
+        assert_eq!(
+            cursor.icon.as_deref(),
+            Some("https://example.com/cursor.png")
+        );
         assert_eq!((cursor.users, cursor.likes), (4210, 0));
     }
 
@@ -403,7 +405,10 @@ mod tests {
         save_cache(&store, &legacy).unwrap();
         let loaded = cached_market(&store).unwrap();
         assert_eq!(loaded.items.len(), 1);
-        assert!(loaded.items.iter().all(|item| item.kind == "provider" && item.supported));
+        assert!(loaded
+            .items
+            .iter()
+            .all(|item| item.kind == "provider" && item.supported));
     }
 
     #[test]

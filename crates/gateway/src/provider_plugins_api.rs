@@ -12,12 +12,21 @@ use crate::AppState;
 pub(crate) fn add_routes(router: Router<AppState>) -> Router<AppState> {
     router
         .route("/api/plugin-providers", get(list_provider_plugins))
-        .route("/api/plugin-providers/refresh", post(refresh_provider_plugins))
+        .route(
+            "/api/plugin-providers/refresh",
+            post(refresh_provider_plugins),
+        )
         .route("/api/plugin-providers/signout", post(signout_provider))
         .route("/api/plugin-providers/signin/prompt", post(signin_prompt))
-        .route("/api/plugin-providers/signin/validate", post(signin_validate))
+        .route(
+            "/api/plugin-providers/signin/validate",
+            post(signin_validate),
+        )
         .route("/api/plugin-providers/signin/start", post(signin_start))
-        .route("/api/plugin-providers/signin/complete", post(signin_complete))
+        .route(
+            "/api/plugin-providers/signin/complete",
+            post(signin_complete),
+        )
         .route("/api/plugin-providers/signin/status", get(signin_status))
         .route("/api/plugin-providers/signin/api-key", post(signin_api_key))
         .route("/api/plugin-providers/signin/cancel", post(signin_cancel))
@@ -32,7 +41,9 @@ pub(crate) fn add_routes(router: Router<AppState>) -> Router<AppState> {
         .route("/api/plugin-providers/checkin", post(checkin_provider))
 }
 
-async fn list_provider_plugins(State(state): State<AppState>) -> Json<antx_plugins::provider::ProviderCatalog> {
+async fn list_provider_plugins(
+    State(state): State<AppState>,
+) -> Json<antx_plugins::provider::ProviderCatalog> {
     state.inner.plugins.kick_providers(&state.inner.http);
     Json(state.inner.plugins.providers().catalog())
 }
@@ -54,7 +65,11 @@ async fn refresh_provider_plugins(
         .filter(|id| !id.is_empty());
     if let Some(provider_id) = provider {
         if !manager.is_current(state.inner.plugins.store()) {
-            Json(manager.sync(state.inner.plugins.store(), &state.inner.http).await)
+            Json(
+                manager
+                    .sync(state.inner.plugins.store(), &state.inner.http)
+                    .await,
+            )
         } else {
             Json(manager.refresh_provider(&provider_id).await)
         }
@@ -110,7 +125,11 @@ async fn signin_prompt(
         .inner
         .plugins
         .providers()
-        .signin_prompt(input.provider.trim(), input.method, &clean_inputs(input.inputs))
+        .signin_prompt(
+            input.provider.trim(),
+            input.method,
+            &clean_inputs(input.inputs),
+        )
         .await
         .map_err(ApiError::bad_request)?;
     Ok(Json(json!({ "prompt": prompt })))
@@ -134,7 +153,12 @@ async fn signin_validate(
         .inner
         .plugins
         .providers()
-        .signin_validate(input.provider.trim(), input.method, &input.key, &input.value)
+        .signin_validate(
+            input.provider.trim(),
+            input.method,
+            &input.key,
+            &input.value,
+        )
         .await
         .map_err(ApiError::bad_request)?;
     Ok(Json(json!({ "error": error })))
@@ -191,7 +215,12 @@ async fn signin_complete(
         .signin_callback(input.session.trim(), input.code.trim())
         .await
         .map_err(ApiError::bad_request)?;
-    if let Some(provider) = input.provider.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+    if let Some(provider) = input
+        .provider
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
         manager.refresh_provider(provider).await;
     } else {
         manager.refresh_providers().await;
@@ -366,7 +395,10 @@ async fn provider_usage(
         .inner
         .plugins
         .providers()
-        .provider_usage(query.provider.trim(), query.account.as_deref().unwrap_or(""))
+        .provider_usage(
+            query.provider.trim(),
+            query.account.as_deref().unwrap_or(""),
+        )
         .await
         .map_err(ApiError::bad_gateway)?;
     Ok(Json(usage))

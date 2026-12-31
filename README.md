@@ -20,7 +20,7 @@ AntX/
 │   ├── config/                 # antx-config：配置模型、读写、校验
 │   ├── usage/                  # antx-usage：JSONL 记账、查询
 │   ├── sessions/               # antx-sessions：本机 Codex / Claude / Qoder 会话文件扫描与用量汇总
-│   ├── plugins/                # antx-plugins：Magpie「供应商接入」插件安装、市场目录与 Bun 宿主管理
+│   ├── plugins/                # antx-plugins：Magpie「供应商接入」插件安装、市场目录与 Node 宿主管理
 │   ├── auth/                   # antx-auth：Claude/Codex OAuth、token 刷新、配额解析、加密凭据库
 │   └── gateway/                # antx-gateway：axum 本地网关库（协议端点 + 管理 API）
 ├── frontend/                   # React + Vite 桌面控制台界面
@@ -46,7 +46,7 @@ pnpm desktop dev
 # 仅构建前端资源
 pnpm build
 
-# 打包安装包/可执行文件（产物在 target/release/bundle/）
+# 打包安装包/可执行文件（产物在 Cargo target 目录的 release/bundle/）
 pnpm desktop build
 ```
 
@@ -76,5 +76,5 @@ pnpm desktop build
   - **缓存控制映射**：同协议保留原生 `cache_control` / `prompt_cache_key`；Anthropic `cache_control` 跨协议转发到 Responses 或官方 OpenAI Chat 时按会话键注入 `prompt_cache_key`；OpenAI `prompt_cache_key` 转到 Anthropic 时自动添加 system 与末条消息的 `cache_control: ephemeral` 断点。
   - **会话亲和**：按 `prompt_cache_key`、会话 ID、`previous_response_id` 或对话起始指纹生成会话键，在同一供应商的 API Key 池或订阅账号池内保持粘性（30 分钟 TTL、最多 4096 条），凭证失败/失效时自动遗忘并回退轮询。
 - 会话页（参考 magpie）：侧栏「运行」分组新增「会话」；读取本机已有的 Codex rollout（`~/.codex/sessions`、`archived_sessions`）与 Claude Code / Qoder / Qoder CN 项目会话（`~/.claude`、`~/.qoder`、`~/.qoder-cn` 的 `projects/*/*.jsonl`），按 Agent 分组展示会话 ID、更新时间、模型链、工作目录、Token 消耗（输入 / 输出 / 缓存）与调用次数；支持按 Agent 标签筛选、关键词搜索、手动刷新，点击会话展开查看元数据与最近 60 条文本消息。只读本地文件，不上传、不保存对话副本。后端按文件大小与修改时间缓存解析结果，前端切页复用会话列表、筛选、折叠与已展开详情，并每 15 秒静默检查文件变化。
-- 插件页（参考 magpie）：侧栏「系统」分组「插件」用于安装与管理 Magpie 社区「供应商接入」插件（OpenCode provider/auth 插件包，如 WorkBuddy、ZCode 等）。发现页同步 registry.json，只展示供应商接入类插件（含使用人数、点赞数、搜索、只看未安装与按热度排序），可一键安装；底部也支持通过 npm 包名、GitHub 仓库或本地插件目录安装。已安装插件支持启停、JSON 选项编辑与卸载，记录保存在配置目录的 `plugins.json`，npm / GitHub 包安装在 `plugins/packages/`。插件在 Bun 宿主中运行（首次使用自动下载 1.5.0）；登录、账号管理、模型发现与退出在「供应商」页完成，未登录不展示模型，登录后模型进入顶部供应商列表并通过网关反代。网关中间件、Agent 集成、页面扩展、工具扩展插件不再支持。
+- 插件页（参考 magpie）：侧栏「系统」分组「插件」用于安装与管理 Magpie 社区「供应商接入」插件（OpenCode provider/auth 插件包，如 WorkBuddy、ZCode 等）。发现页同步 registry.json，只展示供应商接入类插件（含使用人数、点赞数、搜索、只看未安装与按热度排序），可一键安装；底部也支持通过 npm 包名、GitHub 仓库或本地插件目录安装。已安装插件支持启停、JSON 选项编辑与卸载，记录保存在配置目录的 `plugins.json`，npm / GitHub 包安装在 `plugins/packages/`。插件在 Node 22 宿主中运行（优先复用系统 node，缺失时自动下载校验过的固定版本 Node）；登录、账号管理、模型发现与退出在「供应商」页完成，未登录不展示模型，登录后模型进入顶部供应商列表并通过网关反代。网关中间件、Agent 集成、页面扩展、工具扩展插件不再支持。
 - 不提供：独立 CLI、浏览器控制台、开机自启、匿名遥测、重型插件宿主（Magpie 网关中间件运行时、内置插件运行时、页面/工具/Agent 集成插件）等重能力。

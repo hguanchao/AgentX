@@ -169,7 +169,10 @@ impl ModelSettings {
         if self.max_output == Some(0) {
             return Err(format!("模型「{model_id}」最大输出需为正整数"));
         }
-        for (label, value) in [("输入价格", self.price_input), ("输出价格", self.price_output)] {
+        for (label, value) in [
+            ("输入价格", self.price_input),
+            ("输出价格", self.price_output),
+        ] {
             if let Some(price) = value {
                 if !price.is_finite() || price < 0.0 {
                     return Err(format!("模型「{model_id}」{label}不能为负数"));
@@ -335,7 +338,10 @@ impl ProviderConfig {
             if trimmed.is_empty() {
                 continue;
             }
-            if !matches!(protocol.as_str(), "openai" | "responses" | "anthropic" | "gemini") {
+            if !matches!(
+                protocol.as_str(),
+                "openai" | "responses" | "anthropic" | "gemini"
+            ) {
                 return Err(format!("不支持的协议「{protocol}」"));
             }
             if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
@@ -677,7 +683,10 @@ mod tests {
         assert_eq!(normalized.input_types, vec!["text", "image"]);
         assert_eq!(normalized.capabilities, vec!["tools"]);
         normalized.price_input = Some(f64::NAN);
-        assert!(normalized.validate_for("m").unwrap_err().contains("输入价格"));
+        assert!(normalized
+            .validate_for("m")
+            .unwrap_err()
+            .contains("输入价格"));
     }
 
     #[test]

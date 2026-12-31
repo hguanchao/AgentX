@@ -1,0 +1,420 @@
+//! Management API, gateway auth middleware, and shared helpers.
+
+mod agents;
+mod backup;
+mod providers;
+mod security_api;
+mod sessions;
+mod settings;
+mod usage;
+
+use std::collections::HashMap;
+
+use antx_config::ModelSettings;
+use antx_core::ir::unique_models;
+use antx_core::Protocol;
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{Json, Response};
+use axum::routing::{get, patch, post};
+use axum::Router;
+use serde_json::{json, Value};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
+use tower_http::trace::TraceLayer;
+
+use crate::AppState;
+
+/// 32 MiB request body ceiling (large code prompts exceed axum's 2 MiB default).
+const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
+
+pub fn router(state: AppState) -> Router {
+    let api = Router::new()
+        .route("/api/health", get(health))
+        .route(
+            "/api/providers",
+            get(providers::list_providers).post(providers::create_provider),
+        )
+        .route(
+            "/api/providers/models",
+            post(providers::fetch_provider_models),
+        )
+        .route("/api/providers/test", post(providers::test_provider_model))
+        .route("/api/providers/detect", post(providers::detect_provider))
+        .route(
+            "/api/providers/{id}",
+            get(providers::get_provider)
+                .put(providers::update_provider)
+                .delete(providers::delete_provider),
+        )
+        .route(
+            "/api/providers/{id}/enabled",
+            patch(providers::set_provider_enabled),
+        )
+        .route(
+            "/api/providers/{id}/favicon",
+            get(providers::get_provider_favicon),
+        )
+        .route("/api/agents", get(agents::list_agents))
+        .route("/api/agents/{id}/connect", post(agents::connect_agent))
+        .route("/api/agents/{id}/model", post(agents::set_agent_model))
+        .route(
+            "/api/agents/{id}/disconnect",
+            post(agents::disconnect_agent),
+        )
+        .route(
+            "/api/usage",
+            get(usage::get_usage).delete(usage::clear_usage),
+        )
+        .route("/api/usage/requests", get(usage::list_usage_requests))
+        .route("/api/sessions", get(sessions::list_sessions))
+        .route(
+            "/api/sessions/{agent}/{id}",
+            get(sessions::get_session_detail),
+        )
+        .route(
+            "/api/settings",
+            get(settings::get_settings).put(settings::update_settings),
+        )
+        .route(
+            "/api/preferences",
+            get(settings::get_preferences).put(settings::update_preferences),
+        )
+        .route(
+            "/api/security",
+            get(security_api::get_security).put(security_api::update_security),
+        )
+        .route(
+            "/api/security/preview",
+            post(security_api::preview_security),
+        )
+        .route("/api/backup/export", post(backup::export_backup))
+        .route("/api/backup/import", post(backup::import_backup));
+    let api = crate::subscription::add_routes(api);
+    let api = crate::plugins_api::add_routes(api);
+    let api = crate::provider_plugins_api::add_routes(api);
+
+    let client = Router::new()
+        .route("/v1/models", get(list_models))
+        .route("/v1/chat/completions", post(crate::proxy::openai_chat))
+        .route("/v1/responses", post(crate::proxy::openai_responses))
+        .route("/v1/messages", post(crate::proxy::anthropic_messages))
+        .route(
+            "/v1/messages/count_tokens",
+            post(crate::proxy::anthropic_count_tokens),
+        )
+        .route(
+            "/v1beta/models/{*model_action}",
+            post(crate::proxy::gemini_generate),
+        )
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_gateway_key,
+        ));
+
+    Router::new()
+        .merge(api)
+        .merge(client)
+        .route(
+            "/__plugin_bridge/{*rest}",
+            post(crate::plugin_bridge::handle_bridge),
+        )
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(desktop_cors())
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+/// Requires the configured gateway API key on inference endpoints.
+async fn require_gateway_key(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if request.method() == Method::OPTIONS {
+        return next.run(request).await;
+    }
+
+    let cfg = state.config_snapshot().await;
+    let expected = cfg
+        .gateway
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|key| !key.is_empty());
+    let Some(expected) = expected else {
+        return next.run(request).await;
+    };
+
+    let presented = gateway_key_from_request(request.headers(), request.uri().query());
+    if presented
+        .as_deref()
+        .is_some_and(|token| keys_equal(token, expected))
+    {
+        return next.run(request).await;
+    }
+
+    let inbound = protocol_for_path(request.uri().path());
+    crate::upstream::proxy_error_response(
+        inbound,
+        StatusCode::UNAUTHORIZED,
+        "invalid or missing gateway API key",
+    )
+}
+
+fn gateway_key_from_request(headers: &HeaderMap, query: Option<&str>) -> Option<String> {
+    if let Some(auth) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+    {
+        if let Some((scheme, token)) = auth.trim().split_once(' ') {
+            let token = token.trim();
+            if scheme.eq_ignore_ascii_case("bearer") && !token.is_empty() {
+                return Some(token.to_string());
+            }
+        }
+    }
+    for name in ["x-api-key", "x-goog-api-key"] {
+        if let Some(value) = headers.get(name).and_then(|value| value.to_str().ok()) {
+            let token = value.trim();
+            if !token.is_empty() {
+                return Some(token.to_string());
+            }
+        }
+    }
+    if let Some(query) = query {
+        for pair in query.split('&') {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            if name == "key" && !value.is_empty() {
+                return Some(value.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn protocol_for_path(path: &str) -> Protocol {
+    if path.starts_with("/v1/responses") {
+        Protocol::Responses
+    } else if path.starts_with("/v1/messages") {
+        Protocol::Anthropic
+    } else if path.starts_with("/v1beta") {
+        Protocol::Gemini
+    } else {
+        Protocol::OpenAi
+    }
+}
+
+fn keys_equal(left: &str, right: &str) -> bool {
+    let left = left.as_bytes();
+    let right = right.as_bytes();
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (a, b) in left.iter().zip(right) {
+        diff |= a ^ b;
+    }
+    diff == 0
+}
+
+/// Only the AntX desktop WebView (dev server or bundled Tauri origin) may call the local API.
+fn desktop_cors() -> CorsLayer {
+    let origins = [
+        HeaderValue::from_static("http://127.0.0.1:1420"),
+        HeaderValue::from_static("http://localhost:1420"),
+        HeaderValue::from_static("http://tauri.localhost"),
+        HeaderValue::from_static("https://tauri.localhost"),
+        HeaderValue::from_static("tauri://localhost"),
+    ];
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(origins))
+        .allow_methods(Any)
+        .allow_headers(Any)
+}
+
+async fn health(State(state): State<AppState>) -> Json<Value> {
+    let cfg = state.config_snapshot().await;
+    let enabled = cfg.providers.iter().filter(|p| p.enabled).count();
+    let runtime = state.runtime_snapshot().await;
+    let (gateway_bind, gateway_port) = runtime
+        .map(|r| (r.bind, r.port))
+        .unwrap_or((cfg.gateway.bind.clone(), cfg.gateway.port));
+    Json(json!({
+        "status": "ok",
+        "version": env!("CARGO_PKG_VERSION"),
+        "uptimeSecs": state.inner.started_at.elapsed().as_secs(),
+        "providers": { "total": cfg.providers.len(), "enabled": enabled },
+        "gateway": { "bind": gateway_bind, "port": gateway_port }
+    }))
+}
+
+async fn list_models(State(state): State<AppState>) -> Json<Value> {
+    let cfg = state.config_snapshot().await;
+    let names = enabled_models_with_plugins(&state, &cfg).await;
+    let data: Vec<Value> = names
+        .into_iter()
+        .map(|id| json!({ "id": id, "object": "model", "created": 0, "owned_by": "antx" }))
+        .collect();
+    Json(json!({ "object": "list", "data": data }))
+}
+
+/// 普通供应商模型 + 已登录插件供应商的虚拟模型（`供应商ID/模型ID`），
+/// 供 `/v1/models` 与内置 Agent 接入写入模型目录共用。
+async fn enabled_models_with_plugins(
+    state: &AppState,
+    cfg: &antx_config::AppConfig,
+) -> Vec<String> {
+    let plugin_providers = crate::plugin_bridge::virtual_providers(state).await;
+    enabled_models_with_plugin_providers(cfg, &plugin_providers)
+}
+
+fn enabled_models_with_plugin_providers(
+    cfg: &antx_config::AppConfig,
+    plugin_providers: &[antx_config::ProviderConfig],
+) -> Vec<String> {
+    let mut names = enabled_models(cfg);
+    for provider in plugin_providers.iter().filter(|provider| provider.enabled) {
+        names.extend(provider.models.iter().cloned());
+        names.extend(provider.model_map.keys().cloned());
+    }
+    unique_models(names)
+}
+
+fn enabled_models(cfg: &antx_config::AppConfig) -> Vec<String> {
+    let mut names = Vec::new();
+    for p in cfg.providers.iter().filter(|p| p.enabled) {
+        for m in &p.models {
+            names.push(m.clone());
+        }
+        for alias in p.model_map.keys() {
+            names.push(alias.clone());
+        }
+    }
+    unique_models(names)
+}
+
+fn clean_list(items: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in items {
+        let trimmed = item.trim();
+        if !trimmed.is_empty() && !out.iter().any(|s| s == trimmed) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+fn clean_map(map: HashMap<String, String>) -> HashMap<String, String> {
+    map.into_iter()
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+        .collect()
+}
+
+fn clean_model_settings(
+    settings: HashMap<String, ModelSettings>,
+) -> HashMap<String, ModelSettings> {
+    settings
+        .into_iter()
+        .filter(|(model_id, _)| !model_id.trim().is_empty())
+        .map(|(model_id, value)| (model_id.trim().to_string(), value.normalized()))
+        .collect()
+}
+
+fn clean_headers(headers: HashMap<String, String>) -> HashMap<String, String> {
+    headers
+        .into_iter()
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .filter(|(k, _)| !k.is_empty())
+        .collect()
+}
+
+fn clean_extra_body(extra: HashMap<String, Value>) -> HashMap<String, Value> {
+    let mut out = HashMap::new();
+    for (raw_key, value) in extra {
+        let key = match raw_key.strip_prefix('!') {
+            Some(rest) => {
+                let rest = rest.trim();
+                if rest.is_empty() {
+                    continue;
+                }
+                format!("!{rest}")
+            }
+            None => {
+                let trimmed = raw_key.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                trimmed.to_string()
+            }
+        };
+        out.insert(key, value);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use antx_config::{AppConfig, ProviderConfig};
+    use serde_json::json;
+
+    fn provider_from_json(value: Value) -> ProviderConfig {
+        serde_json::from_value(value).expect("provider config")
+    }
+
+    #[test]
+    fn enabled_models_merges_logged_in_plugin_models() {
+        let cfg: AppConfig = serde_json::from_value(json!({
+            "providers": [
+                {
+                    "id": "plain",
+                    "name": "Plain",
+                    "protocol": "openai",
+                    "baseUrl": "https://example.test/v1",
+                    "enabled": true,
+                    "models": ["plain-model"],
+                    "modelMap": { "plain-alias": "plain-model" }
+                },
+                {
+                    "id": "disabled",
+                    "name": "Disabled",
+                    "protocol": "openai",
+                    "baseUrl": "https://example.test/v1",
+                    "enabled": false,
+                    "models": ["disabled-model"]
+                }
+            ]
+        }))
+        .expect("app config");
+        let plugins = vec![
+            provider_from_json(json!({
+                "id": "plugin-mock-chat",
+                "name": "Mock · Chat",
+                "protocol": "openai",
+                "baseUrl": "http://127.0.0.1:3426/__plugin_bridge/token/mock/chat/v1",
+                "enabled": true,
+                "models": ["mock/mock-chat"],
+                "modelMap": { "mock/mock-chat": "mock-chat" }
+            })),
+            provider_from_json(json!({
+                "id": "plugin-off-chat",
+                "name": "Off · Chat",
+                "protocol": "openai",
+                "baseUrl": "http://127.0.0.1:3426/__plugin_bridge/token/off/chat/v1",
+                "enabled": false,
+                "models": ["off/off-chat"]
+            })),
+        ];
+        let merged = enabled_models_with_plugin_providers(&cfg, &plugins);
+        assert_eq!(
+            merged,
+            vec![
+                "plain-model".to_string(),
+                "plain-alias".to_string(),
+                "mock/mock-chat".to_string()
+            ]
+        );
+    }
+}

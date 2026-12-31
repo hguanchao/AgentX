@@ -471,7 +471,10 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(created["id"], "deepseek.demo");
-    assert_eq!(created["baseUrls"]["anthropic"], "https://api.deepseek.com/anthropic");
+    assert_eq!(
+        created["baseUrls"]["anthropic"],
+        "https://api.deepseek.com/anthropic"
+    );
     assert_eq!(created["baseUrl"], "https://api.deepseek.com/v1");
     assert_eq!(created["modelMap"]["deepseek-v3"], "deepseek-chat");
     assert_eq!(
@@ -507,7 +510,10 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
     .await;
     assert_eq!(status, StatusCode::OK, "{updated}");
     assert_eq!(updated["id"], "deepseek.renamed");
-    assert_eq!(updated["baseUrls"]["anthropic"], "https://api.deepseek.com/anthropic-proxy");
+    assert_eq!(
+        updated["baseUrls"]["anthropic"],
+        "https://api.deepseek.com/anthropic-proxy"
+    );
     assert!(updated["modelSettings"].get("deepseek-chat").is_none());
     assert_eq!(
         updated["modelSettings"]["deepseek-reasoner"]["maxOutput"],
@@ -520,8 +526,14 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
         .iter()
         .find(|provider| provider.id == "deepseek.renamed")
         .unwrap();
-    assert_eq!(saved.base_urls.get("anthropic").unwrap(), "https://api.deepseek.com/anthropic-proxy");
-    assert_eq!(saved.model_settings["deepseek-reasoner"].max_output, Some(32768));
+    assert_eq!(
+        saved.base_urls.get("anthropic").unwrap(),
+        "https://api.deepseek.com/anthropic-proxy"
+    );
+    assert_eq!(
+        saved.model_settings["deepseek-reasoner"].max_output,
+        Some(32768)
+    );
 
     let (status, other) = call_json(
         &state,
@@ -577,7 +589,6 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid_settings}");
 }
-
 
 #[tokio::test]
 async fn proxy_uses_client_identity_passthrough_preset_and_custom_header() {

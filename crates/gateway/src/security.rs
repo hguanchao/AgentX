@@ -349,8 +349,8 @@ fn decode_key(raw: &str) -> Option<[u8; 32]> {
         return None;
     }
     let mut out = [0u8; 32];
-    for i in 0..32 {
-        out[i] = u8::from_str_radix(raw.get(i * 2..i * 2 + 2)?, 16).ok()?;
+    for (index, slot) in out.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(raw.get(index * 2..index * 2 + 2)?, 16).ok()?;
     }
     Some(out)
 }
@@ -411,7 +411,9 @@ impl AuditState {
         match action {
             SecurityAction::Mask => self.record.masked = self.record.masked.saturating_add(count),
             SecurityAction::Warn => self.record.warned = self.record.warned.saturating_add(count),
-            SecurityAction::Block => self.record.blocked = self.record.blocked.saturating_add(count),
+            SecurityAction::Block => {
+                self.record.blocked = self.record.blocked.saturating_add(count)
+            }
         }
         let action = action_name(action);
         if let Some(existing) = self
@@ -434,13 +436,17 @@ impl AuditState {
         if self.record.hits.is_empty() {
             return None;
         }
-        self.record.hits.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.action.cmp(&b.action)));
+        self.record
+            .hits
+            .sort_by(|a, b| a.kind.cmp(&b.kind).then(a.action.cmp(&b.action)));
         Some(self.record)
     }
 
     fn record(self) -> SecurityRecord {
         let mut record = self.record;
-        record.hits.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.action.cmp(&b.action)));
+        record
+            .hits
+            .sort_by(|a, b| a.kind.cmp(&b.kind).then(a.action.cmp(&b.action)));
         record
     }
 }
@@ -506,7 +512,10 @@ fn is_secret_field(key: &str) -> bool {
 fn looks_like_variable(value: &str) -> bool {
     let v = value.trim();
     if v.is_empty()
-        || matches!(v, "****" | "***" | "redacted" | "null" | "undefined" | "true" | "false")
+        || matches!(
+            v,
+            "****" | "***" | "redacted" | "null" | "undefined" | "true" | "false"
+        )
         || v.starts_with("{{")
         || v.starts_with("${")
         || (v.starts_with('<') && v.ends_with('>'))
@@ -523,7 +532,9 @@ fn looks_like_variable(value: &str) -> bool {
 }
 
 fn allowlisted(allow: &[String], value: &str) -> bool {
-    allow.iter().any(|item| item.trim().eq_ignore_ascii_case(value.trim()))
+    allow
+        .iter()
+        .any(|item| item.trim().eq_ignore_ascii_case(value.trim()))
 }
 
 fn walk_request(
@@ -553,7 +564,8 @@ fn walk_request(
                 if is_secret_field(key) {
                     if let Value::String(text) = item {
                         let trimmed = text.trim();
-                        if !looks_like_variable(trimmed) && !allowlisted(&config.allowlist, trimmed) {
+                        if !looks_like_variable(trimmed) && !allowlisted(&config.allowlist, trimmed)
+                        {
                             let action = config.secrets_action;
                             audit.add("SECRET", action, 1);
                             if action == SecurityAction::Block && audit.blocked.is_none() {
@@ -808,9 +820,7 @@ fn span(m: Option<regex::Match<'_>>, _text: &str) -> Option<(usize, usize)> {
 }
 
 fn overlaps(spans: &[(usize, usize)], start: usize, end: usize) -> bool {
-    spans
-        .iter()
-        .any(|(s, e)| start < *e && end > *s)
+    spans.iter().any(|(s, e)| start < *e && end > *s)
 }
 
 fn valid_email(value: &str) -> bool {
@@ -922,7 +932,7 @@ struct CodeMetrics {
 impl CodeMetrics {
     fn triggered(&self, config: &SecurityConfig) -> Option<String> {
         let max_bytes = config.code_max_bytes.max(64 * 1024) as usize;
-        let max_files = config.code_max_files.max(1) as u32;
+        let max_files = config.code_max_files.max(1);
         if self.files >= max_files {
             return Some(format!("{} 个文件", self.files));
         }
@@ -943,8 +953,7 @@ fn code_metrics(body: &Value, wire_bytes: usize) -> CodeMetrics {
         Regex::new(r"diff --git a/([^\s\\]+) b/([^\s\\]+)").expect("valid diff regex")
     });
     let path_re = PATH_RE.get_or_init(|| {
-        Regex::new(r##""(?:file_path|filePath|path)"\s*:\s*"([^"]+)""##)
-            .expect("valid path regex")
+        Regex::new(r##""(?:file_path|filePath|path)"\s*:\s*"([^"]+)""##).expect("valid path regex")
     });
     let serialized = serde_json::to_string(body).unwrap_or_default();
     let mut files = HashSet::new();
@@ -1019,7 +1028,8 @@ impl StreamRestorer {
                     .chars()
                     .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '{' | '}' | '_'));
             if can_hold {
-                self.pending.insert(channel.to_string(), candidate.to_string());
+                self.pending
+                    .insert(channel.to_string(), candidate.to_string());
                 break;
             }
             out.push_str("{{");
@@ -1104,8 +1114,16 @@ fn restore_stream_json(restorer: &mut StreamRestorer, value: &mut Value, prefix:
             for key in keys {
                 if matches!(
                     key.as_str(),
-                    "type" | "id" | "model" | "object" | "role" | "event" | "status"
-                        | "stop_reason" | "finish_reason" | "item_id"
+                    "type"
+                        | "id"
+                        | "model"
+                        | "object"
+                        | "role"
+                        | "event"
+                        | "status"
+                        | "stop_reason"
+                        | "finish_reason"
+                        | "item_id"
                 ) {
                     continue;
                 }
@@ -1188,7 +1206,9 @@ mod tests {
         assert_eq!(record.masked, 3);
         let mut response = json!({"choices":[{"message":{"content": text}}]});
         assert!(engine.restore_json_value(&mut response));
-        let restored = response["choices"][0]["message"]["content"].as_str().unwrap();
+        let restored = response["choices"][0]["message"]["content"]
+            .as_str()
+            .unwrap();
         assert!(restored.contains("sk-proj-1234567890abcdefghij"));
         assert!(restored.contains("li.wei@acme-corp.cn"));
         assert!(restored.contains("13800138000"));
@@ -1204,10 +1224,15 @@ mod tests {
                 "note": "value $HOME and <password> are variables"
             }
         });
-        let GuardOutcome::Allow(Some(record)) = engine.inspect_request(&cfg(), "openai", &mut body, 100) else {
+        let GuardOutcome::Allow(Some(record)) =
+            engine.inspect_request(&cfg(), "openai", &mut body, 100)
+        else {
             panic!("expected allow");
         };
-        assert!(body["env"]["DB_PASSWORD"].as_str().unwrap().starts_with("{{SECRET_"));
+        assert!(body["env"]["DB_PASSWORD"]
+            .as_str()
+            .unwrap()
+            .starts_with("{{SECRET_"));
         assert_eq!(body["env"]["password"], "${DB_PASS}");
         assert_eq!(record.masked, 1);
     }
@@ -1218,10 +1243,15 @@ mod tests {
         let mut config = cfg();
         config.secrets_action = SecurityAction::Warn;
         let mut body = json!({"prompt": "use sk-proj-1234567890abcdefghij"});
-        let GuardOutcome::Allow(Some(record)) = engine.inspect_request(&config, "openai", &mut body, 100) else {
+        let GuardOutcome::Allow(Some(record)) =
+            engine.inspect_request(&config, "openai", &mut body, 100)
+        else {
             panic!("expected allow");
         };
-        assert!(body["prompt"].as_str().unwrap().contains("sk-proj-1234567890abcdefghij"));
+        assert!(body["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("sk-proj-1234567890abcdefghij"));
         assert_eq!(record.warned, 1);
         assert_eq!(record.masked, 0);
     }
@@ -1232,7 +1262,9 @@ mod tests {
         let mut config = cfg();
         config.personal_action = SecurityAction::Block;
         let mut body = json!({"prompt": "mail me at li.wei@acme-corp.cn"});
-        let GuardOutcome::Block { record, message } = engine.inspect_request(&config, "openai", &mut body, 100) else {
+        let GuardOutcome::Block { record, message } =
+            engine.inspect_request(&config, "openai", &mut body, 100)
+        else {
             panic!("expected block");
         };
         assert_eq!(record.blocked, 1);
@@ -1246,7 +1278,9 @@ mod tests {
         let mut config = cfg();
         config.allowlist = vec!["ops@acme.io".into()];
         let mut body = json!({"prompt": "ops@acme.io test@example.com li.wei@acme-corp.cn"});
-        let GuardOutcome::Allow(Some(record)) = engine.inspect_request(&config, "openai", &mut body, 100) else {
+        let GuardOutcome::Allow(Some(record)) =
+            engine.inspect_request(&config, "openai", &mut body, 100)
+        else {
             panic!("expected allow");
         };
         let text = body["prompt"].as_str().unwrap();
@@ -1262,10 +1296,14 @@ mod tests {
         let mut config = cfg();
         config.skipped_providers = vec!["ollama".into()];
         let mut body = json!({"prompt": "sk-proj-1234567890abcdefghij"});
-        let GuardOutcome::Allow(None) = engine.inspect_request(&config, "ollama", &mut body, 100) else {
+        let GuardOutcome::Allow(None) = engine.inspect_request(&config, "ollama", &mut body, 100)
+        else {
             panic!("expected skipped");
         };
-        assert!(body["prompt"].as_str().unwrap().contains("sk-proj-1234567890abcdefghij"));
+        assert!(body["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("sk-proj-1234567890abcdefghij"));
         config.enabled = false;
         let mut body = json!({"prompt": "sk-proj-1234567890abcdefghij"});
         assert!(matches!(
@@ -1283,7 +1321,9 @@ mod tests {
         let mut body = json!({
             "prompt": "diff --git a/src/a.rs b/src/a.rs\n...\ndiff --git a/src/b.rs b/src/b.rs\n..."
         });
-        let GuardOutcome::Block { record, message } = engine.inspect_request(&config, "openai", &mut body, 200_000) else {
+        let GuardOutcome::Block { record, message } =
+            engine.inspect_request(&config, "openai", &mut body, 200_000)
+        else {
             panic!("expected code block");
         };
         assert_eq!(record.blocked, 1);
@@ -1310,12 +1350,16 @@ mod tests {
         let _ = hidden;
         let (left, right) = placeholder.split_at(6);
         let mut restorer = engine.stream_restorer();
-        let mut first = json!({"choices":[{"index":0,"delta":{"content": format!("mail {left}")}}]});
+        let mut first =
+            json!({"choices":[{"index":0,"delta":{"content": format!("mail {left}")}}]});
         restorer.restore_json_value(&mut first, "");
         assert_eq!(first["choices"][0]["delta"]["content"], "mail ");
         let mut second = json!({"choices":[{"index":0,"delta":{"content": format!("{right}!")}}]});
         restorer.restore_json_value(&mut second, "");
-        assert_eq!(second["choices"][0]["delta"]["content"], "li.wei@acme-corp.cn!");
+        assert_eq!(
+            second["choices"][0]["delta"]["content"],
+            "li.wei@acme-corp.cn!"
+        );
     }
 
     #[test]

@@ -21,10 +21,35 @@ use crate::client_identity::{apply_client_identity, request_user_agent};
 use crate::subscription;
 use crate::upstream::{
     json_response, proxy_error_response, read_non_stream_body, rewrite_same_protocol_response,
-    send_upstream, stream_same_protocol_passthrough, stream_translated, StreamTranslateParams,
-    UpstreamFailure,
+    send_upstream, stream_same_protocol_passthrough, stream_translated, PassthroughParams,
+    StreamContext, StreamTranslateParams, UpstreamFailure,
 };
 use crate::{now_ms, AppState};
+
+/// One inbound protocol request, normalized across protocol-specific routes.
+struct ProxyCall {
+    inbound: Protocol,
+    model_override: Option<String>,
+    force_stream: Option<bool>,
+    gemini_sse: bool,
+    raw: Bytes,
+    agent: Option<String>,
+    caller_user_agent: Option<String>,
+}
+
+impl ProxyCall {
+    fn new(inbound: Protocol, headers: &HeaderMap, raw: Bytes) -> Self {
+        Self {
+            inbound,
+            model_override: None,
+            force_stream: None,
+            gemini_sse: false,
+            raw,
+            agent: detect_agent(headers),
+            caller_user_agent: request_user_agent(headers),
+        }
+    }
+}
 
 /// Entry for `POST /v1/chat/completions`.
 pub async fn openai_chat(
@@ -32,19 +57,7 @@ pub async fn openai_chat(
     headers: HeaderMap,
     raw: Bytes,
 ) -> Response {
-    let agent = detect_agent(&headers);
-    let caller_user_agent = request_user_agent(&headers);
-    handle_proxy(
-        state,
-        Protocol::OpenAi,
-        None,
-        None,
-        false,
-        raw,
-        agent,
-        caller_user_agent,
-    )
-    .await
+    handle_proxy(state, ProxyCall::new(Protocol::OpenAi, &headers, raw)).await
 }
 
 /// Entry for `POST /v1/responses`.
@@ -53,19 +66,7 @@ pub async fn openai_responses(
     headers: HeaderMap,
     raw: Bytes,
 ) -> Response {
-    let agent = detect_agent(&headers);
-    let caller_user_agent = request_user_agent(&headers);
-    handle_proxy(
-        state,
-        Protocol::Responses,
-        None,
-        None,
-        false,
-        raw,
-        agent,
-        caller_user_agent,
-    )
-    .await
+    handle_proxy(state, ProxyCall::new(Protocol::Responses, &headers, raw)).await
 }
 
 /// Entry for `POST /v1/messages` (Anthropic Messages).
@@ -74,19 +75,7 @@ pub async fn anthropic_messages(
     headers: HeaderMap,
     raw: Bytes,
 ) -> Response {
-    let agent = detect_agent(&headers);
-    let caller_user_agent = request_user_agent(&headers);
-    handle_proxy(
-        state,
-        Protocol::Anthropic,
-        None,
-        None,
-        false,
-        raw,
-        agent,
-        caller_user_agent,
-    )
-    .await
+    handle_proxy(state, ProxyCall::new(Protocol::Anthropic, &headers, raw)).await
 }
 
 #[derive(Debug, Deserialize)]
@@ -113,21 +102,11 @@ pub async fn gemini_generate(
         .and_then(|v| v.to_str().ok())
         .map(|s| s.contains("text/event-stream"))
         .unwrap_or(false);
-    let sse_requested = stream_from_action && (params.alt.as_deref() == Some("sse") || accept_sse);
-    let agent = detect_agent(&headers);
-    let caller_user_agent = request_user_agent(&headers);
-
-    handle_proxy(
-        state,
-        Protocol::Gemini,
-        Some(model),
-        Some(stream_from_action),
-        sse_requested,
-        raw,
-        agent,
-        caller_user_agent,
-    )
-    .await
+    let mut call = ProxyCall::new(Protocol::Gemini, &headers, raw);
+    call.model_override = Some(model);
+    call.force_stream = Some(stream_from_action);
+    call.gemini_sse = stream_from_action && (params.alt.as_deref() == Some("sse") || accept_sse);
+    handle_proxy(state, call).await
 }
 
 fn parse_gemini_action(path: &str) -> Result<(String, bool), String> {
@@ -162,16 +141,16 @@ pub async fn anthropic_count_tokens(raw: Bytes) -> Response {
     json_response(StatusCode::OK, &json!({ "input_tokens": estimate }))
 }
 
-async fn handle_proxy(
-    state: AppState,
-    inbound: Protocol,
-    model_override: Option<String>,
-    force_stream: Option<bool>,
-    gemini_sse: bool,
-    raw: Bytes,
-    agent: Option<String>,
-    caller_user_agent: Option<String>,
-) -> Response {
+async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
+    let ProxyCall {
+        inbound,
+        model_override,
+        force_stream,
+        gemini_sse,
+        raw,
+        agent,
+        caller_user_agent,
+    } = call;
     let mut value: Value = match serde_json::from_slice(&raw) {
         Ok(v) => v,
         Err(err) => {
@@ -340,13 +319,17 @@ async fn handle_proxy(
         crate::security::GuardOutcome::Allow(record) => record,
         crate::security::GuardOutcome::Block { record, message } => {
             record_blocked(
-                &state,
-                &target,
-                &requested_model,
+                RecordContext {
+                    state: &state,
+                    target: &target,
+                    requested_model: &requested_model,
+                    agent: agent.as_deref(),
+                    account: None,
+                    security: None,
+                },
                 req.stream,
                 &message,
                 &record,
-                agent.as_deref(),
             )
             .await;
             return proxy_error_response(inbound, StatusCode::FORBIDDEN, &message);
@@ -435,15 +418,17 @@ async fn handle_proxy(
                     Ok(response) => response,
                     Err(failure) => {
                         record_failure(
-                            &state,
-                            &target,
+                            RecordContext {
+                                state: &state,
+                                target: &target,
+                                requested_model: &requested_model,
+                                agent: agent.as_deref(),
+                                account: Some(account_label.as_str()),
+                                security: security_record.clone(),
+                            },
                             started,
-                            &requested_model,
                             req.stream,
                             &failure,
-                            agent.as_deref(),
-                            Some(account_label.as_str()),
-                            security_record.clone(),
                         )
                         .await;
                         if failure.raw_status() == 401 && !refreshed_once {
@@ -531,15 +516,17 @@ async fn handle_proxy(
                     }
                     Err(failure) => {
                         record_failure(
-                            &state,
-                            &target,
+                            RecordContext {
+                                state: &state,
+                                target: &target,
+                                requested_model: &requested_model,
+                                agent: agent.as_deref(),
+                                account: Some(account_label.as_str()),
+                                security: security_record.clone(),
+                            },
                             started,
-                            &requested_model,
                             req.stream,
                             &failure,
-                            agent.as_deref(),
-                            Some(account_label.as_str()),
-                            security_record.clone(),
                         )
                         .await;
                         subscription::record_upstream_failure(
@@ -620,15 +607,17 @@ async fn handle_proxy(
             Ok(response) => response,
             Err(failure) => {
                 record_failure(
-                    &state,
-                    &target,
+                    RecordContext {
+                        state: &state,
+                        target: &target,
+                        requested_model: &requested_model,
+                        agent: agent.as_deref(),
+                        account: account_label.as_deref(),
+                        security: security_record.clone(),
+                    },
                     started,
-                    &requested_model,
                     req.stream,
                     &failure,
-                    agent.as_deref(),
-                    account_label.as_deref(),
-                    security_record.clone(),
                 )
                 .await;
                 if offset + 1 < keys.len() && should_try_next_key(&failure) {
@@ -680,15 +669,17 @@ async fn handle_proxy(
             }
             Err(failure) => {
                 record_failure(
-                    &state,
-                    &target,
+                    RecordContext {
+                        state: &state,
+                        target: &target,
+                        requested_model: &requested_model,
+                        agent: agent.as_deref(),
+                        account: account_label.as_deref(),
+                        security: security_record.clone(),
+                    },
                     started,
-                    &requested_model,
                     req.stream,
                     &failure,
-                    agent.as_deref(),
-                    account_label.as_deref(),
-                    security_record.clone(),
                 )
                 .await;
                 if let Some(key) = &affinity_key {
@@ -740,19 +731,25 @@ async fn finalize_success(
         security,
     } = ctx;
     if req.stream {
+        let gemini_json_array = inbound == Protocol::Gemini && !gemini_sse;
+        let stream_context = || StreamContext {
+            target: target.clone(),
+            requested_model: requested_model.to_string(),
+            started,
+            agent: agent.clone(),
+            account: account.clone(),
+            security: security.clone(),
+            security_engine: state.inner.security.clone(),
+        };
         let response = if is_passthrough {
             stream_same_protocol_passthrough(
                 response,
-                target.provider.protocol,
-                requested_model.to_string(),
-                target.clone(),
-                started,
-                state.inner.usage_store.clone(),
-                inbound == Protocol::Gemini && !gemini_sse,
-                agent,
-                account,
-                security,
-                state.inner.security.clone(),
+                PassthroughParams {
+                    protocol: target.provider.protocol,
+                    gemini_json_array,
+                    usage_store: state.inner.usage_store.clone(),
+                    ctx: stream_context(),
+                },
             )
         } else {
             stream_translated(
@@ -760,15 +757,9 @@ async fn finalize_success(
                 StreamTranslateParams {
                     upstream_protocol: target.provider.protocol,
                     inbound_protocol: inbound,
-                    requested_model: requested_model.to_string(),
-                    target: target.clone(),
-                    started,
+                    gemini_json_array,
                     usage_store: state.inner.usage_store.clone(),
-                    gemini_json_array: inbound == Protocol::Gemini && !gemini_sse,
-                    agent,
-                    account,
-                    security,
-                    security_engine: state.inner.security.clone(),
+                    ctx: stream_context(),
                 },
             )
         };
@@ -781,14 +772,16 @@ async fn finalize_success(
         let (rewritten, usage) =
             rewrite_same_protocol_response(&bytes, target.provider.protocol, requested_model);
         record_success(
-            state,
-            target,
+            RecordContext {
+                state,
+                target,
+                requested_model,
+                agent: agent.as_deref(),
+                account: account.as_deref(),
+                security,
+            },
             started,
-            requested_model,
             usage.unwrap_or_default(),
-            agent.as_deref(),
-            account.as_deref(),
-            security,
         )
         .await;
         let body = rewritten.unwrap_or_else(|| bytes.to_vec());
@@ -810,22 +803,23 @@ async fn finalize_success(
         Ok(ir_resp) => {
             let usage = ir_resp.usage;
             record_success(
-                state,
-                target,
+                RecordContext {
+                    state,
+                    target,
+                    requested_model,
+                    agent: agent.as_deref(),
+                    account: account.as_deref(),
+                    security,
+                },
                 started,
-                requested_model,
                 usage,
-                agent.as_deref(),
-                account.as_deref(),
-                security,
             )
             .await;
             let out = encode_response(inbound, &ir_resp, requested_model);
-            let bytes = serde_json::to_vec(&out)
-                .map_err(|_| UpstreamFailure::Transport {
-                    message: "failed to serialize response".into(),
-                    timeout: false,
-                })?;
+            let bytes = serde_json::to_vec(&out).map_err(|_| UpstreamFailure::Transport {
+                message: "failed to serialize response".into(),
+                timeout: false,
+            })?;
             let response = Response::builder()
                 .status(StatusCode::OK)
                 .header(header::CONTENT_TYPE, "application/json")
@@ -910,15 +904,29 @@ fn supports_openai_prompt_cache_key(provider: &antx_core::routing::ProviderEndpo
     }
 }
 
+/// Attribution fields shared by every usage row written from the proxy.
+struct RecordContext<'a> {
+    state: &'a AppState,
+    target: &'a ProviderTarget,
+    requested_model: &'a str,
+    agent: Option<&'a str>,
+    account: Option<&'a str>,
+    security: Option<SecurityRecord>,
+}
+
 async fn record_blocked(
-    state: &AppState,
-    target: &ProviderTarget,
-    requested_model: &str,
+    ctx: RecordContext<'_>,
     stream: bool,
     message: &str,
     security: &SecurityRecord,
-    agent: Option<&str>,
 ) {
+    let RecordContext {
+        state,
+        target,
+        requested_model,
+        agent,
+        ..
+    } = ctx;
     let record = UsageRecord {
         timestamp_ms: now_ms(),
         provider_id: target.provider.id.clone(),
@@ -943,16 +951,15 @@ async fn record_blocked(
     }
 }
 
-async fn record_success(
-    state: &AppState,
-    target: &ProviderTarget,
-    started: Instant,
-    requested_model: &str,
-    usage: antx_core::ir::Usage,
-    agent: Option<&str>,
-    account: Option<&str>,
-    security: Option<SecurityRecord>,
-) {
+async fn record_success(ctx: RecordContext<'_>, started: Instant, usage: antx_core::ir::Usage) {
+    let RecordContext {
+        state,
+        target,
+        requested_model,
+        agent,
+        account,
+        security,
+    } = ctx;
     let record = UsageRecord {
         timestamp_ms: now_ms(),
         provider_id: target.provider.id.clone(),
@@ -978,16 +985,19 @@ async fn record_success(
 }
 
 async fn record_failure(
-    state: &AppState,
-    target: &ProviderTarget,
+    ctx: RecordContext<'_>,
     started: Instant,
-    requested_model: &str,
     stream: bool,
     failure: &UpstreamFailure,
-    agent: Option<&str>,
-    account: Option<&str>,
-    security: Option<SecurityRecord>,
 ) {
+    let RecordContext {
+        state,
+        target,
+        requested_model,
+        agent,
+        account,
+        security,
+    } = ctx;
     tracing::warn!(provider = %target.provider.id, error = %failure.summary(), "upstream attempt failed");
     let record = UsageRecord {
         timestamp_ms: now_ms(),

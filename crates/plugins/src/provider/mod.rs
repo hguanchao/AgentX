@@ -3,10 +3,14 @@
 pub mod host;
 pub mod manager;
 pub mod node;
+mod parse;
+mod views;
 
 pub use host::{HostMessage, ProviderHost};
-pub use manager::{
+pub use manager::ProviderManager;
+pub use views::{
     model_protocol, npm_base, PluginProtocol, ProviderAccountLapse, ProviderAccountView,
-    ProviderCatalog, ProviderLoadError, ProviderManager, ProviderMethodView,
-    ProviderModelSettings, ProviderModelView, ProviderView, SignInAuthorizeView, SignInStatus,
+    ProviderCatalog, ProviderCheckinRecord, ProviderLoadError, ProviderMethodView,
+    ProviderModelSettings, ProviderModelView, ProviderOptionView, ProviderView,
+    SignInAuthorizeView, SignInStatus,
 };

@@ -42,6 +42,26 @@ struct Inner {
     alive: AtomicBool,
 }
 
+impl Inner {
+    /// Poisoned locks only mean another task panicked mid-update; the maps
+    /// stay structurally valid, so recover instead of cascading the panic.
+    fn pending(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<u64, oneshot::Sender<Result<Value, String>>>> {
+        self.pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn streams(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<u64, mpsc::UnboundedSender<HostMessage>>> {
+        self.streams
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
 /// Handle to one running provider-plugin host process.
 #[derive(Clone)]
 pub struct ProviderHost {
@@ -156,8 +176,8 @@ impl ProviderHost {
     }
 
     async fn write_line(&self, value: &Value) -> Result<(), String> {
-        let mut line = serde_json::to_string(value)
-            .map_err(|err| format!("序列化插件宿主请求失败：{err}"))?;
+        let mut line =
+            serde_json::to_string(value).map_err(|err| format!("序列化插件宿主请求失败：{err}"))?;
         line.push('\n');
         let mut stdin = self.inner.stdin.lock().await;
         stdin
@@ -172,25 +192,30 @@ impl ProviderHost {
     }
 
     /// Sends a request and waits for its result.
-    pub async fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
+    pub async fn call(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, String> {
         if !self.is_alive() {
             return Err("插件宿主未运行".into());
         }
         let id = self.inner.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = oneshot::channel();
-        self.inner.pending.lock().unwrap().insert(id, tx);
+        self.inner.pending().insert(id, tx);
         if let Err(err) = self
             .write_line(&json!({ "id": id, "method": method, "params": params }))
             .await
         {
-            self.inner.pending.lock().unwrap().remove(&id);
+            self.inner.pending().remove(&id);
             return Err(err);
         }
         match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err("插件宿主已退出".into()),
             Err(_) => {
-                self.inner.pending.lock().unwrap().remove(&id);
+                self.inner.pending().remove(&id);
                 Err(format!("调用插件宿主超时（{method}）"))
             }
         }
@@ -207,12 +232,12 @@ impl ProviderHost {
         }
         let id = self.inner.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = mpsc::unbounded_channel();
-        self.inner.streams.lock().unwrap().insert(id, tx);
+        self.inner.streams().insert(id, tx);
         if let Err(err) = self
             .write_line(&json!({ "id": id, "method": "fetch", "params": params }))
             .await
         {
-            self.inner.streams.lock().unwrap().remove(&id);
+            self.inner.streams().remove(&id);
             return Err(err);
         }
         Ok((id, rx))
@@ -250,8 +275,8 @@ fn file_url(path: &Path) -> String {
     };
     let mut encoded = String::with_capacity(path.len() + 8);
     for byte in path.bytes() {
-        let keep = byte.is_ascii_alphanumeric()
-            || matches!(byte, b'/' | b':' | b'-' | b'_' | b'.' | b'~');
+        let keep =
+            byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b':' | b'-' | b'_' | b'.' | b'~');
         if keep {
             encoded.push(byte as char);
         } else {
@@ -264,96 +289,87 @@ fn file_url(path: &Path) -> String {
 
 async fn read_loop(inner: Arc<Inner>, stdout: ChildStdout) {
     let mut lines = BufReader::new(stdout).lines();
-    loop {
-        match lines.next_line().await {
-            Ok(Some(line)) => {
-                let line = line.trim();
-                if line.is_empty() {
-                    continue;
-                }
-                let Ok(message) = serde_json::from_str::<Value>(line) else {
-                    continue;
-                };
-                let Some(id) = message.get("id").and_then(Value::as_u64) else {
-                    if let Some(event) = message.get("event").and_then(Value::as_str) {
-                        tracing::debug!(target: "antx_plugins::provider_host", "event {event}");
-                    }
-                    if let Some(on_event) = inner.on_event.as_ref() {
-                        on_event(&message);
-                    }
-                    continue;
-                };
-                let stream = inner.streams.lock().unwrap().get(&id).cloned();
-                if let Some(tx) = stream {
-                    if let Some(event) = message.get("event").and_then(Value::as_str) {
-                        match event {
-                            "head" => {
-                                let status = message
-                                    .get("status")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(200) as u16;
-                                let headers = message
-                                    .get("headers")
-                                    .and_then(Value::as_object)
-                                    .map(|map| {
-                                        map.iter()
-                                            .filter_map(|(name, value)| {
-                                                value
-                                                    .as_str()
-                                                    .map(|text| (name.clone(), text.to_string()))
-                                            })
-                                            .collect()
-                                    })
-                                    .unwrap_or_default();
-                                let _ = tx.send(HostMessage::Head { status, headers });
-                            }
-                            "chunk" => {
-                                if let Some(data) = message.get("data").and_then(Value::as_str) {
-                                    if let Ok(bytes) =
-                                        base64::engine::general_purpose::STANDARD.decode(data)
-                                    {
-                                        let _ = tx.send(HostMessage::Chunk(bytes));
-                                    }
-                                }
-                            }
-                            _ => {}
-                        }
-                    } else if let Some(error) = message.get("error") {
-                        let text = error
-                            .get("message")
-                            .and_then(Value::as_str)
-                            .unwrap_or("插件请求失败")
-                            .to_string();
-                        let _ = tx.send(HostMessage::Error(text));
-                        inner.streams.lock().unwrap().remove(&id);
-                    } else {
-                        let _ = tx.send(HostMessage::Done);
-                        inner.streams.lock().unwrap().remove(&id);
-                    }
-                    continue;
-                }
-                if let Some(tx) = inner.pending.lock().unwrap().remove(&id) {
-                    if let Some(error) = message.get("error") {
-                        let text = error
-                            .get("message")
-                            .and_then(Value::as_str)
-                            .unwrap_or("插件宿主返回错误")
-                            .to_string();
-                        let _ = tx.send(Err(text));
-                    } else {
-                        let _ = tx.send(Ok(message.get("result").cloned().unwrap_or(Value::Null)));
-                    }
-                }
+    while let Ok(Some(line)) = lines.next_line().await {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(message) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let Some(id) = message.get("id").and_then(Value::as_u64) else {
+            if let Some(event) = message.get("event").and_then(Value::as_str) {
+                tracing::debug!(target: "antx_plugins::provider_host", "event {event}");
             }
-            _ => break,
+            if let Some(on_event) = inner.on_event.as_ref() {
+                on_event(&message);
+            }
+            continue;
+        };
+        let stream = inner.streams().get(&id).cloned();
+        if let Some(tx) = stream {
+            if let Some(event) = message.get("event").and_then(Value::as_str) {
+                match event {
+                    "head" => {
+                        let status =
+                            message.get("status").and_then(Value::as_u64).unwrap_or(200) as u16;
+                        let headers = message
+                            .get("headers")
+                            .and_then(Value::as_object)
+                            .map(|map| {
+                                map.iter()
+                                    .filter_map(|(name, value)| {
+                                        value.as_str().map(|text| (name.clone(), text.to_string()))
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let _ = tx.send(HostMessage::Head { status, headers });
+                    }
+                    "chunk" => {
+                        if let Some(data) = message.get("data").and_then(Value::as_str) {
+                            if let Ok(bytes) =
+                                base64::engine::general_purpose::STANDARD.decode(data)
+                            {
+                                let _ = tx.send(HostMessage::Chunk(bytes));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            } else if let Some(error) = message.get("error") {
+                let text = error
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("插件请求失败")
+                    .to_string();
+                let _ = tx.send(HostMessage::Error(text));
+                inner.streams().remove(&id);
+            } else {
+                let _ = tx.send(HostMessage::Done);
+                inner.streams().remove(&id);
+            }
+            continue;
+        }
+        if let Some(tx) = inner.pending().remove(&id) {
+            if let Some(error) = message.get("error") {
+                let text = error
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("插件宿主返回错误")
+                    .to_string();
+                let _ = tx.send(Err(text));
+            } else {
+                let _ = tx.send(Ok(message.get("result").cloned().unwrap_or(Value::Null)));
+            }
         }
     }
     inner.alive.store(false, Ordering::SeqCst);
-    let pending: Vec<_> = inner.pending.lock().unwrap().drain().collect();
+    let pending: Vec<_> = inner.pending().drain().collect();
     for (_, tx) in pending {
         let _ = tx.send(Err("插件宿主已退出".into()));
     }
-    let streams: Vec<_> = inner.streams.lock().unwrap().drain().collect();
+    let streams: Vec<_> = inner.streams().drain().collect();
     for (_, tx) in streams {
         let _ = tx.send(HostMessage::Error("插件宿主已退出".into()));
     }

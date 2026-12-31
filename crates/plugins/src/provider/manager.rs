@@ -20,6 +20,8 @@ use crate::store::PluginStore;
 
 use super::host::{HostMessage, ProviderHost};
 use super::node;
+use super::parse::*;
+use super::views::*;
 
 const HOST_JS: &str = include_str!("../../assets/provider-host/host.js");
 const NODE_SHIM_JS: &str = include_str!("../../assets/provider-host/node-shim.mjs");
@@ -200,316 +202,6 @@ fn builtin_packages() -> [BuiltinPackage; 5] {
     ]
 }
 
-/// Protocol of an AntX provider an OpenCode plugin model is served on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum PluginProtocol {
-    Anthropic,
-    Responses,
-    Chat,
-}
-
-impl PluginProtocol {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            PluginProtocol::Anthropic => "anthropic",
-            PluginProtocol::Responses => "responses",
-            PluginProtocol::Chat => "chat",
-        }
-    }
-}
-
-/// Where an AI SDK package sends a model by default (Magpie's `npmBase`).
-pub fn npm_base(npm: &str) -> Option<&'static str> {
-    match npm {
-        "@ai-sdk/anthropic" => Some("https://api.anthropic.com/v1"),
-        "@ai-sdk/openai" => Some("https://api.openai.com/v1"),
-        "@ai-sdk/google" => Some("https://generativelanguage.googleapis.com/v1beta"),
-        "@ai-sdk/github-copilot" => Some("https://api.githubcopilot.com"),
-        "@ai-sdk/xai" => Some("https://api.x.ai/v1"),
-        "@ai-sdk/mistral" => Some("https://api.mistral.ai/v1"),
-        "@ai-sdk/groq" => Some("https://api.groq.com/openai/v1"),
-        "@ai-sdk/deepseek" => Some("https://api.deepseek.com/v1"),
-        _ => None,
-    }
-}
-
-fn copilot_protocol(model: &str) -> PluginProtocol {
-    let digits: String = model
-        .strip_prefix("gpt-")
-        .map(|rest| rest.chars().take_while(|ch| ch.is_ascii_digit()).collect())
-        .unwrap_or_default();
-    match digits.parse::<u32>() {
-        Ok(major) if major >= 5 && !model.starts_with("gpt-5-mini") => PluginProtocol::Responses,
-        _ => PluginProtocol::Chat,
-    }
-}
-
-/// The AntX protocol a plugin model is served on, mirroring Magpie's
-/// `pluginProtocol`. `None` for APIs AntX can't relay (`@ai-sdk/google`,
-/// which Magpie serves through its Gemini Code Assist envelope).
-pub fn model_protocol(model: &ProviderModelView) -> Option<PluginProtocol> {
-    match model.npm.as_str() {
-        "@ai-sdk/anthropic" | "@ai-sdk/google-vertex/anthropic" => Some(PluginProtocol::Anthropic),
-        "@ai-sdk/openai" | "@ai-sdk/azure" => Some(PluginProtocol::Responses),
-        "@ai-sdk/github-copilot" => {
-            let api = if model.api_id.trim().is_empty() {
-                model.id.as_str()
-            } else {
-                model.api_id.as_str()
-            };
-            Some(copilot_protocol(api))
-        }
-        "@ai-sdk/google" => None,
-        _ => Some(PluginProtocol::Chat),
-    }
-}
-
-/// A provider option (`auth.options`) switch declared by a plugin.
-#[derive(Debug, Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderOptionView {
-    pub key: String,
-    pub label: String,
-    pub description: String,
-    pub default: bool,
-    pub value: bool,
-    pub confirm: String,
-    pub filters_models: bool,
-    pub placement: String,
-}
-
-/// One account's check-in result for a Beijing day.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderCheckinRecord {
-    pub provider: String,
-    pub account: String,
-    pub day: String,
-    /// `claimed` | `done` | `ineligible` | `inactive` | `captcha` | `action_required` | `failed`
-    pub outcome: String,
-    #[serde(default)]
-    pub credit: f64,
-    #[serde(default)]
-    pub streak: i64,
-    #[serde(default)]
-    pub message: String,
-    #[serde(default)]
-    pub until: String,
-    #[serde(default)]
-    pub checked_at: u64,
-}
-
-/// A provider the host listed, as shown on the Providers page.
-/// Per-model overrides saved for a subscription provider model.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderModelSettings {
-    #[serde(default)]
-    pub context_window: Option<u64>,
-    #[serde(default)]
-    pub max_output: Option<u64>,
-    #[serde(default)]
-    pub price_input: Option<f64>,
-    #[serde(default)]
-    pub price_output: Option<f64>,
-    #[serde(default)]
-    pub input_types: Vec<String>,
-    #[serde(default)]
-    pub capabilities: Vec<String>,
-    #[serde(default)]
-    pub reasoning_efforts: Vec<String>,
-}
-
-fn normalize_setting_values(values: Vec<String>) -> Vec<String> {
-    let mut out = Vec::new();
-    for raw in values {
-        let value = raw.trim().to_string();
-        if !value.is_empty() && !out.contains(&value) {
-            out.push(value);
-        }
-    }
-    out
-}
-
-impl ProviderModelSettings {
-    pub fn normalized(mut self) -> Self {
-        self.input_types = normalize_setting_values(self.input_types);
-        self.capabilities = normalize_setting_values(self.capabilities);
-        self.reasoning_efforts = normalize_setting_values(self.reasoning_efforts);
-        self
-    }
-
-    pub fn validate(&self, model_id: &str) -> Result<(), String> {
-        if self.context_window == Some(0) {
-            return Err(format!("模型「{model_id}」上下文窗口需为正整数"));
-        }
-        if self.max_output == Some(0) {
-            return Err(format!("模型「{model_id}」最大输出需为正整数"));
-        }
-        for (label, value) in [("输入价格", self.price_input), ("输出价格", self.price_output)] {
-            if let Some(price) = value {
-                if !price.is_finite() || price < 0.0 {
-                    return Err(format!("模型「{model_id}」{label}格式无效"));
-                }
-            }
-        }
-        let allowed = |value: &str, list: &[&str]| list.contains(&value);
-        for value in &self.input_types {
-            if !allowed(
-                value,
-                &["text", "image", "audio", "video", "pdf"],
-            ) {
-                return Err(format!("模型「{model_id}」输入类型无效：{value}"));
-            }
-        }
-        for value in &self.capabilities {
-            if !allowed(
-                value,
-                &["tools", "structured_output", "reasoning", "prompt_cache", "web_search"],
-            ) {
-                return Err(format!("模型「{model_id}」模型能力无效：{value}"));
-            }
-        }
-        for value in &self.reasoning_efforts {
-            if !allowed(value, &["off", "low", "medium", "high", "max"]) {
-                return Err(format!("模型「{model_id}」推理强度无效：{value}"));
-            }
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderView {
-    pub id: String,
-    pub spec: String,
-    pub name: String,
-    pub npm: String,
-    pub api: String,
-    pub icon: String,
-    pub website: String,
-    pub keys_url: String,
-    pub signed_in: bool,
-    pub usage: bool,
-    pub checkin: bool,
-    pub auto_checkin: bool,
-    pub options: Vec<ProviderOptionView>,
-    pub methods: Vec<ProviderMethodView>,
-    pub accounts: Vec<ProviderAccountView>,
-    pub models: Vec<ProviderModelView>,
-    pub list_error: String,
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    pub model_settings: HashMap<String, ProviderModelSettings>,
-}
-
-#[derive(Debug, Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderMethodView {
-    pub index: usize,
-    #[serde(rename = "type")]
-    pub kind: String,
-    pub label: String,
-    pub placeholder: String,
-    pub keyless: bool,
-    pub key_asked: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderAccountLapse {
-    pub since: u64,
-    pub source: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderAccountView {
-    pub key: String,
-    #[serde(rename = "type")]
-    pub kind: String,
-    pub account_id: String,
-    pub plan: String,
-    pub hint: String,
-    pub label: String,
-    pub models: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub checkin_record: Option<ProviderCheckinRecord>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lapsed: Option<ProviderAccountLapse>,
-}
-
-#[derive(Debug, Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderModelView {
-    pub id: String,
-    pub name: String,
-    pub npm: String,
-    pub url: String,
-    pub api_id: String,
-    pub context: u64,
-    pub output: u64,
-    pub reasoning: bool,
-    pub image: bool,
-    pub inputs: Vec<String>,
-    pub variants: Vec<String>,
-    /// Whether AntX exposes this model to agents and routing.
-    pub selected: bool,
-    pub free: bool,
-    pub rate: f64,
-    pub tag: String,
-    /// AntX protocol this model is served on (`anthropic` / `chat` /
-    /// `responses`), empty when unsupported.
-    pub protocol: String,
-}
-
-#[derive(Debug, Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderLoadError {
-    pub spec: String,
-    pub error: String,
-}
-
-#[derive(Debug, Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderCatalog {
-    /// `unloaded` | `starting` | `ready` | `error`
-    pub state: String,
-    pub error: Option<String>,
-    pub runtime: Option<String>,
-    pub providers: Vec<ProviderView>,
-    pub load_errors: Vec<ProviderLoadError>,
-}
-
-#[derive(Clone)]
-struct HostState {
-    host: Arc<ProviderHost>,
-    signature: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SignInAuthorizeView {
-    pub session: String,
-    pub flow: String,
-    pub url: String,
-    pub instructions: String,
-    pub opened: bool,
-    pub parallel: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SignInStatus {
-    pub session: String,
-    /// `waiting` | `ok` | `error` | `cancelled`
-    pub status: String,
-    pub error: Option<String>,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct ProviderPrefs {
@@ -528,6 +220,12 @@ struct ProviderPrefs {
     /// `provider|account` → persisted sign-in lapse state.
     #[serde(default)]
     lapsed: HashMap<String, ProviderAccountLapse>,
+}
+
+#[derive(Clone)]
+struct HostState {
+    host: Arc<ProviderHost>,
+    signature: String,
 }
 
 struct ProviderInner {
@@ -612,7 +310,11 @@ impl ProviderManager {
                     model.selected = true;
                 }
             }
-            provider.auto_checkin = prefs.auto_checkin.get(&provider.id).copied().unwrap_or(false);
+            provider.auto_checkin = prefs
+                .auto_checkin
+                .get(&provider.id)
+                .copied()
+                .unwrap_or(false);
             provider.model_settings = prefs
                 .model_settings
                 .get(&provider.id)
@@ -659,9 +361,7 @@ impl ProviderManager {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         match host.as_ref() {
             Some(state) => state.signature == signature && state.host.is_alive(),
-            None => {
-                entries.is_empty() && self.catalog().state == "ready"
-            }
+            None => entries.is_empty() && self.catalog().state == "ready",
         }
     }
 
@@ -841,10 +541,7 @@ impl ProviderManager {
             "listMillis": 20000,
             "lineMax": 32 * 1024 * 1024,
         });
-        let init = match host
-            .call("init", params, Duration::from_secs(180))
-            .await
-        {
+        let init = match host.call("init", params, Duration::from_secs(180)).await {
             Ok(value) => value,
             Err(err) => {
                 host.stop().await;
@@ -852,7 +549,10 @@ impl ProviderManager {
             }
         };
         let load_errors = parse_load_errors(&init);
-        let list = match host.call("providers", json!({}), Duration::from_secs(120)).await {
+        let list = match host
+            .call("providers", json!({}), Duration::from_secs(120))
+            .await
+        {
             Ok(value) => value,
             Err(err) => {
                 host.stop().await;
@@ -1004,8 +704,11 @@ impl ProviderManager {
         let provider = self
             .provider(provider_id)
             .ok_or_else(|| format!("未找到插件供应商：{provider_id}"))?;
-        let valid: std::collections::HashSet<&str> =
-            provider.models.iter().map(|model| model.id.as_str()).collect();
+        let valid: std::collections::HashSet<&str> = provider
+            .models
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect();
         let mut selected = Vec::new();
         for id in models {
             if valid.contains(id.as_str()) && !selected.contains(&id) {
@@ -1085,11 +788,7 @@ impl ProviderManager {
     }
 
     /// Reads one account's quota/usage from the plugin's `auth.usage` hook.
-    pub async fn provider_usage(
-        &self,
-        provider_id: &str,
-        account: &str,
-    ) -> Result<Value, String> {
+    pub async fn provider_usage(&self, provider_id: &str, account: &str) -> Result<Value, String> {
         let provider = self
             .provider(provider_id)
             .ok_or_else(|| format!("未找到插件供应商：{provider_id}"))?;
@@ -1211,13 +910,7 @@ impl ProviderManager {
         self.prefs_snapshot().lapsed.contains_key(&key)
     }
 
-    fn mark_account_lapsed(
-        &self,
-        provider_id: &str,
-        account: &str,
-        source: &str,
-        message: &str,
-    ) {
+    fn mark_account_lapsed(&self, provider_id: &str, account: &str, source: &str, message: &str) {
         let account = self.canonical_account_key(provider_id, account);
         if account.is_empty() {
             return;
@@ -1351,8 +1044,7 @@ impl ProviderManager {
         }
         let mut next = self.prefs_snapshot();
         for (key, record) in records {
-            next.checkins
-                .insert(checkin_key(provider_id, &key), record);
+            next.checkins.insert(checkin_key(provider_id, &key), record);
         }
         self.commit_prefs(&next)?;
         self.refresh_catalog_preferences();
@@ -1406,7 +1098,10 @@ impl ProviderManager {
                 Duration::from_secs(30),
             )
             .await?;
-        Ok(result.get("prompt").cloned().filter(|value| !value.is_null()))
+        Ok(result
+            .get("prompt")
+            .cloned()
+            .filter(|value| !value.is_null()))
     }
 
     /// Checks one answer of the current prompt.
@@ -1475,7 +1170,10 @@ impl ProviderManager {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string(),
-            opened: result.get("opened").and_then(Value::as_bool).unwrap_or(false),
+            opened: result
+                .get("opened")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             parallel: result
                 .get("parallel")
                 .and_then(Value::as_bool)
@@ -1621,7 +1319,10 @@ impl ProviderManager {
         }
         write_auth_file(&auth_path, &value)?;
         let mut next = self.prefs_snapshot();
-        let mut removed = next.lapsed.remove(&checkin_key(provider, account_key)).is_some();
+        let mut removed = next
+            .lapsed
+            .remove(&checkin_key(provider, account_key))
+            .is_some();
         if remove_base {
             if let Some((base, _)) = account_key.rsplit_once('#') {
                 removed |= next.lapsed.remove(&checkin_key(provider, base)).is_some();
@@ -1668,11 +1369,10 @@ impl ProviderManager {
 }
 
 fn write_auth_file(path: &Path, value: &Value) -> Result<(), String> {
-    let json = serde_json::to_string_pretty(value)
-        .map_err(|err| format!("写入登录凭据失败：{err}"))?;
+    let json =
+        serde_json::to_string_pretty(value).map_err(|err| format!("写入登录凭据失败：{err}"))?;
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|err| format!("写入登录凭据失败：{err}"))?;
+        fs::create_dir_all(parent).map_err(|err| format!("写入登录凭据失败：{err}"))?;
     }
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, json.as_bytes()).map_err(|err| format!("写入登录凭据失败：{err}"))?;
@@ -1706,8 +1406,7 @@ fn prepare_host_dir(config_dir: &Path) -> Result<PathBuf, String> {
     }
     for package in builtin_packages() {
         let target = dir.join("builtin").join(package.folder);
-        fs::create_dir_all(&target)
-            .map_err(|err| format!("创建内置订阅供应商目录失败：{err}"))?;
+        fs::create_dir_all(&target).map_err(|err| format!("创建内置订阅供应商目录失败：{err}"))?;
         for (relative, content) in package.files {
             let path = target.join(relative);
             if let Some(parent) = path.parent() {
@@ -1749,45 +1448,6 @@ fn entries_signature(entries: &[ProviderEntry]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-fn parse_load_errors(init: &Value) -> Vec<ProviderLoadError> {
-    let mut out = Vec::new();
-    if let Some(list) = init.get("plugins").and_then(Value::as_array) {
-        for item in list {
-            let error = item
-                .get("error")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|text| !text.is_empty())
-                .map(str::to_string);
-            if let Some(error) = error {
-                out.push(ProviderLoadError {
-                    spec: item
-                        .get("spec")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    error,
-                });
-            }
-        }
-    }
-    out
-}
-
-fn localized_text(value: &Value, base_key: &str, lang_key: &str) -> String {
-    if let Some(languages) = value.get(lang_key).and_then(Value::as_object) {
-        for code in ["zh", "zh-CN", "zh-cn", "zh-Hans"] {
-            if let Some(text) = languages.get(code).and_then(Value::as_str) {
-                let trimmed = text.trim();
-                if !trimmed.is_empty() {
-                    return trimmed.to_string();
-                }
-            }
-        }
-    }
-    str_of(value, base_key)
 }
 
 fn load_prefs(path: &Path) -> ProviderPrefs {
@@ -1838,250 +1498,6 @@ fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
     let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
     let month = month_prime + if month_prime < 10 { 3 } else { -9 };
     (year + if month <= 2 { 1 } else { 0 }, month, day)
-}
-
-fn str_of(value: &Value, key: &str) -> String {
-    value
-        .get(key)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string()
-}
-
-fn bool_of(value: &Value, key: &str) -> bool {
-    value.get(key).and_then(Value::as_bool).unwrap_or(false)
-}
-
-/// Whether an error text means the account's sign-in has expired. Mirrors
-/// Magpie's own fallback plus the wording used by the CodeArts adapter.
-fn sign_in_expired_text(message: &str) -> bool {
-    let text = message.trim().to_ascii_lowercase();
-    if text.is_empty() {
-        return false;
-    }
-    if text.contains("sign-in has expired")
-        || text.contains("sign-in has lapsed")
-        || text.contains("sign in again")
-        || text.contains("security token has expired")
-        || text.contains("token expired")
-        || text.contains("token has expired")
-        || text.contains("invalid_grant")
-        || text.contains("登录已过期")
-        || text.contains("登录过期")
-        || text.contains("未登录")
-        || text.contains("重新登录")
-    {
-        return true;
-    }
-    if let Some(index) = text.find("refresh token") {
-        let tail = &text[index + "refresh token".len()..];
-        let end = tail
-            .find(|ch: char| matches!(ch, '.' | ';' | '\n'))
-            .unwrap_or(tail.len());
-        let segment = &tail[..end];
-        if segment.contains("invalid") || segment.contains("revoked") || segment.contains("expired")
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn u64_of(value: &Value, key: &str) -> u64 {
-    value.get(key).and_then(Value::as_u64).unwrap_or(0)
-}
-
-fn string_list(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn parse_providers(value: &Value) -> Vec<ProviderView> {
-    let list = value
-        .as_array()
-        .cloned()
-        .or_else(|| value.get("providers").and_then(Value::as_array).cloned())
-        .unwrap_or_default();
-    list.iter().map(parse_provider).collect()
-}
-
-fn parse_provider(value: &Value) -> ProviderView {
-    let id = str_of(value, "id");
-    let default_npm = str_of(value, "npm");
-    let methods = value
-        .get("methods")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .enumerate()
-                .map(|(index, item)| ProviderMethodView {
-                    index,
-                    kind: str_of(item, "type"),
-                    label: str_of(item, "label"),
-                    placeholder: str_of(item, "placeholder"),
-                    keyless: bool_of(item, "keyless"),
-                    key_asked: bool_of(item, "keyAsked"),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let accounts: Vec<ProviderAccountView> = value
-        .get("accounts")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .map(|item| {
-                    let key = str_of(item, "key");
-                    let account_id = str_of(item, "accountId");
-                    let plan = str_of(item, "plan");
-                    let hint = str_of(item, "hint");
-                    let label = [&hint, &account_id, &plan, &key]
-                        .into_iter()
-                        .find(|part| !part.trim().is_empty())
-                        .cloned()
-                        .unwrap_or_default();
-                    ProviderAccountView {
-                        key,
-                        kind: str_of(item, "type"),
-                        account_id,
-                        plan,
-                        hint,
-                        label,
-                        models: string_list(item.get("models")),
-                        checkin_record: None,
-                        lapsed: None,
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let signed_in = bool_of(value, "signedIn") || !accounts.is_empty();
-    // 未登录时宿主列出的 models 只是插件 config 里的内置默认清单，不是任何
-    // 账号真实可用的模型；只有登录后才展示（以及进入路由）。
-    let models = if signed_in {
-        value
-            .get("models")
-            .and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .map(|item| {
-                        let model_id = str_of(item, "id");
-                        let api_id = {
-                            let api = str_of(item, "apiId");
-                            if api.trim().is_empty() {
-                                model_id.clone()
-                            } else {
-                                api
-                            }
-                        };
-                        let npm = {
-                            let npm = str_of(item, "npm");
-                            if npm.trim().is_empty() {
-                                default_npm.clone()
-                            } else {
-                                npm
-                            }
-                        };
-                        let name = {
-                            let name = str_of(item, "name");
-                            if name.trim().is_empty() {
-                                model_id.clone()
-                            } else {
-                                name
-                            }
-                        };
-                        let mut model = ProviderModelView {
-                            id: model_id,
-                            name,
-                            npm,
-                            url: str_of(item, "url"),
-                            api_id,
-                            context: u64_of(item, "context"),
-                            output: u64_of(item, "output"),
-                            reasoning: bool_of(item, "reasoning"),
-                            image: bool_of(item, "image"),
-                            inputs: string_list(item.get("inputs")),
-                            variants: string_list(item.get("variants")),
-                            selected: true,
-                            free: bool_of(item, "free"),
-                            rate: item.get("rate").and_then(Value::as_f64).unwrap_or(0.0),
-                            tag: str_of(item, "tag"),
-                            protocol: String::new(),
-                        };
-                        model.protocol = model_protocol(&model)
-                            .map(|protocol| protocol.as_str().to_string())
-                            .unwrap_or_default();
-                        model
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let options = value
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| {
-                    let key = str_of(item, "key");
-                    let label = localized_text(item, "label", "labels");
-                    if key.is_empty() || label.is_empty() {
-                        return None;
-                    }
-                    let default = bool_of(item, "default");
-                    Some(ProviderOptionView {
-                        key,
-                        label,
-                        description: localized_text(item, "description", "descriptions"),
-                        default,
-                        value: default,
-                        confirm: localized_text(item, "confirm", "confirms"),
-                        filters_models: bool_of(item, "filtersModels"),
-                        placement: str_of(item, "placement"),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let name = match id.as_str() {
-        "codearts" => "华为云码".to_string(),
-        "sensenova-token-plan" => "商汤日日新".to_string(),
-        _ => str_of(value, "name"),
-    };
-    ProviderView {
-        id,
-        spec: str_of(value, "spec"),
-        name,
-        npm: default_npm,
-        api: str_of(value, "api"),
-        icon: str_of(value, "icon"),
-        website: str_of(value, "website"),
-        keys_url: str_of(value, "keysUrl"),
-        signed_in,
-        usage: bool_of(value, "usage"),
-        checkin: bool_of(value, "checkin"),
-        auto_checkin: false,
-        options,
-        methods,
-        accounts,
-        models,
-        list_error: str_of(value, "listError"),
-        model_settings: HashMap::new(),
-    }
 }
 
 /// Whether a listed host fetch message is the end of the stream.
@@ -2186,7 +1602,11 @@ mod tests {
         let provider = &providers[0];
         assert!(!provider.signed_in);
         assert!(provider.accounts.is_empty());
-        assert!(provider.models.is_empty(), "unsigned provider must not list models: {:?}", provider.models);
+        assert!(
+            provider.models.is_empty(),
+            "unsigned provider must not list models: {:?}",
+            provider.models
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Provider-plugin host smoke test with a mock OpenCode auth plugin.
 //!
-//! Needs a Bun binary: set `ANTX_BUN` (or let AntX download its pinned Bun
+//! Needs a Node binary: set `ANTX_NODE` (or let AntX download its pinned Node
 //! first); the test is skipped when none is cached so `cargo test` stays
 //! offline-friendly.
 
@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use antx_plugins::provider::bun::cached_bun;
+use antx_plugins::provider::node::cached_node;
 use antx_plugins::provider::{HostMessage, ProviderManager};
 use antx_plugins::store::{PluginEntry, PluginStore, SourceKind};
 use base64::Engine as _;
@@ -150,20 +150,24 @@ fn write_mock_plugin(dir: &PathBuf) {
 }
 
 #[tokio::test]
+#[ignore = "第三方供应商插件接入已下线，仅内置订阅供应商受支持"]
 async fn mock_provider_signs_in_lists_models_and_fetches() {
     let temp = tempfile::tempdir().unwrap();
     let config_dir = temp.path().to_path_buf();
-    if cached_bun(&config_dir).is_none() {
-        eprintln!("skipping provider host test: no Bun available (set ANTX_BUN)");
+    if cached_node(&config_dir).is_none() {
+        eprintln!("skipping provider host test: no Node available (set ANTX_NODE)");
         return;
     }
-    // Reuse an explicit ANTX_BUN path for the manager's cache check as well.
-    if std::env::var("ANTX_BUN").is_err() {
-        eprintln!("skipping provider host test: ANTX_BUN not set");
+    // Reuse an explicit ANTX_NODE path for the manager's cache check as well.
+    if std::env::var("ANTX_NODE").is_err() {
+        eprintln!("skipping provider host test: ANTX_NODE not set");
         return;
     }
     let upstream_port = start_mock_upstream().await;
-    std::env::set_var("MOCK_UPSTREAM", format!("http://127.0.0.1:{upstream_port}/v1"));
+    std::env::set_var(
+        "MOCK_UPSTREAM",
+        format!("http://127.0.0.1:{upstream_port}/v1"),
+    );
 
     let plugin_dir = temp.path().join("mock-auth");
     write_mock_plugin(&plugin_dir);
@@ -191,7 +195,12 @@ async fn mock_provider_signs_in_lists_models_and_fetches() {
         "unsigned provider should not list bundled models: {:?}",
         catalog.providers[0].models
     );
-    assert_eq!(catalog.providers.len(), 1, "providers: {:?}", catalog.providers);
+    assert_eq!(
+        catalog.providers.len(),
+        1,
+        "providers: {:?}",
+        catalog.providers
+    );
     let provider = &catalog.providers[0];
     assert_eq!(provider.id, "mock");
     assert_eq!(provider.name, "Mock Provider");
@@ -215,8 +224,16 @@ async fn mock_provider_signs_in_lists_models_and_fetches() {
         .expect("api key sign-in");
     let catalog = manager.catalog();
     let provider = &catalog.providers[0];
-    assert!(provider.signed_in, "provider should be signed in: {provider:?}");
-    assert_eq!(provider.accounts.len(), 1, "accounts: {:?}", provider.accounts);
+    assert!(
+        provider.signed_in,
+        "provider should be signed in: {provider:?}"
+    );
+    assert_eq!(
+        provider.accounts.len(),
+        1,
+        "accounts: {:?}",
+        provider.accounts
+    );
     assert_eq!(provider.models.len(), 1, "models: {:?}", provider.models);
     assert_eq!(provider.models[0].id, "mock-chat");
     assert_eq!(provider.models[0].protocol, "chat");
@@ -270,7 +287,10 @@ async fn mock_provider_signs_in_lists_models_and_fetches() {
     }
     assert_eq!(status, 200);
     let text = String::from_utf8_lossy(&received);
-    assert!(text.contains("hello from mock (key=sk-test-key)"), "body: {text}");
+    assert!(
+        text.contains("hello from mock (key=sk-test-key)"),
+        "body: {text}"
+    );
     assert!(text.contains("chatcmpl-mock"));
 
     // Sign out drops the account and the host lists the provider unsigned.
@@ -290,8 +310,8 @@ async fn mock_provider_signs_in_lists_models_and_fetches() {
 fn prepare_mock_workspace() -> Option<(tempfile::TempDir, PluginStore, ProviderManager)> {
     let temp = tempfile::tempdir().unwrap();
     let config_dir = temp.path().to_path_buf();
-    if cached_bun(&config_dir).is_none() || std::env::var("ANTX_BUN").is_err() {
-        eprintln!("skipping provider host test: no Bun available (set ANTX_BUN)");
+    if cached_node(&config_dir).is_none() || std::env::var("ANTX_NODE").is_err() {
+        eprintln!("skipping provider host test: no Node available (set ANTX_NODE)");
         return None;
     }
     let plugin_dir = temp.path().join("mock-auth");
@@ -315,6 +335,7 @@ fn prepare_mock_workspace() -> Option<(tempfile::TempDir, PluginStore, ProviderM
 }
 
 #[tokio::test]
+#[ignore = "第三方供应商插件接入已下线，仅内置订阅供应商受支持"]
 async fn mock_oauth_code_and_auto_flows() {
     let Some((_temp, store, manager)) = prepare_mock_workspace() else {
         return;
@@ -330,7 +351,10 @@ async fn mock_oauth_code_and_auto_flows() {
 
     // OAuth code flow: authorize returns the URL and a session, callback
     // validates the pasted code.
-    let auth = manager.signin_authorize("mock", 1, &json!({}), None).await.unwrap();
+    let auth = manager
+        .signin_authorize("mock", 1, &json!({}), None)
+        .await
+        .unwrap();
     assert_eq!(auth.flow, "code");
     assert!(auth.url.contains("flow=code"), "url: {}", auth.url);
     assert!(!auth.session.is_empty());
@@ -340,17 +364,34 @@ async fn mock_oauth_code_and_auto_flows() {
         .unwrap_err();
     assert!(err.contains("invalid code"), "unexpected error: {err}");
 
-    let auth = manager.signin_authorize("mock", 1, &json!({}), None).await.unwrap();
-    manager.signin_callback(&auth.session, "good-code").await.unwrap();
+    let auth = manager
+        .signin_authorize("mock", 1, &json!({}), None)
+        .await
+        .unwrap();
+    manager
+        .signin_callback(&auth.session, "good-code")
+        .await
+        .unwrap();
     manager.refresh_provider("mock").await;
     let provider = manager.provider("mock").unwrap();
-    assert!(provider.signed_in, "provider should be signed in: {provider:?}");
-    assert_eq!(provider.accounts.len(), 1, "accounts: {:?}", provider.accounts);
+    assert!(
+        provider.signed_in,
+        "provider should be signed in: {provider:?}"
+    );
+    assert_eq!(
+        provider.accounts.len(),
+        1,
+        "accounts: {:?}",
+        provider.accounts
+    );
     assert_eq!(provider.accounts[0].kind, "oauth");
 
     // OAuth auto flow: callback resolves when the browser finishes; the
     // manager tracks it in the background and reloads the provider list.
-    let auth = manager.signin_authorize("mock", 2, &json!({}), None).await.unwrap();
+    let auth = manager
+        .signin_authorize("mock", 2, &json!({}), None)
+        .await
+        .unwrap();
     assert_eq!(auth.flow, "auto");
     manager.spawn_signin_wait(auth.session.clone(), "mock".into());
     let mut status = None;
@@ -364,8 +405,20 @@ async fn mock_oauth_code_and_auto_flows() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let status = status.expect("auto sign-in should finish");
-    assert_eq!(status.status, "ok", "auto sign-in error: {:?}", status.error);
+    assert_eq!(
+        status.status, "ok",
+        "auto sign-in error: {:?}",
+        status.error
+    );
     let provider = manager.provider("mock").unwrap();
-    assert_eq!(provider.accounts.len(), 2, "accounts: {:?}", provider.accounts);
-    assert!(provider.accounts.iter().all(|account| account.kind == "oauth"));
+    assert_eq!(
+        provider.accounts.len(),
+        2,
+        "accounts: {:?}",
+        provider.accounts
+    );
+    assert!(provider
+        .accounts
+        .iter()
+        .all(|account| account.kind == "oauth"));
 }
