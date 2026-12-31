@@ -70,6 +70,7 @@ import {
   type ModelSettingsMultiField,
   type ModelSettingsNumberField,
 } from '@/utils/modelSettings'
+import { deriveProviderId } from '@/utils/providerId'
 import { CLIENT_IDENTITY_OPTIONS } from '@/constants/clientIdentity'
 import { PROTOCOL_LABELS, PROTOCOL_ORDER } from '@/constants/protocols'
 import type { Protocol } from '@/types'
@@ -152,6 +153,7 @@ interface ContextMenuState {
 interface ProviderDialogProps {
   open: boolean
   provider: PublicProvider | null
+  existingIds: string[]
   onClose: () => void
   onSaved: () => Promise<void> | void
 }
@@ -267,6 +269,7 @@ async function runPool<T>(
 export function ProviderDialog({
   open,
   provider,
+  existingIds,
   onClose,
   onSaved,
 }: ProviderDialogProps) {
@@ -275,6 +278,7 @@ export function ProviderDialog({
   const faviconSrc = useProviderFavicon(provider)
 
   const [providerId, setProviderId] = useState('')
+  const [idTouched, setIdTouched] = useState(false)
   const [name, setName] = useState('')
   const [protocol, setProtocol] = useState<Protocol>('openai')
   const [baseUrls, setBaseUrls] = useState<ProtocolUrls>(emptyProtocolUrls)
@@ -315,6 +319,10 @@ export function ProviderDialog({
 
   const protocolMeta = PROTOCOL_META[protocol]
   const activeUrl = baseUrls[protocol] ?? ''
+  const trimmedProviderId = providerId.trim()
+  const idConflict =
+    trimmedProviderId !== '' &&
+    existingIds.some((id) => id === trimmedProviderId && id !== provider?.id)
 
   useEffect(() => {
     if (!open) return
@@ -369,6 +377,7 @@ export function ProviderDialog({
       setExtraBodyText('')
       setClientIdentity('passthrough')
     }
+    setIdTouched(false)
     setFetchedModels([])
     setExtraModels([])
     setModelFilter('')
@@ -828,12 +837,23 @@ export function ProviderDialog({
     | { kind: 'create'; input: CreateProviderInput }
     | { kind: 'update'; input: UpdateProviderInput }
     | null => {
-    const trimmedId = providerId.trim()
-    if (!trimmedId) {
-      setInvalidField('id')
-      idInputRef.current?.focus()
-      showToast('error', '请填写供应商标识 ID')
+    const trimmedName = name.trim()
+    if (!trimmedName) {
+      setInvalidField('name')
+      document.getElementById('nameInput')?.focus()
+      showToast('error', '请填写供应商名称')
       return null
+    }
+    let trimmedId = providerId.trim()
+    if (!trimmedId) {
+      if (provider) {
+        setInvalidField('id')
+        idInputRef.current?.focus()
+        showToast('error', '请填写供应商标识 ID')
+        return null
+      }
+      trimmedId = deriveProviderId(trimmedName, existingIds)
+      setProviderId(trimmedId)
     }
     if (!ID_RE.test(trimmedId)) {
       setInvalidField('id')
@@ -841,11 +861,10 @@ export function ProviderDialog({
       showToast('error', 'ID 仅支持小写字母、数字、点、下划线和连字符')
       return null
     }
-    const trimmedName = name.trim()
-    if (!trimmedName) {
-      setInvalidField('name')
-      document.getElementById('nameInput')?.focus()
-      showToast('error', '请填写供应商名称')
+    if (existingIds.some((id) => id === trimmedId && id !== provider?.id)) {
+      setInvalidField('id')
+      idInputRef.current?.focus()
+      showToast('error', `供应商 ID「${trimmedId}」已存在`)
       return null
     }
     for (const key of PROTOCOL_ORDER) {
@@ -1125,16 +1144,25 @@ export function ProviderDialog({
                       ref={idInputRef}
                       id="providerIdInput"
                       className={styles.input}
-                      data-invalid={invalidField === 'id'}
+                      data-invalid={invalidField === 'id' || idConflict}
                       value={providerId}
                       onChange={(event) => {
-                        setProviderId(event.target.value)
+                        const nextId = event.target.value
+                        setProviderId(nextId)
+                        setIdTouched(nextId.trim() !== '')
                         setInvalidField(null)
                       }}
                       placeholder="例如：deepseek"
                       autoComplete="off"
                       spellCheck={false}
                     />
+                    {idConflict ? (
+                      <p className={`${styles.fieldHint} ${styles.fieldHintError}`}>
+                        供应商 ID「{trimmedProviderId}」已存在
+                      </p>
+                    ) : !provider ? (
+                      <p className={styles.fieldHint}>根据名称自动生成，也可手动填写</p>
+                    ) : null}
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="nameInput">
@@ -1146,8 +1174,12 @@ export function ProviderDialog({
                       data-invalid={invalidField === 'name'}
                       value={name}
                       onChange={(event) => {
-                        setName(event.target.value)
+                        const nextName = event.target.value
+                        setName(nextName)
                         setInvalidField(null)
+                        if (!provider && !idTouched) {
+                          setProviderId(deriveProviderId(nextName, existingIds))
+                        }
                       }}
                       placeholder="例如：DeepSeek"
                       autoComplete="off"

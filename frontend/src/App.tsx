@@ -380,6 +380,7 @@ export default function App() {
       <ProviderDialog
         open={providerDialogOpen}
         provider={editingProvider}
+        existingIds={providers.map((item) => item.id)}
         onClose={() => setProviderDialogOpen(false)}
         onSaved={refreshAll}
       />

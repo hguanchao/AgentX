@@ -240,6 +240,17 @@
   min-width: 0;
 }
 
+.fieldHint {
+  margin: -1px 0 0;
+  color: var(--txt-3);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.fieldHintError {
+  color: var(--rose);
+}
+
 .input {
   width: 100%;
   height: 36px;
