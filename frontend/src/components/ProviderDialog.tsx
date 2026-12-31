@@ -1161,7 +1161,7 @@ export function ProviderDialog({
                         供应商 ID「{trimmedProviderId}」已存在
                       </p>
                     ) : !provider ? (
-                      <p className={styles.fieldHint}>根据名称自动生成，也可手动填写</p>
+                      <p className={styles.fieldHint}>根据名称自动生成（中文转拼音），也可手动填写</p>
                     ) : null}
                   </div>
                   <div className={styles.field}>

@@ -1,9 +1,15 @@
+import { pinyin } from 'pinyin-pro'
+
 const PROVIDER_ID_MAX_LENGTH = 64
 
-/** Lowercase ASCII slug for a provider ID, mirroring the backend derivation. */
+/** Lowercase ASCII slug for a provider ID; Chinese names are romanized to pinyin first. */
 export function slugProviderId(name: string): string {
-  return name
-    .trim()
+  const raw = name.trim()
+  if (!raw) return ''
+  const romanized = pinyin(raw, { toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(
+    ' ',
+  )
+  return romanized
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
