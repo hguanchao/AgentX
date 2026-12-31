@@ -550,19 +550,19 @@ async fn codex_connect_generates_model_catalog_and_restores_it() {
         json_request(
             "POST",
             "/api/agents/codex/connect",
-            serde_json::json!({ "model": "deepseek-chat" }),
+            serde_json::json!({ "model": "demo/deepseek-chat" }),
         ),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(connected["connected"], true);
-    assert_eq!(connected["model"], "deepseek-chat");
+    assert_eq!(connected["model"], "demo/deepseek-chat");
     assert_eq!(connected["baseUrl"], format!("{expected_base}/v1"));
     assert_eq!(connected["configFiles"].as_array().unwrap().len(), 2);
 
     let text = tokio::fs::read_to_string(&config_toml).await.unwrap();
     assert!(text.contains("model_provider = \"agentx\""));
-    assert!(text.contains("model = \"deepseek-chat\""));
+    assert!(text.contains("model = \"demo/deepseek-chat\""));
     assert!(text.contains("model_catalog_json = "));
     assert!(text.contains("agentx-models.json"));
     assert!(text.contains("[model_providers.agentx]"));
@@ -582,7 +582,11 @@ async fn codex_connect_generates_model_catalog_and_restores_it() {
         .collect();
     assert_eq!(
         slugs,
-        vec!["gpt-4o-mini", "claude-sonnet-4-5", "deepseek-chat"]
+        vec![
+            "demo/gpt-4o-mini",
+            "demo/claude-sonnet-4-5",
+            "demo/deepseek-chat"
+        ]
     );
     assert!(entries.iter().all(|entry| entry["base_instructions"]
         .as_str()
@@ -596,12 +600,12 @@ async fn codex_connect_generates_model_catalog_and_restores_it() {
         json_request(
             "POST",
             "/api/agents/codex/model",
-            serde_json::json!({ "model": "gpt-4o-mini" }),
+            serde_json::json!({ "model": "demo/gpt-4o-mini" }),
         ),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(switched["model"], "gpt-4o-mini");
+    assert_eq!(switched["model"], "demo/gpt-4o-mini");
     assert_eq!(switched["backupAvailable"], true);
     let catalog: Value = serde_json::from_str(
         &tokio::fs::read_to_string(codex_dir.join("agentx-models.json"))

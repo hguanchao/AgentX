@@ -241,9 +241,12 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
       ]
       for (const candidate of candidates) {
         const id = candidate.trim()
-        if (!id || seen.has(id)) continue
-        seen.add(id)
-        list.push(id)
+        if (!id) continue
+        // 普通供应商模型同样以「供应商ID/模型ID」暴露，避免跨供应商同名冲突。
+        const qualified = `${provider.id}/${id}`
+        if (seen.has(qualified)) continue
+        seen.add(qualified)
+        list.push(qualified)
       }
     }
     for (const candidate of pluginModels) {

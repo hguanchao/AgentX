@@ -259,7 +259,7 @@ async fn list_models(State(state): State<AppState>) -> Json<Value> {
     Json(json!({ "object": "list", "data": data }))
 }
 
-/// 普通供应商模型 + 已登录插件供应商的虚拟模型（`供应商ID/模型ID`），
+/// 已启用供应商的模型与别名（`供应商ID/模型ID`）+ 已登录插件供应商的虚拟模型，
 /// 供 `/v1/models` 与内置 Agent 接入写入模型目录共用。
 async fn enabled_models_with_plugins(
     state: &AppState,
@@ -285,10 +285,10 @@ fn enabled_models(cfg: &agentx_config::AppConfig) -> Vec<String> {
     let mut names = Vec::new();
     for p in cfg.providers.iter().filter(|p| p.enabled) {
         for m in &p.models {
-            names.push(m.clone());
+            names.push(format!("{}/{}", p.id, m));
         }
         for alias in p.model_map.keys() {
-            names.push(alias.clone());
+            names.push(format!("{}/{}", p.id, alias));
         }
     }
     unique_models(names)
@@ -411,8 +411,8 @@ mod tests {
         assert_eq!(
             merged,
             vec![
-                "plain-model".to_string(),
-                "plain-alias".to_string(),
+                "plain/plain-model".to_string(),
+                "plain/plain-alias".to_string(),
                 "mock/mock-chat".to_string()
             ]
         );
