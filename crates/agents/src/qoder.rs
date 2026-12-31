@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use crate::json_file::{read_object, write_object};
 use crate::{empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
 
-const PROVIDER_ID: &str = "antx";
+const PROVIDER_ID: &str = "agentx";
 const APP_STATUS_FILES: [&str; 3] = [
     ".qoder-app-status.json",
     ".qoder-app-canary-status.json",
@@ -115,7 +115,7 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
     providers.insert(
         PROVIDER_ID.to_string(),
         json!({
-            "displayName": "AntX",
+            "displayName": "AgentX",
             "protocol": "openai",
             "baseUrl": format!("{}/v1", trim_url(&ctx.gateway_base_url)),
             "apiKey": ctx.api_key,

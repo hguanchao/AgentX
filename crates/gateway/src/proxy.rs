@@ -1,14 +1,14 @@
 use std::time::{Duration, Instant};
 
-use antx_config::AuthMode;
-use antx_core::codec::{
+use agentx_config::AuthMode;
+use agentx_core::codec::{
     apply_extra_body, decode_request, decode_response, encode_request, encode_response,
     extract_upstream_error_message,
 };
-use antx_core::ir::Request;
-use antx_core::routing::{select_provider, ProviderTarget};
-use antx_core::Protocol;
-use antx_usage::SecurityRecord;
+use agentx_core::ir::Request;
+use agentx_core::routing::{select_provider, ProviderTarget};
+use agentx_core::Protocol;
+use agentx_usage::SecurityRecord;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -231,7 +231,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             return proxy_error_response(
                 inbound,
                 StatusCode::SERVICE_UNAVAILABLE,
-                "no enabled provider is configured in AntX",
+                "no enabled provider is configured in AgentX",
             );
         }
     };
@@ -239,7 +239,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         return proxy_error_response(
             inbound,
             StatusCode::SERVICE_UNAVAILABLE,
-            "selected provider is not configured in AntX",
+            "selected provider is not configured in AgentX",
         );
     };
     let requested_model = req.model.clone();
@@ -884,7 +884,7 @@ fn append_query_param(url: &str, key: &str, value: &str) -> String {
     format!("{url}{sep}{key}={value}")
 }
 
-fn supports_openai_prompt_cache_key(provider: &antx_core::routing::ProviderEndpoint) -> bool {
+fn supports_openai_prompt_cache_key(provider: &agentx_core::routing::ProviderEndpoint) -> bool {
     match provider.protocol {
         Protocol::Responses => true,
         Protocol::OpenAi => {

@@ -1,7 +1,7 @@
 //! Gateway page management API: settings persistence and restart tracking.
 
-use antx_config::AppConfig;
-use antx_gateway::AppState;
+use agentx_config::AppConfig;
+use agentx_gateway::AppState;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use serde_json::Value;
@@ -19,7 +19,7 @@ async fn make_state(dir: &std::path::Path) -> AppState {
 }
 
 async fn send(state: &AppState, request: Request<Body>) -> (StatusCode, Value) {
-    let response = antx_gateway::router(state.clone())
+    let response = agentx_gateway::router(state.clone())
         .oneshot(request)
         .await
         .unwrap();
@@ -47,7 +47,7 @@ async fn settings_update_validates_persists_and_tracks_restart() {
 
     // Serve on an ephemeral loopback port so runtime address tracking is active.
     let addr =
-        antx_gateway::serve_until(state.clone(), "127.0.0.1", 0, std::future::pending::<()>())
+        agentx_gateway::serve_until(state.clone(), "127.0.0.1", 0, std::future::pending::<()>())
             .await
             .unwrap();
 
@@ -164,7 +164,7 @@ async fn preferences_validate_new_settings_and_backup_roundtrip() {
     let backup_path = std::path::PathBuf::from(exported["path"].as_str().unwrap());
     let backup: Value =
         serde_json::from_slice(&tokio::fs::read(&backup_path).await.unwrap()).unwrap();
-    assert_eq!(backup["format"], "antx-backup");
+    assert_eq!(backup["format"], "agentx-backup");
     assert_eq!(backup["version"], 1);
     assert_eq!(backup["config"]["preferences"]["uiScale"], 110);
 
@@ -202,7 +202,7 @@ async fn preferences_validate_new_settings_and_backup_roundtrip() {
         .unwrap();
     for invalid in [
         serde_json::json!({ "format": "other", "version": 1, "exportedAtMs": 0, "config": AppConfig::default() }),
-        serde_json::json!({ "format": "antx-backup", "version": 99, "exportedAtMs": 0, "config": AppConfig::default() }),
+        serde_json::json!({ "format": "agentx-backup", "version": 99, "exportedAtMs": 0, "config": AppConfig::default() }),
     ] {
         let (status, body) =
             send(&state, json_request("POST", "/api/backup/import", invalid)).await;
@@ -337,7 +337,7 @@ async fn agent_api_connects_switches_and_restores_claude_code_config() {
         .await
         .unwrap();
     let addr =
-        antx_gateway::serve_until(state.clone(), "127.0.0.1", 0, std::future::pending::<()>())
+        agentx_gateway::serve_until(state.clone(), "127.0.0.1", 0, std::future::pending::<()>())
             .await
             .unwrap();
     let expected_base = format!("http://127.0.0.1:{}", addr.port());
@@ -370,7 +370,7 @@ async fn agent_api_connects_switches_and_restores_claude_code_config() {
     assert_eq!(claude["connected"], false);
     assert_eq!(claude["backupAvailable"], false);
 
-    // Connect writes the runtime gateway address and the current AntX API key.
+    // Connect writes the runtime gateway address and the current AgentX API key.
     let (status, connected) = send(
         &state,
         json_request(
@@ -500,7 +500,7 @@ async fn codex_connect_generates_model_catalog_and_restores_it() {
         .await
         .unwrap();
     let addr =
-        antx_gateway::serve_until(state.clone(), "127.0.0.1", 0, std::future::pending::<()>())
+        agentx_gateway::serve_until(state.clone(), "127.0.0.1", 0, std::future::pending::<()>())
             .await
             .unwrap();
     let expected_base = format!("http://127.0.0.1:{}", addr.port());
@@ -542,9 +542,9 @@ async fn codex_connect_generates_model_catalog_and_restores_it() {
     let files = codex["configFiles"].as_array().unwrap();
     assert_eq!(files.len(), 2);
     assert!(files[0].as_str().unwrap().ends_with("config.toml"));
-    assert!(files[1].as_str().unwrap().ends_with("antx-models.json"));
+    assert!(files[1].as_str().unwrap().ends_with("agentx-models.json"));
 
-    // Connecting rewrites config.toml and generates antx-models.json from enabled models.
+    // Connecting rewrites config.toml and generates agentx-models.json from enabled models.
     let (status, connected) = send(
         &state,
         json_request(
@@ -561,16 +561,16 @@ async fn codex_connect_generates_model_catalog_and_restores_it() {
     assert_eq!(connected["configFiles"].as_array().unwrap().len(), 2);
 
     let text = tokio::fs::read_to_string(&config_toml).await.unwrap();
-    assert!(text.contains("model_provider = \"antx\""));
+    assert!(text.contains("model_provider = \"agentx\""));
     assert!(text.contains("model = \"deepseek-chat\""));
     assert!(text.contains("model_catalog_json = "));
-    assert!(text.contains("antx-models.json"));
-    assert!(text.contains("[model_providers.antx]"));
+    assert!(text.contains("agentx-models.json"));
+    assert!(text.contains("[model_providers.agentx]"));
     assert!(text.contains(&format!("base_url = \"{expected_base}/v1\"")));
     assert!(!text.contains("dafeiyu/gpt-6.3-astra\nmodel_catalog"));
 
     let catalog: Value = serde_json::from_str(
-        &tokio::fs::read_to_string(codex_dir.join("antx-models.json"))
+        &tokio::fs::read_to_string(codex_dir.join("agentx-models.json"))
             .await
             .unwrap(),
     )
@@ -604,14 +604,14 @@ async fn codex_connect_generates_model_catalog_and_restores_it() {
     assert_eq!(switched["model"], "gpt-4o-mini");
     assert_eq!(switched["backupAvailable"], true);
     let catalog: Value = serde_json::from_str(
-        &tokio::fs::read_to_string(codex_dir.join("antx-models.json"))
+        &tokio::fs::read_to_string(codex_dir.join("agentx-models.json"))
             .await
             .unwrap(),
     )
     .unwrap();
     assert_eq!(catalog["models"].as_array().unwrap().len(), 3);
 
-    // Disconnecting restores config.toml, removes AntX's catalog, and leaves others alone.
+    // Disconnecting restores config.toml, removes AgentX's catalog, and leaves others alone.
     let (status, restored) = send(
         &state,
         Request::post("/api/agents/codex/disconnect")
@@ -625,7 +625,7 @@ async fn codex_connect_generates_model_catalog_and_restores_it() {
         tokio::fs::read_to_string(&config_toml).await.unwrap(),
         original
     );
-    assert!(!codex_dir.join("antx-models.json").exists());
+    assert!(!codex_dir.join("agentx-models.json").exists());
     assert_eq!(
         tokio::fs::read_to_string(&magpie_catalog).await.unwrap(),
         "{\"models\":[]}\n"
@@ -642,7 +642,7 @@ async fn inference_routes_require_api_key_and_saving_rotates_it() {
         .gateway
         .api_key
         .expect("load_or_init should generate a gateway API key");
-    assert!(first.starts_with("antx-"));
+    assert!(first.starts_with("agentx-"));
 
     let models = || Request::get("/v1/models").body(Body::empty()).unwrap();
 
@@ -691,7 +691,7 @@ async fn inference_routes_require_api_key_and_saving_rotates_it() {
     assert_eq!(status, StatusCode::OK);
 
     // Saving a fresh key through PUT /api/settings immediately invalidates the old one.
-    let second = "antx-0123456789abcdef0123456789abcdef".to_string();
+    let second = "agentx-0123456789abcdef0123456789abcdef".to_string();
     let (status, settings) = send(
         &state,
         json_request(

@@ -8,7 +8,7 @@
 import { inspect } from "node:util"
 
 const unavailable = (name) => () => {
-  throw new Error(`${name} is not available in the AntX provider host`)
+  throw new Error(`${name} is not available in the AgentX provider host`)
 }
 
 const shell = unavailable("Bun.$")

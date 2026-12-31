@@ -606,7 +606,7 @@ pub fn decode_response(body: &Value) -> Result<Response, CodecError> {
         id: body
             .get("id")
             .and_then(Value::as_str)
-            .unwrap_or("resp_antx")
+            .unwrap_or("resp_agentx")
             .to_string(),
         model: body
             .get("model")
@@ -1061,7 +1061,7 @@ impl ResponsesStreamEncoder {
         let now = chrono_like_now();
         Self {
             options,
-            response_id: format!("resp_antx_{now}"),
+            response_id: format!("resp_agentx_{now}"),
             seq: 0,
             created_emitted: false,
             slot_by_block: HashMap::new(),

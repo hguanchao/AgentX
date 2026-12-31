@@ -201,7 +201,7 @@ export function SettingsSecuritySection() {
             安全防护
           </span>
           <small>
-            开启后，经过 AntX 的请求在发出前检测密钥、个人信息和批量代码外发；只覆盖经过本地网关的模型请求，不覆盖客户端绕过网关或自行扫盘的行为
+            开启后，经过 AgentX 的请求在发出前检测密钥、个人信息和批量代码外发；只覆盖经过本地网关的模型请求，不覆盖客户端绕过网关或自行扫盘的行为
           </small>
         </div>
         <div className={styles.control}>

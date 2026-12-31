@@ -1,6 +1,6 @@
 [package]
-name = "antx-plugins"
-description = "AntX provider plugins: install Magpie «供应商接入» (OpenCode provider/auth) plugins and run them in the Bun host"
+name = "agentx-plugins"
+description = "AgentX provider plugins: install Magpie «供应商接入» (OpenCode provider/auth) plugins and run them in the Bun host"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

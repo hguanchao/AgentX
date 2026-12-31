@@ -6,9 +6,9 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use antx_config::AppConfig;
-use antx_core::codec::apply_extra_body;
-use antx_core::{ClientIdentity, Protocol};
+use agentx_config::AppConfig;
+use agentx_core::codec::apply_extra_body;
+use agentx_core::{ClientIdentity, Protocol};
 use reqwest::header::ACCEPT;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};

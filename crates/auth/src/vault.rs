@@ -217,7 +217,7 @@ fn write_private_file(path: &Path, bytes: &[u8]) -> Result<(), AuthError> {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let tmp = parent.join(format!(".antx-cred-{}-{stamp}.tmp", std::process::id()));
+    let tmp = parent.join(format!(".agentx-cred-{}-{stamp}.tmp", std::process::id()));
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

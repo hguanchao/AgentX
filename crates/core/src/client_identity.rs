@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ClientIdentity {
-    /// 透传调用方 Agent 的 User-Agent；调用方未提供时沿用 AntX 默认值。
+    /// 透传调用方 Agent 的 User-Agent；调用方未提供时沿用 AgentX 默认值。
     #[default]
     Passthrough,
     ClaudeCode,

@@ -1,4 +1,4 @@
-import logoUrl from '@/assets/antx-logo.png'
+import logoUrl from '@/assets/agentx-logo.png'
 
 interface LogoProps {
   className?: string

@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
-use antx_config::{AppConfig, ProviderConfig};
-use antx_core::Protocol;
-use antx_gateway::AppState;
+use agentx_config::{AppConfig, ProviderConfig};
+use agentx_core::Protocol;
+use agentx_gateway::AppState;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{header, Method, StatusCode};
@@ -22,7 +22,7 @@ fn saved_provider(id: &str, protocol: Protocol, base_url: &str) -> ProviderConfi
         protocol,
         base_url: base_url.to_string(),
         base_urls: HashMap::new(),
-        auth_mode: antx_config::AuthMode::ApiKey,
+        auth_mode: agentx_config::AuthMode::ApiKey,
         subscription_kind: None,
         api_keys: vec!["sk-test".to_string()],
         accounts: Vec::new(),
@@ -220,7 +220,7 @@ async fn call(state: &AppState, method: Method, uri: &str, body: Value) -> (Stat
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(body.to_string()))
         .unwrap();
-    let response = antx_gateway::router(state.clone())
+    let response = agentx_gateway::router(state.clone())
         .oneshot(request)
         .await
         .unwrap();

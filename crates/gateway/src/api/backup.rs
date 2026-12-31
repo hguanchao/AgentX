@@ -1,6 +1,6 @@
 use std::path::Path as FsPath;
 
-use antx_config::AppConfig;
+use agentx_config::AppConfig;
 use axum::extract::State;
 use axum::Json;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::error::ApiError;
 use crate::{now_ms, AppState};
 
-const BACKUP_FORMAT: &str = "antx-backup";
+const BACKUP_FORMAT: &str = "agentx-backup";
 const BACKUP_VERSION: u32 = 1;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -73,7 +73,7 @@ pub(super) async fn export_backup(State(state): State<AppState>) -> Result<Json<
         .await
         .map_err(|err| ApiError::internal(format!("创建备份目录失败：{err}")))?;
     let timestamp = now_ms();
-    let file_name = format!("antx-backup-{timestamp}.json");
+    let file_name = format!("agentx-backup-{timestamp}.json");
     let path = backup_dir.join(&file_name);
     let backup = BackupFile {
         format: BACKUP_FORMAT.to_string(),

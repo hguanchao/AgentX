@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use antx_auth::SubscriptionKind;
-use antx_config::{
+use agentx_auth::SubscriptionKind;
+use agentx_config::{
     is_valid_provider_id, normalize_api_keys, AuthMode, ModelSettings, ProviderConfig,
     PublicProvider,
 };
-use antx_core::{ClientIdentity, Protocol};
+use agentx_core::{ClientIdentity, Protocol};
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};

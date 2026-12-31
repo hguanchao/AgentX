@@ -429,7 +429,7 @@ export function SettingsView({
               value={prefs.closeBehavior}
               options={[
                 { value: 'tray', label: '最小化到托盘' },
-                { value: 'quit', label: '退出 AntX' },
+                { value: 'quit', label: '退出 AgentX' },
               ]}
               onChange={changeCloseBehavior}
               label="关闭窗口行为"
@@ -440,7 +440,7 @@ export function SettingsView({
         <div className={styles.row}>
           <div className={styles.label}>
             启动时
-            <small>启动 AntX 时的窗口状态，下次启动生效</small>
+            <small>启动 AgentX 时的窗口状态，下次启动生效</small>
           </div>
           <div className={styles.control}>
             <Segmented
@@ -529,7 +529,7 @@ export function SettingsView({
         <div className={styles.row}>
           <div className={styles.label}>
             出站网络
-            <small>访问上游供应商时使用的网络方式；跟随系统时读取系统代理环境变量，保存后重启 AntX 生效</small>
+            <small>访问上游供应商时使用的网络方式；跟随系统时读取系统代理环境变量，保存后重启 AgentX 生效</small>
           </div>
           <div className={styles.control}>
             <Segmented
@@ -545,7 +545,7 @@ export function SettingsView({
           <div className={styles.row}>
             <div className={styles.label}>
               代理地址
-              <small>支持 http://、https://、socks5:// 或 socks5h://，填写完成后自动保存，重启 AntX 生效</small>
+              <small>支持 http://、https://、socks5:// 或 socks5h://，填写完成后自动保存，重启 AgentX 生效</small>
             </div>
             <div className={styles.control}>
               <input
@@ -606,7 +606,7 @@ export function SettingsView({
       <Section id="about" title="关于与维护" hint="版本信息、本地目录和诊断">
         <div className={styles.row}>
           <div className={styles.label}>
-            AntX
+            AgentX
             <small>本地 AI 网关桌面版</small>
           </div>
           <div className={styles.control}>
@@ -616,7 +616,7 @@ export function SettingsView({
         <div className={styles.row}>
           <div className={styles.label}>
             配置备份
-            <small>导出当前配置、API Key 与加密凭据到数据目录 backups；导入将覆盖现有配置，重启 AntX 后生效</small>
+            <small>导出当前配置、API Key 与加密凭据到数据目录 backups；导入将覆盖现有配置，重启 AgentX 后生效</small>
           </div>
           <div className={styles.control}>
             {pendingImport ? (

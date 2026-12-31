@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use antx_config::{AppConfig, ProviderConfig};
-use antx_core::Protocol;
-use antx_gateway::AppState;
+use agentx_config::{AppConfig, ProviderConfig};
+use agentx_core::Protocol;
+use agentx_gateway::AppState;
 use axum::body::Body;
 use axum::extract::Path;
 use axum::http::{header, Method, Request, StatusCode};
@@ -26,7 +26,7 @@ fn provider(id: &str, protocol: Protocol, base_url: &str, api_key: &str) -> Prov
         protocol,
         base_url: base_url.to_string(),
         base_urls: HashMap::new(),
-        auth_mode: antx_config::AuthMode::ApiKey,
+        auth_mode: agentx_config::AuthMode::ApiKey,
         subscription_kind: None,
         api_keys: vec![api_key.to_string()],
         accounts: Vec::new(),
@@ -74,7 +74,7 @@ async fn call_json(
         .header(header::AUTHORIZATION, format!("Bearer {key}"))
         .body(Body::from(body.to_string()))
         .unwrap();
-    let response = antx_gateway::router(state.clone())
+    let response = agentx_gateway::router(state.clone())
         .oneshot(request)
         .await
         .unwrap();
@@ -100,7 +100,7 @@ async fn call_text(state: &AppState, uri: &str, body: Value) -> (StatusCode, Str
         .header(header::AUTHORIZATION, format!("Bearer {key}"))
         .body(Body::from(body.to_string()))
         .unwrap();
-    let response = antx_gateway::router(state.clone())
+    let response = agentx_gateway::router(state.clone())
         .oneshot(request)
         .await
         .unwrap();

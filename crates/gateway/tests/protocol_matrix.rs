@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
-use antx_config::{AppConfig, ProviderConfig};
-use antx_core::codec::{decode_response, StreamDecoder};
-use antx_core::ir::StreamEvent;
-use antx_core::Protocol;
-use antx_gateway::AppState;
+use agentx_config::{AppConfig, ProviderConfig};
+use agentx_core::codec::{decode_response, StreamDecoder};
+use agentx_core::ir::StreamEvent;
+use agentx_core::Protocol;
+use agentx_gateway::AppState;
 use axum::body::Body;
 use axum::extract::Path;
 use axum::http::{header, StatusCode};
@@ -17,7 +17,7 @@ use axum::Router;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
-const TEST_GATEWAY_KEY: &str = "antx-test-gateway-key";
+const TEST_GATEWAY_KEY: &str = "agentx-test-gateway-key";
 
 fn gateway_client() -> reqwest::Client {
     let mut headers = reqwest::header::HeaderMap::new();
@@ -38,7 +38,7 @@ fn provider_for(id: &str, proto: Protocol, base_url: &str, api_key: &str) -> Pro
         protocol: proto,
         base_url: base_url.to_string(),
         base_urls: HashMap::new(),
-        auth_mode: antx_config::AuthMode::ApiKey,
+        auth_mode: agentx_config::AuthMode::ApiKey,
         subscription_kind: None,
         api_keys: vec![api_key.to_string()],
         accounts: Vec::new(),
@@ -370,7 +370,7 @@ async fn start_gateway_with(picked: Protocol, with_tool: bool) -> GatewayHarness
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, antx_gateway::router(state))
+        axum::serve(listener, agentx_gateway::router(state))
             .await
             .unwrap();
     });

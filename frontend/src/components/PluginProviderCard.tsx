@@ -52,7 +52,7 @@ interface PluginProviderCardProps {
  */
 export function PluginProviderCard({ provider, icon, index, onManage }: PluginProviderCardProps) {
   const style: CSSProperties = { animationDelay: `${Math.min(index, 6) * 30}ms` }
-  // 只统计 AntX 能转发且已选中的模型；账号返回但暂不支持转发的模型不当作可用模型展示。
+  // 只统计 AgentX 能转发且已选中的模型；账号返回但暂不支持转发的模型不当作可用模型展示。
   const supportedModels = provider.models.filter(
     (model) => Boolean(model.protocol) && model.selected !== false,
   )
@@ -68,7 +68,7 @@ export function PluginProviderCard({ provider, icon, index, onManage }: PluginPr
       : provider.models.length > 0
         ? '未选择模型'
         : unsupportedCount > 0
-          ? `账号返回的 ${unsupportedCount} 个模型使用 AntX 暂不支持的协议`
+          ? `账号返回的 ${unsupportedCount} 个模型使用 AgentX 暂不支持的协议`
           : '账号暂未返回可用模型'
   const protocols = protocolLabels(provider)
   const accountCount = provider.accounts.length

@@ -1,6 +1,6 @@
 [package]
-name = "antx-gateway"
-description = "AntX gateway library"
+name = "agentx-gateway"
+description = "AgentX gateway library"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,13 +8,13 @@ authors.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-antx-core.workspace = true
-antx-auth.workspace = true
-antx-config.workspace = true
-antx-usage.workspace = true
-antx-agents.workspace = true
-antx-sessions.workspace = true
-antx-plugins.workspace = true
+agentx-core.workspace = true
+agentx-auth.workspace = true
+agentx-config.workspace = true
+agentx-usage.workspace = true
+agentx-agents.workspace = true
+agentx-sessions.workspace = true
+agentx-plugins.workspace = true
 axum.workspace = true
 tokio.workspace = true
 reqwest.workspace = true

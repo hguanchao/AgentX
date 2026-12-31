@@ -89,7 +89,7 @@ impl ProviderHost {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
-        // Do not hand unrelated secrets in AntX's environment to the plugin
+        // Do not hand unrelated secrets in AgentX's environment to the plugin
         // host. Only the variables Node and the built-in auth adapters need
         // to locate the OS profile and temporary files are passed through.
         command.env_clear();
@@ -161,7 +161,7 @@ impl ProviderHost {
                 while let Ok(Some(line)) = lines.next_line().await {
                     let line = line.trim();
                     if !line.is_empty() {
-                        tracing::debug!(target: "antx_plugins::provider_host", "{line}");
+                        tracing::debug!(target: "agentx_plugins::provider_host", "{line}");
                     }
                 }
             });
@@ -299,7 +299,7 @@ async fn read_loop(inner: Arc<Inner>, stdout: ChildStdout) {
         };
         let Some(id) = message.get("id").and_then(Value::as_u64) else {
             if let Some(event) = message.get("event").and_then(Value::as_str) {
-                tracing::debug!(target: "antx_plugins::provider_host", "event {event}");
+                tracing::debug!(target: "agentx_plugins::provider_host", "event {event}");
             }
             if let Some(on_event) = inner.on_event.as_ref() {
                 on_event(&message);

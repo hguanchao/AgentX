@@ -18,7 +18,7 @@ pub(super) async fn get_usage(
     State(state): State<AppState>,
     Query(query): Query<UsageQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let range = antx_usage::UsageRange::parse(query.range.as_deref());
+    let range = agentx_usage::UsageRange::parse(query.range.as_deref());
     let tz_offset_minutes = query.tz_offset_minutes.unwrap_or(0);
     let summary = state
         .inner
@@ -44,7 +44,7 @@ pub(super) async fn list_usage_requests(
     State(state): State<AppState>,
     Query(query): Query<UsageRequestsQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let range = antx_usage::UsageRange::parse(query.range.as_deref());
+    let range = agentx_usage::UsageRange::parse(query.range.as_deref());
     let tz_offset_minutes = query.tz_offset_minutes.unwrap_or(0);
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let offset = query.offset.unwrap_or(0);

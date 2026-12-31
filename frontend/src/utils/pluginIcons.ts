@@ -312,7 +312,7 @@ export function pluginSpecPackage(spec: string): string {
   return versionAt > 0 ? trimmed.slice(0, versionAt) : trimmed
 }
 
-/** Bundled logos for AntX's built-in subscription provider adapters. */
+/** Bundled logos for AgentX's built-in subscription provider adapters. */
 const BUILTIN_PROVIDER_ICONS: Record<string, string> = {
   '@magpie-community/opencode-workbuddy-auth': 'workbuddy-color',
   '@magpie-community/opencode-qoder-auth': 'qoder',
@@ -323,7 +323,7 @@ const BUILTIN_PROVIDER_ICONS: Record<string, string> = {
 /**
  * The picture for a plugin provider: what its plugin gives it (URL, data URI
  * or bundled icon name), else the icon the market lists for the same package,
- * else the bundled logo for AntX's built-in subscription adapters.
+ * else the bundled logo for AgentX's built-in subscription adapters.
  */
 export function providerIconValue(
   provider: Pick<PluginProviderInfo, 'icon' | 'spec'>,

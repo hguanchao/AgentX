@@ -1,10 +1,10 @@
 //! Node runtime used by the built-in subscription provider host.
 //!
-//! AntX no longer ships Bun. The provider host runs on Node 22 (LTS); a
+//! AgentX no longer ships Bun. The provider host runs on Node 22 (LTS); a
 //! system `node` on PATH is reused when present, otherwise the pinned
 //! Windows x64/arm64 archive is downloaded from nodejs.org (or the npmmirror
 //! mirror), verified against Node's published SHA-256 sum and unpacked as
-//! `runtimes/node/<version>/node.exe` under the AntX config directory.
+//! `runtimes/node/<version>/node.exe` under the AgentX config directory.
 
 use std::fs;
 use std::io::Write;
@@ -64,10 +64,10 @@ fn find_on_path() -> Option<PathBuf> {
 
 /// A usable Node binary if one is already available (no download).
 ///
-/// `ANTX_NODE` overrides the managed runtime for development and tests;
+/// `AGENTX_NODE` overrides the managed runtime for development and tests;
 /// otherwise a managed runtime or a `node` on PATH is reused.
 pub fn cached_node(config_dir: &Path) -> Option<PathBuf> {
-    if let Ok(override_path) = std::env::var("ANTX_NODE") {
+    if let Ok(override_path) = std::env::var("AGENTX_NODE") {
         let path = PathBuf::from(override_path.trim());
         if path.is_file() {
             return Some(path);
@@ -205,8 +205,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("node.exe");
         fs::write(&fake, b"x").unwrap();
-        std::env::set_var("ANTX_NODE", &fake);
+        std::env::set_var("AGENTX_NODE", &fake);
         assert_eq!(cached_node(dir.path()).as_deref(), Some(fake.as_path()));
-        std::env::remove_var("ANTX_NODE");
+        std::env::remove_var("AGENTX_NODE");
     }
 }

@@ -1,5 +1,5 @@
 [package]
-name = "antx-sessions"
+name = "agentx-sessions"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

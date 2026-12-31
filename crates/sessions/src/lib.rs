@@ -1,6 +1,6 @@
 //! Lightweight local session index for coding agents.
 //!
-//! AntX reads session files that coding agents already keep on this machine
+//! AgentX reads session files that coding agents already keep on this machine
 //! (Codex rollouts and Claude-style project transcripts) and aggregates their
 //! token usage. Nothing is copied or uploaded. Conversation text is only read
 //! on demand when a session's detail is opened.

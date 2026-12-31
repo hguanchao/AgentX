@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use antx_core::ClientIdentity;
+use agentx_core::ClientIdentity;
 use axum::http::{header, HeaderMap};
 
 /// 读取调用方请求的 User-Agent（去除首尾空白，空值视为未提供）。
@@ -54,7 +54,7 @@ mod tests {
 
     #[test]
     fn passthrough_forwards_caller_user_agent() {
-        let mut headers = headers_with_ua("antx/0.1.0");
+        let mut headers = headers_with_ua("agentx/0.1.0");
         apply_client_identity(
             &mut headers,
             &HashMap::new(),
@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn fixed_identity_overrides_existing_user_agent() {
-        let mut headers = headers_with_ua("antx/0.1.0");
+        let mut headers = headers_with_ua("agentx/0.1.0");
         apply_client_identity(
             &mut headers,
             &HashMap::new(),

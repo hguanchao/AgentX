@@ -1,6 +1,6 @@
 //! Provider-plugin host smoke test with a mock OpenCode auth plugin.
 //!
-//! Needs a Node binary: set `ANTX_NODE` (or let AntX download its pinned Node
+//! Needs a Node binary: set `AGENTX_NODE` (or let AgentX download its pinned Node
 //! first); the test is skipped when none is cached so `cargo test` stays
 //! offline-friendly.
 
@@ -8,9 +8,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use antx_plugins::provider::node::cached_node;
-use antx_plugins::provider::{HostMessage, ProviderManager};
-use antx_plugins::store::{PluginEntry, PluginStore, SourceKind};
+use agentx_plugins::provider::node::cached_node;
+use agentx_plugins::provider::{HostMessage, ProviderManager};
+use agentx_plugins::store::{PluginEntry, PluginStore, SourceKind};
 use base64::Engine as _;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -155,12 +155,12 @@ async fn mock_provider_signs_in_lists_models_and_fetches() {
     let temp = tempfile::tempdir().unwrap();
     let config_dir = temp.path().to_path_buf();
     if cached_node(&config_dir).is_none() {
-        eprintln!("skipping provider host test: no Node available (set ANTX_NODE)");
+        eprintln!("skipping provider host test: no Node available (set AGENTX_NODE)");
         return;
     }
-    // Reuse an explicit ANTX_NODE path for the manager's cache check as well.
-    if std::env::var("ANTX_NODE").is_err() {
-        eprintln!("skipping provider host test: ANTX_NODE not set");
+    // Reuse an explicit AGENTX_NODE path for the manager's cache check as well.
+    if std::env::var("AGENTX_NODE").is_err() {
+        eprintln!("skipping provider host test: AGENTX_NODE not set");
         return;
     }
     let upstream_port = start_mock_upstream().await;
@@ -310,8 +310,8 @@ async fn mock_provider_signs_in_lists_models_and_fetches() {
 fn prepare_mock_workspace() -> Option<(tempfile::TempDir, PluginStore, ProviderManager)> {
     let temp = tempfile::tempdir().unwrap();
     let config_dir = temp.path().to_path_buf();
-    if cached_node(&config_dir).is_none() || std::env::var("ANTX_NODE").is_err() {
-        eprintln!("skipping provider host test: no Node available (set ANTX_NODE)");
+    if cached_node(&config_dir).is_none() || std::env::var("AGENTX_NODE").is_err() {
+        eprintln!("skipping provider host test: no Node available (set AGENTX_NODE)");
         return None;
     }
     let plugin_dir = temp.path().join("mock-auth");

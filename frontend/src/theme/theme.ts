@@ -3,7 +3,7 @@ import { prefersReducedMotion } from '@/utils/motion'
 
 export type ResolvedTheme = 'light' | 'dark'
 
-export const THEME_STORAGE_KEY = 'antx.theme'
+export const THEME_STORAGE_KEY = 'agentx.theme'
 const DARK_MEDIA_QUERY = '(prefers-color-scheme: dark)'
 
 export function isThemeMode(value: unknown): value is ThemeMode {

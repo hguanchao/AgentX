@@ -1,7 +1,7 @@
 //! Management API for installed 「供应商接入」 plugins and the plugin market (`/api/plugins`).
 
-use antx_plugins::install::PluginError;
-use antx_plugins::runtime::PluginView;
+use agentx_plugins::install::PluginError;
+use agentx_plugins::runtime::PluginView;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
@@ -29,7 +29,7 @@ async fn list_plugins(State(state): State<AppState>) -> Result<Json<Value>, ApiE
 
 async fn refresh_plugin_market(
     State(state): State<AppState>,
-) -> Result<Json<antx_plugins::MarketView>, ApiError> {
+) -> Result<Json<agentx_plugins::MarketView>, ApiError> {
     let market = state
         .inner
         .plugins

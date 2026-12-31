@@ -15,7 +15,7 @@ export const VIEWS: Record<ViewId, ViewMeta> = {
   agents: {
     label: '智能体',
     title: '智能体',
-    subtitle: '检测本机 Claude Code、Codex、Gemini CLI、Pi、Qoder、ZCode 与 WorkBuddy，接入 AntX 网关并统一选择模型。',
+    subtitle: '检测本机 Claude Code、Codex、Gemini CLI、Pi、Qoder、ZCode 与 WorkBuddy，接入 AgentX 网关并统一选择模型。',
   },
   gateway: {
     label: '网关',

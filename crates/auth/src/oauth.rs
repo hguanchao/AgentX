@@ -18,7 +18,7 @@ pub const CLAUDE_CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 pub const CODEX_CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
 const CLAUDE_SCOPES: &str = "user:inference user:profile";
 const CLAUDE_UA: &str = "claude-cli/2.1.0 (external, cli)";
-const CODEX_UA: &str = "codex_cli_rs/0.100.0 (AntX)";
+const CODEX_UA: &str = "codex_cli_rs/0.100.0 (AgentX)";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

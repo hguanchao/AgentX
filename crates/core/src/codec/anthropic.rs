@@ -602,7 +602,7 @@ pub fn decode_response(body: &Value) -> Result<Response, CodecError> {
         id: body
             .get("id")
             .and_then(Value::as_str)
-            .unwrap_or("msg_antx")
+            .unwrap_or("msg_agentx")
             .to_string(),
         model: body
             .get("model")
@@ -928,7 +928,7 @@ impl AnthropicStreamEncoder {
     pub fn new(options: StreamEncodeOptions) -> Self {
         Self {
             options,
-            id: "msg_antx_stream".to_string(),
+            id: "msg_agentx_stream".to_string(),
             started: false,
             open_blocks: BTreeSet::new(),
             saw_tool: false,

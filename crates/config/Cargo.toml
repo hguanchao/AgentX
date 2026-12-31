@@ -1,6 +1,6 @@
 [package]
-name = "antx-config"
-description = "AntX configuration model, loading, validation, and defaults"
+name = "agentx-config"
+description = "AgentX configuration model, loading, validation, and defaults"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,8 +8,8 @@ authors.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-antx-core.workspace = true
-antx-auth.workspace = true
+agentx-core.workspace = true
+agentx-auth.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

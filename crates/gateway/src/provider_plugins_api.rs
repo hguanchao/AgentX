@@ -43,7 +43,7 @@ pub(crate) fn add_routes(router: Router<AppState>) -> Router<AppState> {
 
 async fn list_provider_plugins(
     State(state): State<AppState>,
-) -> Json<antx_plugins::provider::ProviderCatalog> {
+) -> Json<agentx_plugins::provider::ProviderCatalog> {
     state.inner.plugins.kick_providers(&state.inner.http);
     Json(state.inner.plugins.providers().catalog())
 }
@@ -57,7 +57,7 @@ struct RefreshInput {
 async fn refresh_provider_plugins(
     State(state): State<AppState>,
     payload: Option<Json<RefreshInput>>,
-) -> Json<antx_plugins::provider::ProviderCatalog> {
+) -> Json<agentx_plugins::provider::ProviderCatalog> {
     let manager = state.inner.plugins.providers();
     let provider = payload
         .and_then(|Json(input)| input.provider)
@@ -88,7 +88,7 @@ struct SignoutInput {
 async fn signout_provider(
     State(state): State<AppState>,
     Json(input): Json<SignoutInput>,
-) -> Result<Json<antx_plugins::provider::ProviderCatalog>, ApiError> {
+) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
     let manager = state.inner.plugins.providers();
     manager
         .signout(input.provider.trim(), input.account_key.trim())
@@ -178,7 +178,7 @@ struct StartInput {
 async fn signin_start(
     State(state): State<AppState>,
     Json(input): Json<StartInput>,
-) -> Result<Json<antx_plugins::provider::SignInAuthorizeView>, ApiError> {
+) -> Result<Json<agentx_plugins::provider::SignInAuthorizeView>, ApiError> {
     let manager = state.inner.plugins.providers();
     let provider = input.provider.trim().to_string();
     let view = manager
@@ -236,13 +236,13 @@ struct StatusQuery {
 async fn signin_status(
     State(state): State<AppState>,
     Query(query): Query<StatusQuery>,
-) -> Json<antx_plugins::provider::SignInStatus> {
+) -> Json<agentx_plugins::provider::SignInStatus> {
     let status = state
         .inner
         .plugins
         .providers()
         .signin_status(query.session.trim());
-    Json(status.unwrap_or(antx_plugins::provider::SignInStatus {
+    Json(status.unwrap_or(agentx_plugins::provider::SignInStatus {
         session: query.session,
         status: "unknown".into(),
         error: None,
@@ -308,7 +308,7 @@ struct ProviderOptionsInput {
 async fn set_provider_options(
     State(state): State<AppState>,
     Json(input): Json<ProviderOptionsInput>,
-) -> Result<Json<antx_plugins::provider::ProviderCatalog>, ApiError> {
+) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
     let catalog = state
         .inner
         .plugins
@@ -329,7 +329,7 @@ struct ProviderModelsInput {
 async fn set_provider_models(
     State(state): State<AppState>,
     Json(input): Json<ProviderModelsInput>,
-) -> Result<Json<antx_plugins::provider::ProviderCatalog>, ApiError> {
+) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
     let catalog = state
         .inner
         .plugins
@@ -345,13 +345,13 @@ struct ProviderModelSettingsInput {
     provider: String,
     model: String,
     #[serde(default)]
-    settings: Option<antx_plugins::provider::ProviderModelSettings>,
+    settings: Option<agentx_plugins::provider::ProviderModelSettings>,
 }
 
 async fn set_provider_model_settings(
     State(state): State<AppState>,
     Json(input): Json<ProviderModelSettingsInput>,
-) -> Result<Json<antx_plugins::provider::ProviderCatalog>, ApiError> {
+) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
     let catalog = state
         .inner
         .plugins
@@ -370,7 +370,7 @@ struct ProviderAutoCheckinInput {
 async fn set_auto_checkin(
     State(state): State<AppState>,
     Json(input): Json<ProviderAutoCheckinInput>,
-) -> Result<Json<antx_plugins::provider::ProviderCatalog>, ApiError> {
+) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
     let catalog = state
         .inner
         .plugins
@@ -415,7 +415,7 @@ struct ProviderCheckinInput {
 async fn checkin_provider(
     State(state): State<AppState>,
     Json(input): Json<ProviderCheckinInput>,
-) -> Result<Json<antx_plugins::provider::ProviderCatalog>, ApiError> {
+) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
     let catalog = state
         .inner
         .plugins

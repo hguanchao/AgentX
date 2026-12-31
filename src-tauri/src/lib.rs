@@ -1,10 +1,10 @@
-//! AntX desktop shell built on Tauri v2.
+//! AgentX desktop shell built on Tauri v2.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use antx_config::{default_config_path, default_data_dir, AppConfig, CloseBehavior};
-use antx_gateway::AppState;
+use agentx_config::{default_config_path, default_data_dir, AppConfig, CloseBehavior};
+use agentx_gateway::AppState;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
@@ -24,7 +24,7 @@ fn gateway_base_url(endpoint: tauri::State<'_, GatewayEndpoint>) -> String {
         .unwrap_or_else(|| "http://127.0.0.1:3426".to_string())
 }
 
-fn load_preferences() -> antx_config::PreferencesConfig {
+fn load_preferences() -> agentx_config::PreferencesConfig {
     std::fs::read_to_string(default_config_path())
         .ok()
         .and_then(|raw| serde_json::from_str::<AppConfig>(&raw).ok())
@@ -72,11 +72,11 @@ fn show_main_window(app: &AppHandle) {
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let show_item = MenuItem::with_id(app, "tray-show", "显示主窗口", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "tray-quit", "退出 AntX", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "tray-quit", "退出 AgentX", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
 
-    let mut builder = TrayIconBuilder::with_id("antx-tray")
-        .tooltip("AntX")
+    let mut builder = TrayIconBuilder::with_id("agentx-tray")
+        .tooltip("AgentX")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -111,7 +111,7 @@ async fn start_embedded_gateway(endpoint: GatewayEndpoint) {
     let state = match AppState::load(config_path, usage_path).await {
         Ok(state) => state,
         Err(err) => {
-            tracing::error!(%err, "failed to load AntX config for desktop gateway");
+            tracing::error!(%err, "failed to load AgentX config for desktop gateway");
             let _ = endpoint.0.set(fallback_url);
             return;
         }
@@ -128,12 +128,12 @@ async fn start_embedded_gateway(endpoint: GatewayEndpoint) {
                 Err(_) => format!("http://{bind}:{port}"),
             };
             let _ = endpoint.0.set(url);
-            if let Err(err) = antx_gateway::run_listener(listener, state).await {
+            if let Err(err) = agentx_gateway::run_listener(listener, state).await {
                 tracing::error!(%err, "embedded gateway server exited");
             }
         }
         Err(err) if err.kind() == std::io::ErrorKind::AddrInUse => {
-            // Another AntX instance is already listening; reuse its gateway.
+            // Another AgentX instance is already listening; reuse its gateway.
             tracing::info!(bind = %bind, port, "gateway port in use; desktop will connect to existing instance");
             let _ = endpoint.0.set(format!("http://127.0.0.1:{port}"));
         }
@@ -165,7 +165,7 @@ pub fn run() {
                 api.prevent_close();
                 let preferences = load_preferences();
                 if preferences.close_behavior == CloseBehavior::Quit {
-                    tracing::info!("main window closed; quitting AntX");
+                    tracing::info!("main window closed; quitting AgentX");
                     window.app_handle().exit(0);
                 } else {
                     let _ = window.hide();
@@ -174,5 +174,5 @@ pub fn run() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("failed to run AntX desktop shell");
+        .expect("failed to run AgentX desktop shell");
 }

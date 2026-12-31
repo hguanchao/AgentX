@@ -480,7 +480,7 @@ pub fn decode_response(body: &Value) -> Result<Response, CodecError> {
         id: body
             .get("id")
             .and_then(Value::as_str)
-            .unwrap_or("chatcmpl-antx")
+            .unwrap_or("chatcmpl-agentx")
             .to_string(),
         model: body
             .get("model")
@@ -539,7 +539,7 @@ pub fn encode_response(resp: &Response, requested_model: &str) -> Value {
 
     let finish = finish_to_openai(resp.stop_reason);
     json!({
-        "id": if resp.id.is_empty() { "chatcmpl-antx" } else { &resp.id },
+        "id": if resp.id.is_empty() { "chatcmpl-agentx" } else { &resp.id },
         "object": "chat.completion",
         "created": chrono_like_now(),
         "model": requested_model,

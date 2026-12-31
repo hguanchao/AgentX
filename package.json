@@ -1,5 +1,5 @@
 {
-  "name": "antx",
+  "name": "agentx",
   "private": true,
   "scripts": {
     "build": "pnpm --dir frontend build",

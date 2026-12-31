@@ -10,9 +10,9 @@ mod usage;
 
 use std::collections::HashMap;
 
-use antx_config::ModelSettings;
-use antx_core::ir::unique_models;
-use antx_core::Protocol;
+use agentx_config::ModelSettings;
+use agentx_core::ir::unique_models;
+use agentx_core::Protocol;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
@@ -218,7 +218,7 @@ fn keys_equal(left: &str, right: &str) -> bool {
     diff == 0
 }
 
-/// Only the AntX desktop WebView (dev server or bundled Tauri origin) may call the local API.
+/// Only the AgentX desktop WebView (dev server or bundled Tauri origin) may call the local API.
 fn desktop_cors() -> CorsLayer {
     let origins = [
         HeaderValue::from_static("http://127.0.0.1:1420"),
@@ -254,7 +254,7 @@ async fn list_models(State(state): State<AppState>) -> Json<Value> {
     let names = enabled_models_with_plugins(&state, &cfg).await;
     let data: Vec<Value> = names
         .into_iter()
-        .map(|id| json!({ "id": id, "object": "model", "created": 0, "owned_by": "antx" }))
+        .map(|id| json!({ "id": id, "object": "model", "created": 0, "owned_by": "agentx" }))
         .collect();
     Json(json!({ "object": "list", "data": data }))
 }
@@ -263,15 +263,15 @@ async fn list_models(State(state): State<AppState>) -> Json<Value> {
 /// 供 `/v1/models` 与内置 Agent 接入写入模型目录共用。
 async fn enabled_models_with_plugins(
     state: &AppState,
-    cfg: &antx_config::AppConfig,
+    cfg: &agentx_config::AppConfig,
 ) -> Vec<String> {
     let plugin_providers = crate::plugin_bridge::virtual_providers(state).await;
     enabled_models_with_plugin_providers(cfg, &plugin_providers)
 }
 
 fn enabled_models_with_plugin_providers(
-    cfg: &antx_config::AppConfig,
-    plugin_providers: &[antx_config::ProviderConfig],
+    cfg: &agentx_config::AppConfig,
+    plugin_providers: &[agentx_config::ProviderConfig],
 ) -> Vec<String> {
     let mut names = enabled_models(cfg);
     for provider in plugin_providers.iter().filter(|provider| provider.enabled) {
@@ -281,7 +281,7 @@ fn enabled_models_with_plugin_providers(
     unique_models(names)
 }
 
-fn enabled_models(cfg: &antx_config::AppConfig) -> Vec<String> {
+fn enabled_models(cfg: &agentx_config::AppConfig) -> Vec<String> {
     let mut names = Vec::new();
     for p in cfg.providers.iter().filter(|p| p.enabled) {
         for m in &p.models {
@@ -357,7 +357,7 @@ fn clean_extra_body(extra: HashMap<String, Value>) -> HashMap<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use antx_config::{AppConfig, ProviderConfig};
+    use agentx_config::{AppConfig, ProviderConfig};
     use serde_json::json;
 
     fn provider_from_json(value: Value) -> ProviderConfig {

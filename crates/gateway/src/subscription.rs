@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use antx_auth::{self, fetch_quota, AccountStatus, AuthError, SubscriptionKind, TokenGrant};
-use antx_config::{AccountConfig, AuthMode, ProviderConfig, PublicAccount, PublicProvider};
-use antx_core::Protocol;
+use agentx_auth::{self, fetch_quota, AccountStatus, AuthError, SubscriptionKind, TokenGrant};
+use agentx_config::{AccountConfig, AuthMode, ProviderConfig, PublicAccount, PublicProvider};
+use agentx_core::Protocol;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
@@ -23,7 +23,7 @@ pub(crate) type SessionMap = Arc<Mutex<HashMap<String, LoginSession>>>;
 const REFRESH_SKEW_MS: i64 = 5 * 60 * 1000;
 const SESSION_TTL_MS: i64 = 10 * 60 * 1000;
 const CLAUDE_UA: &str = "claude-cli/2.1.0 (external, cli)";
-const CODEX_UA: &str = "codex_cli_rs/0.100.0 (AntX)";
+const CODEX_UA: &str = "codex_cli_rs/0.100.0 (AgentX)";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -215,7 +215,7 @@ async fn create_login_session(
     prune_sessions(state);
 
     let session_id = format!("login_{}", uuid::Uuid::new_v4().simple());
-    let now = antx_auth::now_ms();
+    let now = agentx_auth::now_ms();
     let mut session = LoginSession {
         session_id: session_id.clone(),
         provider_id,
@@ -235,9 +235,10 @@ async fn create_login_session(
 
     match kind {
         SubscriptionKind::ClaudeCode => {
-            let pkce = antx_auth::generate_pkce().map_err(|e| ApiError::internal(e.to_string()))?;
+            let pkce =
+                agentx_auth::generate_pkce().map_err(|e| ApiError::internal(e.to_string()))?;
             session.verification_url = Some(
-                antx_auth::claude_authorize_url(&state.inner.auth_endpoints, &pkce)
+                agentx_auth::claude_authorize_url(&state.inner.auth_endpoints, &pkce)
                     .map_err(|e| ApiError::internal(e.to_string()))?,
             );
             session.code_verifier = Some(pkce.verifier);
@@ -245,7 +246,7 @@ async fn create_login_session(
         }
         SubscriptionKind::Codex => {
             let device =
-                antx_auth::codex_start_device(&state.inner.http, &state.inner.auth_endpoints)
+                agentx_auth::codex_start_device(&state.inner.http, &state.inner.auth_endpoints)
                     .await
                     .map_err(|e| ApiError::bad_request(e.to_string()))?;
             session.verification_url = Some(device.verification_url);
@@ -366,13 +367,13 @@ async fn complete_claude_session(
             session.expires_at_ms,
         )
     };
-    if antx_auth::now_ms() > expires_at {
+    if agentx_auth::now_ms() > expires_at {
         return Err(ApiError::bad_request("登录会话已过期，请重新发起登录"));
     }
     if verifier.is_empty() {
         return Err(ApiError::bad_request("登录会话信息不完整，请重新发起登录"));
     }
-    let grant = antx_auth::exchange_claude_code(
+    let grant = agentx_auth::exchange_claude_code(
         &state.inner.http,
         &state.inner.auth_endpoints,
         &verifier,
@@ -464,7 +465,7 @@ pub(crate) async fn set_account_enabled(
         .find(|a| a.id == account_id)
         .ok_or_else(|| ApiError::not_found("订阅账号不存在"))?;
     account.enabled = input.enabled;
-    account.updated_at_ms = antx_auth::now_ms();
+    account.updated_at_ms = agentx_auth::now_ms();
     let public = provider.to_public();
     state.persist_config(cfg).await?;
     Ok(Json(public))
@@ -576,7 +577,7 @@ pub(crate) async fn refresh_account_quota(
     }
     account.status = AccountStatus::Active;
     account.last_error = None;
-    account.updated_at_ms = antx_auth::now_ms();
+    account.updated_at_ms = agentx_auth::now_ms();
     let public = account.to_public();
     state.persist_config(cfg).await?;
     Ok(Json(public))
@@ -607,7 +608,7 @@ async fn poll_codex_login(state: AppState, session_id: String) {
             if session.state != LoginState::Waiting {
                 return;
             }
-            if antx_auth::now_ms() > session.expires_at_ms {
+            if agentx_auth::now_ms() > session.expires_at_ms {
                 drop(sessions);
                 fail_session(&state, &session_id, "验证码已过期，请重新开始登录".into());
                 return;
@@ -635,7 +636,7 @@ async fn poll_codex_login(state: AppState, session_id: String) {
         if !session_waiting(&state, &session_id) {
             return;
         }
-        match antx_auth::codex_poll_device(
+        match agentx_auth::codex_poll_device(
             &state.inner.http,
             &state.inner.auth_endpoints,
             &device_auth_id,
@@ -647,7 +648,7 @@ async fn poll_codex_login(state: AppState, session_id: String) {
                 misses = 0;
             }
             Ok(Some(authz)) => {
-                match antx_auth::codex_exchange_code(
+                match agentx_auth::codex_exchange_code(
                     &state.inner.http,
                     &state.inner.auth_endpoints,
                     &authz.code,
@@ -745,14 +746,14 @@ fn fail_session(state: &AppState, session_id: &str, error: String) {
 }
 
 fn expire_session_if_needed(session: &mut LoginSession) {
-    if session.state == LoginState::Waiting && antx_auth::now_ms() > session.expires_at_ms {
+    if session.state == LoginState::Waiting && agentx_auth::now_ms() > session.expires_at_ms {
         session.state = LoginState::Failed;
         session.error = Some("登录已超时，请重新开始".into());
     }
 }
 
 fn prune_sessions(state: &AppState) {
-    let now = antx_auth::now_ms();
+    let now = agentx_auth::now_ms();
     let mut sessions = state
         .inner
         .login_sessions
@@ -859,7 +860,7 @@ async fn complete_account_binding(
                     accent: preset.accent.to_string(),
                     headers: HashMap::new(),
                     extra_body: HashMap::new(),
-                    client_identity: antx_core::ClientIdentity::Passthrough,
+                    client_identity: agentx_core::ClientIdentity::Passthrough,
                 });
                 id
             }
@@ -869,7 +870,7 @@ async fn complete_account_binding(
     let account_id = existing_account_id
         .map(str::to_string)
         .unwrap_or_else(|| format!("acct_{}", uuid::Uuid::new_v4().simple()));
-    let now = antx_auth::now_ms();
+    let now = agentx_auth::now_ms();
     let email = grant
         .identity
         .email
@@ -960,8 +961,8 @@ async fn complete_account_binding(
 fn rollback_vault(
     state: &AppState,
     account_id: &str,
-    previous: Option<&antx_auth::AccountTokens>,
-) -> Result<(), antx_auth::AuthError> {
+    previous: Option<&agentx_auth::AccountTokens>,
+) -> Result<(), agentx_auth::AuthError> {
     match previous {
         Some(tokens) => state.inner.vault.put(account_id, tokens.clone()),
         None => state.inner.vault.remove(account_id),
@@ -1018,7 +1019,7 @@ pub(crate) async fn ensure_access_token(
         return Err("账号凭据缺失，请重新登录".into());
     };
 
-    let now = antx_auth::now_ms();
+    let now = agentx_auth::now_ms();
     let needs_refresh = match stale_token {
         Some(stale) => tokens.access_token == stale,
         None => tokens.access_token.is_empty() || tokens.expires_at_ms <= now + REFRESH_SKEW_MS,
@@ -1041,7 +1042,7 @@ pub(crate) async fn ensure_access_token(
         return Err("登录已过期，请重新登录".into());
     }
 
-    match antx_auth::refresh_token(
+    match agentx_auth::refresh_token(
         &state.inner.http,
         &state.inner.auth_endpoints,
         kind,
@@ -1123,7 +1124,7 @@ pub(crate) async fn mark_account_success(state: &AppState, provider_id: &str, ac
     }
     account.status = AccountStatus::Active;
     account.last_error = None;
-    account.updated_at_ms = antx_auth::now_ms();
+    account.updated_at_ms = agentx_auth::now_ms();
     if let Err(err) = state.persist_config(cfg).await {
         tracing::warn!(%err, "failed to update account status after success");
     }
@@ -1148,7 +1149,7 @@ async fn save_refreshed_metadata(
     state: &AppState,
     provider_id: &str,
     account_id: &str,
-    tokens: &antx_auth::AccountTokens,
+    tokens: &agentx_auth::AccountTokens,
 ) {
     let mut cfg = state.config_snapshot().await;
     let Some(account) = cfg
@@ -1165,7 +1166,7 @@ async fn save_refreshed_metadata(
     if let Some(plan) = tokens.plan.as_ref().filter(|plan| !plan.trim().is_empty()) {
         account.plan = Some(plan.clone());
     }
-    account.updated_at_ms = antx_auth::now_ms();
+    account.updated_at_ms = agentx_auth::now_ms();
     if let Err(err) = state.persist_config(cfg).await {
         tracing::warn!(%err, "failed to persist refreshed account metadata");
     }
@@ -1205,7 +1206,7 @@ async fn record_account_failure(
     };
     account.status = status;
     account.last_error = Some(message.to_string());
-    account.updated_at_ms = antx_auth::now_ms();
+    account.updated_at_ms = agentx_auth::now_ms();
     if let Err(err) = state.persist_config(cfg).await {
         tracing::warn!(%err, "failed to persist account failure status");
     }

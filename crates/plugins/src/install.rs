@@ -259,7 +259,7 @@ async fn download_limited(
 ) -> Result<Vec<u8>, PluginError> {
     let mut request = client
         .get(url)
-        .header(USER_AGENT, format!("antx/{}", env!("CARGO_PKG_VERSION")))
+        .header(USER_AGENT, format!("agentx/{}", env!("CARGO_PKG_VERSION")))
         .timeout(timeout);
     if let Some(accept) = accept {
         request = request.header(ACCEPT, accept);
@@ -423,7 +423,7 @@ async fn install_npm(
     let missing = PluginError::NotFound(format!("npm 上找不到包或版本：{name}@{reference}"));
     let response = client
         .get(&url)
-        .header(USER_AGENT, format!("antx/{}", env!("CARGO_PKG_VERSION")))
+        .header(USER_AGENT, format!("agentx/{}", env!("CARGO_PKG_VERSION")))
         .header(ACCEPT, "application/json")
         .timeout(Duration::from_secs(30))
         .send()
@@ -518,7 +518,7 @@ async fn github_default_branch(
     let url = format!("https://api.github.com/repos/{owner}/{repo}");
     let response = client
         .get(&url)
-        .header(USER_AGENT, format!("antx/{}", env!("CARGO_PKG_VERSION")))
+        .header(USER_AGENT, format!("agentx/{}", env!("CARGO_PKG_VERSION")))
         .header(ACCEPT, "application/vnd.github+json")
         .timeout(Duration::from_secs(15))
         .send()

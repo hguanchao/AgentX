@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use antx_config::{AppConfig, ProviderConfig};
-use antx_core::Protocol;
-use antx_gateway::AppState;
+use agentx_config::{AppConfig, ProviderConfig};
+use agentx_core::Protocol;
+use agentx_gateway::AppState;
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
 use axum::routing::post;
@@ -22,7 +22,7 @@ fn provider(id: &str, base_url: &str) -> ProviderConfig {
         protocol: Protocol::OpenAi,
         base_url: base_url.to_string(),
         base_urls: HashMap::new(),
-        auth_mode: antx_config::AuthMode::ApiKey,
+        auth_mode: agentx_config::AuthMode::ApiKey,
         subscription_kind: None,
         api_keys: vec!["sk-test".to_string()],
         accounts: Vec::new(),
@@ -70,7 +70,7 @@ async fn call_json(
         .header(header::AUTHORIZATION, format!("Bearer {key}"))
         .body(Body::from(body.to_string()))
         .unwrap();
-    let response = antx_gateway::router(state.clone())
+    let response = agentx_gateway::router(state.clone())
         .oneshot(request)
         .await
         .unwrap();
@@ -635,7 +635,7 @@ async fn proxy_uses_client_identity_passthrough_preset_and_custom_header() {
                 .to_string(),
             ))
             .unwrap();
-        let response = antx_gateway::router(state.clone())
+        let response = agentx_gateway::router(state.clone())
             .oneshot(request)
             .await
             .unwrap();
@@ -672,7 +672,7 @@ async fn proxy_uses_client_identity_passthrough_preset_and_custom_header() {
     );
     assert_eq!(
         seen.lock().await.last().map(String::as_str),
-        antx_core::ClientIdentity::Codex.user_agent()
+        agentx_core::ClientIdentity::Codex.user_agent()
     );
 
     // An explicit custom User-Agent header takes precedence over the identity preset.
@@ -745,7 +745,7 @@ async fn usage_records_capture_agent_account_and_stream_first_token() {
             .to_string(),
         ))
         .unwrap();
-    let response = antx_gateway::router(state.clone())
+    let response = agentx_gateway::router(state.clone())
         .oneshot(non_stream)
         .await
         .unwrap();
@@ -777,7 +777,7 @@ async fn usage_records_capture_agent_account_and_stream_first_token() {
             .to_string(),
         ))
         .unwrap();
-    let response = antx_gateway::router(state.clone())
+    let response = agentx_gateway::router(state.clone())
         .oneshot(stream_request)
         .await
         .unwrap();

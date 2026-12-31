@@ -1,4 +1,4 @@
-//! AntX gateway core.
+//! AgentX gateway core.
 //!
 //! Owns the protocol-agnostic IR, protocol decoders/encoders and provider
 //! selection. Must not depend on axum, Tauri, or the frontend.

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use antx_core::ir::{ContentBlock, ImageSource, Request, Role};
+use agentx_core::ir::{ContentBlock, ImageSource, Request, Role};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -115,7 +115,7 @@ fn non_empty_str(value: Option<&Value>) -> Option<&str> {
         .filter(|s| !s.is_empty())
 }
 
-fn explicit_session(protocol: antx_core::Protocol, body: &Value) -> Option<String> {
+fn explicit_session(protocol: agentx_core::Protocol, body: &Value) -> Option<String> {
     for key in [
         "prompt_cache_key",
         "session_id",
@@ -141,7 +141,7 @@ fn explicit_session(protocol: antx_core::Protocol, body: &Value) -> Option<Strin
             }
         }
         // Some gateways deduplicate across protocols via metadata.user_id.
-        if protocol == antx_core::Protocol::Gemini {
+        if protocol == agentx_core::Protocol::Gemini {
             if let Some(id) = non_empty_str(metadata.get("user_id")) {
                 return Some(id.to_string());
             }
@@ -200,7 +200,7 @@ fn conversation_fingerprint(req: &Request) -> Option<String> {
 /// Derives a bounded affinity key for the request, preferring explicit client
 /// conversation identifiers and falling back to a conversation fingerprint.
 pub(crate) fn session_key(
-    protocol: antx_core::Protocol,
+    protocol: agentx_core::Protocol,
     body: &Value,
     req: &Request,
 ) -> Option<String> {
@@ -254,19 +254,19 @@ mod tests {
             extra: Default::default(),
         };
         let a = session_key(
-            antx_core::Protocol::Responses,
+            agentx_core::Protocol::Responses,
             &serde_json::json!({ "prompt_cache_key": "sess-1" }),
             &req,
         )
         .unwrap();
         let b = session_key(
-            antx_core::Protocol::Responses,
+            agentx_core::Protocol::Responses,
             &serde_json::json!({ "prompt_cache_key": "sess-1" }),
             &req,
         )
         .unwrap();
         let c = session_key(
-            antx_core::Protocol::Responses,
+            agentx_core::Protocol::Responses,
             &serde_json::json!({ "prompt_cache_key": "sess-2" }),
             &req,
         )

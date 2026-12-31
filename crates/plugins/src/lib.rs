@@ -1,4 +1,4 @@
-//! AntX plugin system: OpenCode provider/auth plugins («供应商接入») run
+//! AgentX plugin system: OpenCode provider/auth plugins («供应商接入») run
 //! through Magpie's Node provider host, plus the Magpie market catalog they come from.
 #![forbid(unsafe_code)]
 

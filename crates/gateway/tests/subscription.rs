@@ -6,13 +6,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use antx_auth::{
+use agentx_auth::{
     AccountTokens, AuthEndpoints, CredentialVault, SubscriptionKind, CLAUDE_CLIENT_ID,
     CODEX_CLIENT_ID,
 };
-use antx_config::{AccountConfig, AppConfig, AuthMode, ProviderConfig};
-use antx_core::Protocol;
-use antx_gateway::AppState;
+use agentx_config::{AccountConfig, AppConfig, AuthMode, ProviderConfig};
+use agentx_core::Protocol;
+use agentx_gateway::AppState;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, Request, StatusCode};
@@ -61,7 +61,7 @@ async fn call(state: &AppState, mut req: Request<Body>) -> (StatusCode, Vec<u8>)
         header::AUTHORIZATION,
         format!("Bearer {key}").parse().unwrap(),
     );
-    let resp = antx_gateway::router(state.clone())
+    let resp = agentx_gateway::router(state.clone())
         .oneshot(req)
         .await
         .unwrap();
@@ -936,7 +936,7 @@ async fn subscription_account_rotation_skips_revoked_account() {
             email: Some("a@example.com".into()),
             plan: None,
             enabled: true,
-            status: antx_auth::AccountStatus::Active,
+            status: agentx_auth::AccountStatus::Active,
             expires_at_ms: 0,
             last_error: None,
             quota: None,
@@ -950,7 +950,7 @@ async fn subscription_account_rotation_skips_revoked_account() {
             email: Some("b@example.com".into()),
             plan: None,
             enabled: true,
-            status: antx_auth::AccountStatus::Active,
+            status: agentx_auth::AccountStatus::Active,
             expires_at_ms: 4_000_000_000_000,
             last_error: None,
             quota: None,
@@ -1016,7 +1016,7 @@ async fn subscription_account_rotation_skips_revoked_account() {
 
     let cfg = state.config_snapshot().await;
     let accounts = &cfg.providers[0].accounts;
-    assert_eq!(accounts[0].status, antx_auth::AccountStatus::NeedsReauth);
+    assert_eq!(accounts[0].status, agentx_auth::AccountStatus::NeedsReauth);
     assert!(accounts[0].last_error.is_some());
-    assert_eq!(accounts[1].status, antx_auth::AccountStatus::Active);
+    assert_eq!(accounts[1].status, agentx_auth::AccountStatus::Active);
 }

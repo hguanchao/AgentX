@@ -46,7 +46,7 @@ struct PluginFile {
     plugins: Vec<PluginEntry>,
 }
 
-/// Files and `plugins.json` under the AntX config directory.
+/// Files and `plugins.json` under the AgentX config directory.
 #[derive(Debug, Clone)]
 pub struct PluginStore {
     config_dir: PathBuf,

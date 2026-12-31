@@ -37,7 +37,7 @@ pub struct MarketItem {
     /// `middleware`, `provider`, `agent`, `page`, `tools` or `other`.
     pub kind: String,
     pub summary: String,
-    /// Whether AntX can install and run this plugin. The market only exposes
+    /// Whether AgentX can install and run this plugin. The market only exposes
     /// 「供应商接入」 (provider) plugins now, so visible items are always `true`.
     #[serde(default)]
     pub supported: bool,
@@ -87,7 +87,7 @@ pub fn load_cache(store: &PluginStore) -> Option<MarketSnapshot> {
     Some(snapshot)
 }
 
-/// Whether AntX can install and run this kind of plugin: only provider sign-in
+/// Whether AgentX can install and run this kind of plugin: only provider sign-in
 /// (`provider`, OpenCode auth plugins). Magpie-only kinds (middleware, agent,
 /// page, tools) are left out of the market.
 pub fn is_supported_kind(kind: &str) -> bool {
@@ -140,7 +140,7 @@ async fn get_json_bytes(
 ) -> Result<Vec<u8>, PluginError> {
     let response = client
         .get(url)
-        .header(USER_AGENT, format!("antx/{}", env!("CARGO_PKG_VERSION")))
+        .header(USER_AGENT, format!("agentx/{}", env!("CARGO_PKG_VERSION")))
         .header(ACCEPT, "application/json")
         .timeout(timeout)
         .send()
@@ -372,7 +372,7 @@ mod tests {
             updated_at_ms: 123,
             items: parse_market(REGISTRY.as_bytes(), Some(STATS.as_bytes())).unwrap(),
         };
-        // 模拟旧缓存：仍包含 middleware/agent 等 AntX 不再提供的条目。
+        // 模拟旧缓存：仍包含 middleware/agent 等 AgentX 不再提供的条目。
         let mut legacy = snapshot;
         legacy.items.push(MarketItem {
             package: "@magpie-community/middleware-model-map".into(),

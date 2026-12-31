@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-/// Protocol of an AntX provider an OpenCode plugin model is served on.
+/// Protocol of an AgentX provider an OpenCode plugin model is served on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PluginProtocol {
@@ -49,8 +49,8 @@ fn copilot_protocol(model: &str) -> PluginProtocol {
     }
 }
 
-/// The AntX protocol a plugin model is served on, mirroring Magpie's
-/// `pluginProtocol`. `None` for APIs AntX can't relay (`@ai-sdk/google`,
+/// The AgentX protocol a plugin model is served on, mirroring Magpie's
+/// `pluginProtocol`. `None` for APIs AgentX can't relay (`@ai-sdk/google`,
 /// which Magpie serves through its Gemini Code Assist envelope).
 pub fn model_protocol(model: &ProviderModelView) -> Option<PluginProtocol> {
     match model.npm.as_str() {
@@ -266,12 +266,12 @@ pub struct ProviderModelView {
     pub image: bool,
     pub inputs: Vec<String>,
     pub variants: Vec<String>,
-    /// Whether AntX exposes this model to agents and routing.
+    /// Whether AgentX exposes this model to agents and routing.
     pub selected: bool,
     pub free: bool,
     pub rate: f64,
     pub tag: String,
-    /// AntX protocol this model is served on (`anthropic` / `chat` /
+    /// AgentX protocol this model is served on (`anthropic` / `chat` /
     /// `responses`), empty when unsupported.
     pub protocol: String,
 }

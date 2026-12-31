@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use antx_config::{AppConfig, ProviderConfig, SecurityAction, SecurityConfig};
-use antx_core::Protocol;
-use antx_gateway::AppState;
+use agentx_config::{AppConfig, ProviderConfig, SecurityAction, SecurityConfig};
+use agentx_core::Protocol;
+use agentx_gateway::AppState;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{header, HeaderValue, Request, StatusCode};
@@ -27,7 +27,7 @@ fn provider(base_url: &str) -> ProviderConfig {
         protocol: Protocol::OpenAi,
         base_url: base_url.into(),
         base_urls: HashMap::new(),
-        auth_mode: antx_config::AuthMode::ApiKey,
+        auth_mode: agentx_config::AuthMode::ApiKey,
         subscription_kind: None,
         api_keys: vec!["sk-provider-secret".into()],
         accounts: Vec::new(),
@@ -87,7 +87,7 @@ async fn call(state: &AppState, body: Value) -> (StatusCode, Vec<u8>) {
         header::AUTHORIZATION,
         HeaderValue::from_str(&format!("Bearer {key}")).unwrap(),
     );
-    let resp = antx_gateway::router(state.clone())
+    let resp = agentx_gateway::router(state.clone())
         .oneshot(req)
         .await
         .unwrap();
@@ -291,7 +291,7 @@ async fn security_settings_api_validates_and_preview_works() {
     let upstream = Router::new().route("/v1/chat/completions", post(|| async { Json(json!({})) }));
     let base_url = spawn_upstream(upstream).await;
     let (state, _) = make_state(dir.path(), &base_url, SecurityConfig::default()).await;
-    let app = antx_gateway::router(state);
+    let app = agentx_gateway::router(state);
 
     let body = json!({
         "enabled": true,

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use antx_agents::{AgentContext, AgentInfo};
-use antx_config::AppConfig;
+use agentx_agents::{AgentContext, AgentInfo};
+use agentx_config::AppConfig;
 use axum::extract::{Path, State};
 use axum::Json;
 use serde::Deserialize;
@@ -60,7 +60,7 @@ async fn agent_context(state: &AppState, cfg: &AppConfig) -> AgentContext {
 pub(super) async fn list_agents(State(state): State<AppState>) -> Json<Vec<AgentInfo>> {
     let cfg = state.config_snapshot().await;
     let ctx = agent_context(&state, &cfg).await;
-    Json(antx_agents::list_agents(&ctx))
+    Json(agentx_agents::list_agents(&ctx))
 }
 
 pub(super) async fn connect_agent(
@@ -71,7 +71,7 @@ pub(super) async fn connect_agent(
     let cfg = state.config_snapshot().await;
     let ctx = agent_context(&state, &cfg).await;
     let models = enabled_models_with_plugins(&state, &cfg).await;
-    Ok(Json(antx_agents::connect_agent_with_models(
+    Ok(Json(agentx_agents::connect_agent_with_models(
         &ctx,
         &id,
         &input.model,
@@ -87,7 +87,7 @@ pub(super) async fn set_agent_model(
     let cfg = state.config_snapshot().await;
     let ctx = agent_context(&state, &cfg).await;
     let models = enabled_models_with_plugins(&state, &cfg).await;
-    Ok(Json(antx_agents::connect_agent_with_models(
+    Ok(Json(agentx_agents::connect_agent_with_models(
         &ctx,
         &id,
         &input.model,
@@ -101,5 +101,5 @@ pub(super) async fn disconnect_agent(
 ) -> Result<Json<AgentInfo>, ApiError> {
     let cfg = state.config_snapshot().await;
     let ctx = agent_context(&state, &cfg).await;
-    Ok(Json(antx_agents::disconnect_agent(&ctx, &id)?))
+    Ok(Json(agentx_agents::disconnect_agent(&ctx, &id)?))
 }

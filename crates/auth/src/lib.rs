@@ -1,4 +1,4 @@
-//! Subscription OAuth kernel for AntX (Claude Code and Codex).
+//! Subscription OAuth kernel for AgentX (Claude Code and Codex).
 //!
 //! This crate is deliberately independent from axum, Tauri and the provider
 //! configuration model. It owns OAuth flows, token refresh, quota parsing and
@@ -22,7 +22,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Subscription vendor family supported by AntX P1.
+/// Subscription vendor family supported by AgentX P1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SubscriptionKind {

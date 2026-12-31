@@ -1,6 +1,6 @@
 [package]
-name = "antx-core"
-description = "AntX gateway core: protocol-agnostic IR, codecs, and provider selection"
+name = "agentx-core"
+description = "AgentX gateway core: protocol-agnostic IR, codecs, and provider selection"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

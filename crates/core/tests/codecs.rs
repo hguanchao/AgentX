@@ -1,14 +1,14 @@
 //! Unit & roundtrip tests for the four protocol codecs (no network involved).
 
-use antx_core::codec::{
+use agentx_core::codec::{
     decode_request, decode_response, encode_request, encode_response, StreamDecoder,
     StreamEncodeOptions, StreamEncoder,
 };
-use antx_core::ir::{
+use agentx_core::ir::{
     BlockKind, ContentBlock, FinishReason, ImageBlock, ImageSource, Message, ReasoningConfig,
     Request, Response, Role, StreamEvent, ToolCall, ToolSpec, Usage,
 };
-use antx_core::Protocol;
+use agentx_core::Protocol;
 use serde_json::{json, Value};
 
 fn all_protocols() -> [Protocol; 4] {

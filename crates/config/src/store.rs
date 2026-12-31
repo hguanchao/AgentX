@@ -44,7 +44,7 @@ pub enum ReduceMotionMode {
     Off,
 }
 
-/// What AntX does when a protected value is found.
+/// What AgentX does when a protected value is found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum SecurityAction {
@@ -81,7 +81,7 @@ fn default_code_max_bytes() -> u64 {
     2 * 1024 * 1024
 }
 
-/// Outbound request protection applied before requests leave AntX.
+/// Outbound request protection applied before requests leave AgentX.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SecurityConfig {
@@ -181,7 +181,7 @@ impl Default for PreferencesConfig {
     }
 }
 
-/// Top-level AntX configuration file (`config.json`).
+/// Top-level AgentX configuration file (`config.json`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
@@ -268,22 +268,22 @@ impl ConfigError {
     }
 }
 
-/// Configuration root directory (`~/.config/antx` or `%APPDATA%\antx`).
+/// Configuration root directory (`~/.config/agentx` or `%APPDATA%\agentx`).
 pub fn default_config_dir() -> PathBuf {
     if cfg!(windows) {
         if let Some(appdata) = env::var_os("APPDATA") {
-            return PathBuf::from(appdata).join("antx");
+            return PathBuf::from(appdata).join("agentx");
         }
     } else if let Some(xdg) = env::var_os("XDG_CONFIG_HOME") {
         if !xdg.is_empty() {
-            return PathBuf::from(xdg).join("antx");
+            return PathBuf::from(xdg).join("agentx");
         }
     }
     env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".config")
-        .join("antx")
+        .join("agentx")
 }
 
 pub fn default_config_path() -> PathBuf {
@@ -295,14 +295,14 @@ pub fn default_data_dir() -> PathBuf {
     if !cfg!(windows) {
         if let Some(xdg) = env::var_os("XDG_DATA_HOME") {
             if !xdg.is_empty() {
-                return PathBuf::from(xdg).join("antx");
+                return PathBuf::from(xdg).join("agentx");
             }
         }
         if let Some(home) = env::var_os("HOME") {
             return PathBuf::from(home)
                 .join(".local")
                 .join("share")
-                .join("antx");
+                .join("agentx");
         }
     }
     default_config_dir()
@@ -397,7 +397,7 @@ impl ConfigStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use antx_core::Protocol;
+    use agentx_core::Protocol;
     use std::collections::HashMap;
 
     fn provider(id: &str) -> ProviderConfig {
@@ -418,7 +418,7 @@ mod tests {
             accent: "#6E73F7".into(),
             headers: HashMap::new(),
             extra_body: HashMap::new(),
-            client_identity: antx_core::ClientIdentity::Passthrough,
+            client_identity: agentx_core::ClientIdentity::Passthrough,
         }
     }
 
@@ -435,7 +435,7 @@ mod tests {
             .gateway
             .api_key
             .as_deref()
-            .is_some_and(|key| key.starts_with("antx-")));
+            .is_some_and(|key| key.starts_with("agentx-")));
         assert_eq!(store.load().await.unwrap(), cfg);
         // Reloading preserves the existing key instead of rotating it.
         assert_eq!(store.load_or_init().await.unwrap(), cfg);

@@ -181,7 +181,7 @@ function generateGatewayApiKey(): string {
   const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return `antx-${hex}`
+  return `agentx-${hex}`
 }
 
 interface GatewayViewProps {
@@ -416,7 +416,7 @@ export function GatewayView({
         <div className={styles.pendingBar} role="status">
           <TriangleAlert size={15} strokeWidth={1.8} aria-hidden="true" />
           <span>
-            监听地址或端口已保存，重启 AntX 后生效；当前运行于 <code>http://{runtimeAddress}</code>
+            监听地址或端口已保存，重启 AgentX 后生效；当前运行于 <code>http://{runtimeAddress}</code>
           </span>
         </div>
       ) : null}
@@ -645,7 +645,7 @@ export function GatewayView({
                 spellCheck={false}
                 autoComplete="off"
               />
-              <small className={styles.formHint}>1024–65535，修改后需重启 AntX 生效</small>
+              <small className={styles.formHint}>1024–65535，修改后需重启 AgentX 生效</small>
             </label>
             <label className={styles.formField}>
               <span className={styles.formLabel}>请求超时（秒）</span>
@@ -707,7 +707,7 @@ export function GatewayView({
             <div className={styles.pendingInline} role="status">
               <TriangleAlert size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>
-                监听地址或端口已保存，重启 AntX 后生效；当前运行于{' '}
+                监听地址或端口已保存，重启 AgentX 后生效；当前运行于{' '}
                 <code>http://{runtimeAddress}</code>
               </span>
             </div>

@@ -1,4 +1,4 @@
-use antx_config::SecurityConfig;
+use agentx_config::SecurityConfig;
 use axum::extract::State;
 use axum::Json;
 use serde::Deserialize;

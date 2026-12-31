@@ -12,7 +12,7 @@ pub(super) async fn list_sessions(State(state): State<AppState>) -> Result<Json<
         .preferences
         .disabled_session_sources;
     let payload =
-        tokio::task::spawn_blocking(move || antx_sessions::list_sessions(now_ms(), &disabled))
+        tokio::task::spawn_blocking(move || agentx_sessions::list_sessions(now_ms(), &disabled))
             .await
             .map_err(|e| ApiError::internal(format!("读取本机会话失败：{e}")))?;
     serde_json::to_value(payload)
@@ -34,7 +34,7 @@ pub(super) async fn get_session_detail(
     {
         return Err(ApiError::not_found("未找到会话"));
     }
-    let detail = tokio::task::spawn_blocking(move || antx_sessions::session_detail(&agent, &id))
+    let detail = tokio::task::spawn_blocking(move || agentx_sessions::session_detail(&agent, &id))
         .await
         .map_err(|e| ApiError::internal(format!("读取会话详情失败：{e}")))?;
     let Some(detail) = detail else {

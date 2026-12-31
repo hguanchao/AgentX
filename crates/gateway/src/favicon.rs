@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use antx_config::{AuthMode, ProviderConfig};
+use agentx_config::{AuthMode, ProviderConfig};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
 use reqwest::header::{ACCEPT, ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE, USER_AGENT};
@@ -330,7 +330,7 @@ fn short_hash(input: &str) -> String {
 }
 
 fn user_agent() -> String {
-    format!("antx/{}", env!("CARGO_PKG_VERSION"))
+    format!("agentx/{}", env!("CARGO_PKG_VERSION"))
 }
 
 enum SiteOutcome {
@@ -1272,7 +1272,7 @@ mod tests {
         let mut provider = ProviderConfig {
             id: "relay".into(),
             name: "Relay".into(),
-            protocol: antx_core::Protocol::OpenAi,
+            protocol: agentx_core::Protocol::OpenAi,
             base_url: format!("http://127.0.0.1:{}/v1", addr.port()),
             base_urls: HashMap::new(),
             auth_mode: AuthMode::ApiKey,

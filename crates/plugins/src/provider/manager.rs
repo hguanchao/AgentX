@@ -155,7 +155,7 @@ const SENSENOVA_FILES: &[(&str, &str)] = &[
     ),
 ];
 
-/// Subscription providers available in AntX.
+/// Subscription providers available in AgentX.
 const BUILTIN_PROVIDER_IDS: [&str; 7] = [
     "workbuddy-ai",
     "workbuddy",
@@ -695,7 +695,7 @@ impl ProviderManager {
         Ok(self.catalog())
     }
 
-    /// Saves which listed models of a provider AntX exposes to agents.
+    /// Saves which listed models of a provider AgentX exposes to agents.
     pub fn set_provider_models(
         &self,
         provider_id: &str,
@@ -929,7 +929,7 @@ impl ProviderManager {
             },
         );
         if let Err(error) = self.commit_prefs(&next) {
-            tracing::warn!(target: "antx_plugins::provider", "保存账号过期状态失败：{error}");
+            tracing::warn!(target: "agentx_plugins::provider", "保存账号过期状态失败：{error}");
             return;
         }
         self.refresh_catalog_preferences();
@@ -946,7 +946,7 @@ impl ProviderManager {
             return;
         }
         if let Err(error) = self.commit_prefs(&next) {
-            tracing::warn!(target: "antx_plugins::provider", "清除账号过期状态失败：{error}");
+            tracing::warn!(target: "agentx_plugins::provider", "清除账号过期状态失败：{error}");
             return;
         }
         self.refresh_catalog_preferences();
@@ -1331,7 +1331,7 @@ impl ProviderManager {
         }
         if removed {
             if let Err(error) = self.commit_prefs(&next) {
-                tracing::warn!(target: "antx_plugins::provider", "清除账号过期状态失败：{error}");
+                tracing::warn!(target: "agentx_plugins::provider", "清除账号过期状态失败：{error}");
             }
         }
         self.restart_after_auth_change().await;

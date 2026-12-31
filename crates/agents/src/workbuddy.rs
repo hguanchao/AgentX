@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use crate::fsutil::{read_optional, write_atomic};
 use crate::{empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
 
-const PROVIDER_VENDOR: &str = "antx";
+const PROVIDER_VENDOR: &str = "agentx";
 const MAX_INPUT_TOKENS: u64 = 128_000;
 const MAX_OUTPUT_TOKENS: u64 = 32_000;
 

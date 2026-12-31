@@ -1,13 +1,13 @@
 //! End-to-end 「供应商接入」 test: install a mock OpenCode auth plugin through
-//! the API, sign in with an API key, and have AntX relay real inference
+//! the API, sign in with an API key, and have AgentX relay real inference
 //! requests through the plugin host and the local bridge.
 
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use antx_gateway::AppState;
-use antx_plugins::provider::node::cached_node;
+use agentx_gateway::AppState;
+use agentx_plugins::provider::node::cached_node;
 use axum::body::Body;
 use axum::extract::State as AxumState;
 use axum::http::{HeaderMap, StatusCode};
@@ -190,8 +190,8 @@ where
 async fn provider_plugin_installs_signs_in_and_proxies_requests() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
-    if cached_node(dir).is_none() || std::env::var("ANTX_NODE").is_err() {
-        eprintln!("skipping provider plugin e2e: no Node available (set ANTX_NODE)");
+    if cached_node(dir).is_none() || std::env::var("AGENTX_NODE").is_err() {
+        eprintln!("skipping provider plugin e2e: no Node available (set AGENTX_NODE)");
         return;
     }
     let upstream = start_mock_upstream().await;
@@ -208,7 +208,7 @@ async fn provider_plugin_installs_signs_in_and_proxies_requests() {
         .api_key
         .clone()
         .unwrap_or_default();
-    let addr = antx_gateway::serve_until(state.clone(), "127.0.0.1", 0, async {
+    let addr = agentx_gateway::serve_until(state.clone(), "127.0.0.1", 0, async {
         std::future::pending::<()>().await;
     })
     .await
@@ -316,7 +316,7 @@ async fn provider_plugin_installs_signs_in_and_proxies_requests() {
             .and_then(|provider| provider["accounts"][0]["key"].as_str()),
         Some("mock-claude")
     );
-    // Signed in: each provider now lists its models with the AntX protocol.
+    // Signed in: each provider now lists its models with the AgentX protocol.
     let mock_models = providers
         .iter()
         .find(|provider| provider["id"] == "mock")
@@ -336,7 +336,7 @@ async fn provider_plugin_installs_signs_in_and_proxies_requests() {
     assert_eq!(claude_models[0]["id"], "claude-chat");
     assert_eq!(claude_models[0]["protocol"], "anthropic");
 
-    // 4. Models endpoint lists the plugin models under their AntX names.
+    // 4. Models endpoint lists the plugin models under their AgentX names.
     let models_response = client
         .get(format!("{base}/v1/models"))
         .bearer_auth(&gateway_key)
@@ -355,7 +355,7 @@ async fn provider_plugin_installs_signs_in_and_proxies_requests() {
         );
     }
 
-    // 5. A non-streaming chat completion flows AntX → bridge → plugin host → mock upstream.
+    // 5. A non-streaming chat completion flows AgentX → bridge → plugin host → mock upstream.
     let response = client
         .post(format!("{base}/v1/chat/completions"))
         .bearer_auth(&gateway_key)
@@ -399,7 +399,7 @@ async fn provider_plugin_installs_signs_in_and_proxies_requests() {
     );
 
     // 6b. An Anthropic-protocol plugin model relays through /v1/messages: the
-    // account rides AntX's key pool, the bridge strips AntX's own auth header
+    // account rides AgentX's key pool, the bridge strips AgentX's own auth header
     // and the plugin's loader signs the request (x-api-key here).
     let response = client
         .post(format!("{base}/v1/messages"))
@@ -419,7 +419,7 @@ async fn provider_plugin_installs_signs_in_and_proxies_requests() {
     assert_eq!(status, StatusCode::OK, "anthropic response: {text}");
     let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     // auth.key is the API key saved at sign-in; the plugin's loader built the
-    // upstream x-api-key from it, not AntX's account-pool header.
+    // upstream x-api-key from it, not AgentX's account-pool header.
     assert_eq!(
         body["content"][0]["text"].as_str().unwrap_or_default(),
         "claude mock ok (key=plugin-key-sk-claude-key, account=sk-claude-key)",

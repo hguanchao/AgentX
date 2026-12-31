@@ -53,7 +53,7 @@ fn magpie_str<'a>(magpie: Option<&'a Value>, key: &str) -> Option<&'a str> {
         .filter(|value| !value.is_empty())
 }
 
-/// Magpie 专有、AntX 不支持的插件类型；返回用于提示的中文类型名。
+/// Magpie 专有、AgentX 不支持的插件类型；返回用于提示的中文类型名。
 /// 判定规则与 Magpie `internal/plugin/npmkind.go` 的 `manifestKind.kind()` 对齐。
 pub fn unsupported_kind(pkg: &Value) -> Option<&'static str> {
     let magpie = pkg.get("magpie");
@@ -90,15 +90,15 @@ pub fn unsupported_kind(pkg: &Value) -> Option<&'static str> {
 /// 统一的「不支持」提示文案。
 pub fn unsupported_kind_message(kind: &str) -> String {
     if kind == "网关中间件" {
-        "AntX 已移除网关中间件支持，只支持供应商接入插件（OpenCode auth 插件包）".into()
+        "AgentX 已移除网关中间件支持，只支持供应商接入插件（OpenCode auth 插件包）".into()
     } else {
         format!(
-            "AntX 不支持{kind}插件（Magpie 专属），只支持供应商接入插件（OpenCode auth 插件包）"
+            "AgentX 不支持{kind}插件（Magpie 专属），只支持供应商接入插件（OpenCode auth 插件包）"
         )
     }
 }
 
-/// 读取本地包目录的 package.json 判断它是否属于 AntX 不支持的 Magpie 插件类型。
+/// 读取本地包目录的 package.json 判断它是否属于 AgentX 不支持的 Magpie 插件类型。
 pub fn inspect_unsupported_kind(target: &Path) -> Option<&'static str> {
     let meta = fs::metadata(target).ok()?;
     if !meta.is_dir() {
@@ -164,7 +164,8 @@ pub fn inspect_provider_package(target: &Path) -> Result<ProviderPackage, String
     let meta = fs::metadata(target).map_err(|err| format!("读取插件路径失败：{err}"))?;
     if !meta.is_dir() {
         return Err(
-            "不是 Magpie 供应商接入插件：需要 npm 包目录（AntX 已移除单文件网关中间件支持）".into(),
+            "不是 Magpie 供应商接入插件：需要 npm 包目录（AgentX 已移除单文件网关中间件支持）"
+                .into(),
         );
     }
     let pkg_path = target.join("package.json");

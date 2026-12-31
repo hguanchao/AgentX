@@ -2,11 +2,11 @@ use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use antx_core::codec::{response_usage, StreamDecoder, StreamEncodeOptions, StreamEncoder};
-use antx_core::ir::{StreamEvent, Usage};
-use antx_core::routing::ProviderTarget;
-use antx_core::Protocol;
-use antx_usage::{SecurityRecord, UsageRecord, UsageStore};
+use agentx_core::codec::{response_usage, StreamDecoder, StreamEncodeOptions, StreamEncoder};
+use agentx_core::ir::{StreamEvent, Usage};
+use agentx_core::routing::ProviderTarget;
+use agentx_core::Protocol;
+use agentx_usage::{SecurityRecord, UsageRecord, UsageStore};
 use axum::body::Body;
 use axum::http::{header, StatusCode};
 use axum::response::Response;
@@ -53,7 +53,7 @@ impl UpstreamFailure {
         match self {
             Self::Transport { message, .. } => message.clone(),
             Self::Http { status, body } => {
-                let msg = antx_core::codec::extract_upstream_error_message(body);
+                let msg = agentx_core::codec::extract_upstream_error_message(body);
                 format!("upstream HTTP {status}: {msg}")
             }
         }
@@ -168,7 +168,7 @@ pub fn json_response(status: StatusCode, value: &serde_json::Value) -> Response 
 
 /// Formats an error response in the client's inbound protocol.
 pub fn proxy_error_response(inbound: Protocol, status: StatusCode, message: &str) -> Response {
-    let body = antx_core::codec::encode_error(inbound, status.as_u16(), message);
+    let body = agentx_core::codec::encode_error(inbound, status.as_u16(), message);
     json_response(status, &body)
 }
 
@@ -634,8 +634,9 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
                             if first_token_ms.is_none() && is_first_token_event(ev) {
                                 first_token_ms = Some(started.elapsed().as_millis() as u64);
                             }
-                            if let antx_core::ir::StreamEvent::MessageDelta {
-                                usage: Some(u), ..
+                            if let agentx_core::ir::StreamEvent::MessageDelta {
+                                usage: Some(u),
+                                ..
                             } = ev
                             {
                                 merge_ir_usage(&mut usage, *u);
@@ -665,7 +666,7 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
                 if first_token_ms.is_none() && is_first_token_event(ev) {
                     first_token_ms = Some(started.elapsed().as_millis() as u64);
                 }
-                if let antx_core::ir::StreamEvent::MessageDelta { usage: Some(u), .. } = ev {
+                if let agentx_core::ir::StreamEvent::MessageDelta { usage: Some(u), .. } = ev {
                     merge_ir_usage(&mut usage, *u);
                 }
             }

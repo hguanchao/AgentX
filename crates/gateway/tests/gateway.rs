@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use antx_config::{AppConfig, ProviderConfig};
-use antx_core::Protocol;
-use antx_gateway::AppState;
+use agentx_config::{AppConfig, ProviderConfig};
+use agentx_core::Protocol;
+use agentx_gateway::AppState;
 use axum::body::Body;
 use axum::http::{header, HeaderValue, Request, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -23,7 +23,7 @@ fn sample_provider(id: &str, base_url: &str) -> ProviderConfig {
         protocol: Protocol::OpenAi,
         base_url: base_url.to_string(),
         base_urls: HashMap::new(),
-        auth_mode: antx_config::AuthMode::ApiKey,
+        auth_mode: agentx_config::AuthMode::ApiKey,
         subscription_kind: None,
         api_keys: vec!["sk-secret-1234567890".to_string()],
         accounts: Vec::new(),
@@ -70,7 +70,7 @@ async fn call(state: &AppState, mut req: Request<Body>) -> (StatusCode, Vec<u8>)
         header::AUTHORIZATION,
         HeaderValue::from_str(&format!("Bearer {key}")).unwrap(),
     );
-    let resp = antx_gateway::router(state.clone())
+    let resp = agentx_gateway::router(state.clone())
         .oneshot(req)
         .await
         .unwrap();
@@ -356,7 +356,7 @@ async fn streams_sse_and_rewrites_model_in_chunks() {
         let addr = listener.local_addr().unwrap();
         let srv_state = state.clone();
         tokio::spawn(async move {
-            axum::serve(listener, antx_gateway::router(srv_state))
+            axum::serve(listener, agentx_gateway::router(srv_state))
                 .await
                 .unwrap();
         });
@@ -491,7 +491,7 @@ async fn cache_tokens_are_recorded_in_usage_log_and_summary() {
         let addr = listener.local_addr().unwrap();
         let srv_state = state.clone();
         tokio::spawn(async move {
-            axum::serve(listener, antx_gateway::router(srv_state))
+            axum::serve(listener, agentx_gateway::router(srv_state))
                 .await
                 .unwrap();
         });

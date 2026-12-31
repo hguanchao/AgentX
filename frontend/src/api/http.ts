@@ -8,7 +8,7 @@ export function isTauri(): boolean {
 async function resolveBaseUrl(): Promise<string> {
   if (cachedBaseUrl !== null) return cachedBaseUrl
   if (!isTauri()) {
-    throw new Error('AntX 控制台仅支持桌面应用，请通过 pnpm desktop dev 启动')
+    throw new Error('AgentX 控制台仅支持桌面应用，请通过 pnpm desktop dev 启动')
   }
   const { invoke } = await import('@tauri-apps/api/core')
   cachedBaseUrl = await invoke<string>('gateway_base_url')

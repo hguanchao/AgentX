@@ -1,6 +1,6 @@
 [package]
-name = "antx-auth"
-description = "AntX subscription account OAuth, token refresh and encrypted credential vault"
+name = "agentx-auth"
+description = "AgentX subscription account OAuth, token refresh and encrypted credential vault"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use crate::json_file::{read_object, write_object};
 use crate::{empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
 
-const PROVIDER_ID: &str = "antx";
+const PROVIDER_ID: &str = "agentx";
 const OUTPUT_LIMIT: u32 = 32_000;
 
 fn v2_dir(ctx: &AgentContext) -> PathBuf {
@@ -123,7 +123,7 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
 fn provider_config_rule(ctx: &AgentContext, ids: &[String]) -> Value {
     json!({
         "providerId": PROVIDER_ID,
-        "providerName": "AntX",
+        "providerName": "AgentX",
         "enabled": true,
         "config": {
             "group": "standard-personal",
@@ -185,7 +185,7 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
         providers.insert(
             PROVIDER_ID.to_string(),
             json!({
-                "name": "AntX",
+                "name": "AgentX",
                 "kind": "anthropic",
                 "enabled": true,
                 "source": "custom",

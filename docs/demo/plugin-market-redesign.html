@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AntX · 插件市场改版演示</title>
+  <title>AgentX · 插件市场改版演示</title>
   <style>
-    /* ===== AntX tokens ===== */
+    /* ===== AgentX tokens ===== */
     :root {
       color-scheme: dark;
       --bg: #090b10;
@@ -1532,7 +1532,7 @@
       <div class="brand">
         <span class="brandLogo"><svg class="icon" style="width:30px;height:30px" aria-hidden="true"><use href="#i-logo"></use></svg></span>
         <div>
-          <span class="brandStrong">AntX</span>
+          <span class="brandStrong">AgentX</span>
           <span class="brandSmall">本地 AI 网关</span>
         </div>
       </div>
@@ -1581,7 +1581,7 @@
                   <span class="countBadge" id="installedCount">0</span>
                 </div>
                 <p class="cardSub">
-                  启停、编辑选项或卸载网关中间件；调用与失败统计为本次 AntX 运行期间的数据。
+                  启停、编辑选项或卸载网关中间件；调用与失败统计为本次 AgentX 运行期间的数据。
                 </p>
               </div>
             </div>
@@ -1602,7 +1602,7 @@
                   发现 · Magpie 插件市场
                 </div>
                 <p class="cardSub">
-                  同步自 Magpie 社区插件市场 registry.json，按类型标注 AntX 是否支持。
+                  同步自 Magpie 社区插件市场 registry.json，按类型标注 AgentX 是否支持。
                 </p>
               </div>
               <div class="marketHeadRight">
@@ -1745,7 +1745,7 @@
       <button type="button" class="closeBtn" id="uninstallClose" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
     </div>
     <div class="confirmBody">
-      <span id="uninstallText">将移除插件记录并删除已安装到 AntX 插件目录的文件。</span>
+      <span id="uninstallText">将移除插件记录并删除已安装到 AgentX 插件目录的文件。</span>
       <div class="confirmSpec" id="uninstallSpec"></div>
     </div>
     <div class="modalFoot">
@@ -1765,10 +1765,10 @@
 
     const KIND_META = {
       middleware: { label: '网关中间件', supported: true },
-      provider: { label: '供应商接入', supported: false, reason: '订阅登录与供应商发现依赖 Magpie 宿主能力，AntX 暂不支持' },
-      agent: { label: 'Agent 集成', supported: false, reason: 'Agent 运行时挂载依赖 Magpie 宿主能力，AntX 暂不支持' },
-      page: { label: '页面扩展', supported: false, reason: '插件页面宿主 AntX 暂不支持' },
-      tools: { label: '工具扩展', supported: false, reason: '工具注入依赖 Magpie 宿主能力，AntX 暂不支持' },
+      provider: { label: '供应商接入', supported: false, reason: '订阅登录与供应商发现依赖 Magpie 宿主能力，AgentX 暂不支持' },
+      agent: { label: 'Agent 集成', supported: false, reason: 'Agent 运行时挂载依赖 Magpie 宿主能力，AgentX 暂不支持' },
+      page: { label: '页面扩展', supported: false, reason: '插件页面宿主 AgentX 暂不支持' },
+      tools: { label: '工具扩展', supported: false, reason: '工具注入依赖 Magpie 宿主能力，AgentX 暂不支持' },
     };
     const KIND_ORDER = ['middleware', 'provider', 'agent', 'page', 'tools'];
 
@@ -1984,7 +1984,7 @@
     }
 
     function marketCard(item) {
-      const meta = KIND_META[item.kind] || { label: item.kind, supported: false, reason: 'AntX 暂不支持该类型插件' };
+      const meta = KIND_META[item.kind] || { label: item.kind, supported: false, reason: 'AgentX 暂不支持该类型插件' };
       const installed = state.installed.some((plugin) => plugin.package === item.package);
       const installing = state.installing.has(item.package);
       let action;
@@ -2034,7 +2034,7 @@
       const supported = counts.middleware || 0;
       const rest = MARKET.length - supported;
       $('noticeText').textContent =
-        'AntX 当前支持 Magpie 网关中间件（' + supported + ' 个），可直接在下方安装；其余 ' + rest +
+        'AgentX 当前支持 Magpie 网关中间件（' + supported + ' 个），可直接在下方安装；其余 ' + rest +
         ' 个属于供应商接入、Agent 集成、页面扩展或工具扩展，依赖 Magpie 宿主能力，可浏览，暂不支持安装。';
     }
 
@@ -2183,7 +2183,7 @@
       if (!plugin) return;
       uninstallTarget = plugin;
       $('uninstallTitle').textContent = '卸载 ' + plugin.name;
-      $('uninstallText').textContent = '将移除插件记录并删除已安装到 AntX 插件目录的文件。';
+      $('uninstallText').textContent = '将移除插件记录并删除已安装到 AgentX 插件目录的文件。';
       $('uninstallSpec').textContent = plugin.package + '@' + plugin.version;
       $('uninstallBackdrop').hidden = false;
       $('uninstallModal').hidden = false;

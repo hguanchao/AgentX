@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AntX",
+  "productName": "AgentX",
   "version": "0.1.0",
-  "identifier": "com.antx.desktop",
+  "identifier": "com.agentx.desktop",
   "build": {
     "beforeDevCommand": "pnpm --dir frontend dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AntX",
+        "title": "AgentX",
         "width": 1440,
         "height": 900,
         "minWidth": 1100,

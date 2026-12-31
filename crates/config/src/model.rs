@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use antx_auth::{AccountQuota, AccountStatus, SubscriptionKind};
-use antx_core::routing::ProviderEndpoint;
-use antx_core::{ClientIdentity, Protocol};
+use agentx_auth::{AccountQuota, AccountStatus, SubscriptionKind};
+use agentx_core::routing::ProviderEndpoint;
+use agentx_core::{ClientIdentity, Protocol};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{mask_api_key, normalize_api_keys};
@@ -40,7 +40,7 @@ where
     })
 }
 
-/// How AntX authenticates upstream requests for a provider.
+/// How AgentX authenticates upstream requests for a provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AuthMode {

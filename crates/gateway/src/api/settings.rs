@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use antx_config::{AppConfig, CloseBehavior, PreferencesConfig, ProxyMode, ReduceMotionMode};
+use agentx_config::{AppConfig, CloseBehavior, PreferencesConfig, ProxyMode, ReduceMotionMode};
 use axum::extract::State;
 use axum::Json;
 use serde::Deserialize;

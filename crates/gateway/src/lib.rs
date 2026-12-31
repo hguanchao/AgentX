@@ -1,4 +1,4 @@
-//! AntX gateway library: embeddable HTTP server and management API.
+//! AgentX gateway library: embeddable HTTP server and management API.
 #![forbid(unsafe_code)]
 
 mod affinity;
@@ -15,7 +15,7 @@ mod security;
 mod subscription;
 mod upstream;
 
-pub use antx_config as config;
+pub use agentx_config as config;
 pub use error::ApiError;
 
 use std::collections::HashMap;
@@ -24,9 +24,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use antx_auth::{AuthEndpoints, CredentialVault};
-use antx_config::{AppConfig, ConfigStore, PreferencesConfig, ProxyMode};
-use antx_usage::UsageStore;
+use agentx_auth::{AuthEndpoints, CredentialVault};
+use agentx_config::{AppConfig, ConfigStore, PreferencesConfig, ProxyMode};
+use agentx_usage::UsageStore;
 use axum::Router;
 use reqwest::Client;
 use tokio::sync::RwLock;
@@ -35,7 +35,7 @@ use tokio::sync::RwLock;
 fn build_http_client(preferences: &PreferencesConfig) -> anyhow::Result<Client> {
     let mut builder = Client::builder()
         .connect_timeout(Duration::from_secs(10))
-        .user_agent(format!("antx/{}", env!("CARGO_PKG_VERSION")));
+        .user_agent(format!("agentx/{}", env!("CARGO_PKG_VERSION")));
     builder = match preferences.proxy_mode {
         ProxyMode::System => builder,
         ProxyMode::Off => builder.no_proxy(),
@@ -51,7 +51,7 @@ fn build_http_client(preferences: &PreferencesConfig) -> anyhow::Result<Client> 
 fn default_http_client() -> anyhow::Result<Client> {
     Ok(Client::builder()
         .connect_timeout(Duration::from_secs(10))
-        .user_agent(format!("antx/{}", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("agentx/{}", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
 
@@ -93,7 +93,7 @@ pub(crate) struct Inner {
     /// Whether to honor CLAUDE_CONFIG_DIR / CODEX_HOME overrides (production only).
     pub agent_env_overrides: bool,
     /// Installed 「供应商接入」 plugins (Node provider host) and the plugin market.
-    pub plugins: antx_plugins::PluginManager,
+    pub plugins: agentx_plugins::PluginManager,
     /// Random path segment guarding the local plugin bridge
     /// (`/__plugin_bridge/{bridge_token}/...`).
     pub bridge_token: String,
@@ -119,7 +119,7 @@ impl AppState {
             config_path,
             usage_path,
             auth_endpoints,
-            antx_agents::home_dir(),
+            agentx_agents::home_dir(),
             true,
         )
         .await
@@ -169,7 +169,7 @@ impl AppState {
             }
         };
 
-        let plugins = antx_plugins::PluginManager::new(vault_dir.clone());
+        let plugins = agentx_plugins::PluginManager::new(vault_dir.clone());
         plugins.init().await;
         let favicons = favicon::FaviconCache::new(vault_dir.join("favicons"));
         let security = Arc::new(security::SecurityEngine::load(&vault_dir));
@@ -300,7 +300,7 @@ impl AppState {
     }
 
     /// Atomically replaces configuration in memory and on disk.
-    pub async fn persist_config(&self, next: AppConfig) -> Result<(), antx_config::ConfigError> {
+    pub async fn persist_config(&self, next: AppConfig) -> Result<(), agentx_config::ConfigError> {
         self.inner.config_store.save(&next).await?;
         let mut guard = self.inner.config.write().await;
         *guard = next;

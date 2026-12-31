@@ -1,4 +1,4 @@
-//! AntX configuration model, validation and atomic persistence.
+//! AgentX configuration model, validation and atomic persistence.
 #![forbid(unsafe_code)]
 
 mod model;
@@ -15,7 +15,7 @@ pub use store::{
 
 /// Generates a fresh gateway client API key.
 pub fn generate_gateway_api_key() -> String {
-    format!("antx-{}", uuid::Uuid::new_v4().simple())
+    format!("agentx-{}", uuid::Uuid::new_v4().simple())
 }
 
 /// Trims, drops empty entries and de-duplicates API keys while keeping order.

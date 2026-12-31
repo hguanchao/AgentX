@@ -6,11 +6,11 @@ use toml_edit::{value, DocumentMut, Item, Table};
 use crate::fsutil::{read_optional, write_atomic};
 use crate::{empty_info, trim_url, AgentContext, AgentError, AgentId, AgentInfo};
 
-const PROVIDER_ID: &str = "antx";
-const PROVIDER_NAME: &str = "AntX";
-const CATALOG_FILE: &str = "antx-models.json";
+const PROVIDER_ID: &str = "agentx";
+const PROVIDER_NAME: &str = "AgentX";
+const CATALOG_FILE: &str = "agentx-models.json";
 
-const BASE_INSTRUCTIONS: &str = "You are a coding agent running in Codex through the AntX local gateway. Work directly in the user's workspace, inspect the repository before editing, follow existing conventions, and keep changes focused on the request. Use the available tools to read files, search, run commands, and apply patches. Do not invent files, APIs, command output, or test results. Verify changes with relevant tests or checks when practical, confirm before destructive or irreversible actions, and protect secrets. When finished, report a concise summary of what changed and anything still unresolved.";
+const BASE_INSTRUCTIONS: &str = "You are a coding agent running in Codex through the AgentX local gateway. Work directly in the user's workspace, inspect the repository before editing, follow existing conventions, and keep changes focused on the request. Use the available tools to read files, search, run commands, and apply patches. Do not invent files, APIs, command output, or test results. Verify changes with relevant tests or checks when practical, confirm before destructive or irreversible actions, and protect secrets. When finished, report a concise summary of what changed and anything still unresolved.";
 
 #[derive(Serialize)]
 struct ModelCatalog {
@@ -95,7 +95,7 @@ fn build_catalog(models: &[String], selected: &str) -> ModelCatalog {
         .map(|(index, id)| CatalogModel {
             slug: id.clone(),
             display_name: id,
-            description: "Model served through the AntX local gateway".to_string(),
+            description: "Model served through the AgentX local gateway".to_string(),
             base_instructions: BASE_INSTRUCTIONS,
             default_reasoning_level: "medium",
             supported_reasoning_levels: vec![
@@ -221,7 +221,7 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
             .get_mut(PROVIDER_ID)
             .and_then(Item::as_table_mut)
             .ok_or_else(|| {
-                AgentError::config("Codex config.toml 的 model_providers.antx 不是表")
+                AgentError::config("Codex config.toml 的 model_providers.agentx 不是表")
             })?;
         table["name"] = value(PROVIDER_NAME);
         table["base_url"] = value(format!("{}/v1", ctx.gateway_base_url));
@@ -229,7 +229,7 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str, models: &[String]) -> Resul
         table["experimental_bearer_token"] = value(ctx.api_key.as_str());
     }
 
-    // An active profile overrides top-level keys in Codex; keep it pointed at AntX too.
+    // An active profile overrides top-level keys in Codex; keep it pointed at AgentX too.
     if let Some(profile_name) = active_profile {
         if let Some(profile) = root
             .get_mut("profiles")

@@ -424,7 +424,7 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
           </div>
           <strong>未发现本地会话</strong>
           <p>
-            接入 Claude Code、Codex 或 Qoder 并产生对话后，会话会自动汇总在这里。AntX
+            接入 Claude Code、Codex 或 Qoder 并产生对话后，会话会自动汇总在这里。AgentX
             只读取本机已有的会话文件，不会上传或修改对话内容。
           </p>
           <div className={styles.messageActions}>

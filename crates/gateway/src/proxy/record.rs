@@ -2,8 +2,8 @@
 
 use std::time::Instant;
 
-use antx_core::routing::ProviderTarget;
-use antx_usage::{SecurityRecord, UsageRecord};
+use agentx_core::routing::ProviderTarget;
+use agentx_usage::{SecurityRecord, UsageRecord};
 use axum::http::{header, HeaderMap, StatusCode};
 
 use crate::upstream::UpstreamFailure;
@@ -58,7 +58,7 @@ pub(super) async fn record_blocked(
 pub(super) async fn record_success(
     ctx: RecordContext<'_>,
     started: Instant,
-    usage: antx_core::ir::Usage,
+    usage: agentx_core::ir::Usage,
 ) {
     let RecordContext {
         state,
@@ -156,7 +156,7 @@ pub(super) fn detect_agent(headers: &HeaderMap) -> Option<String> {
         .map(|(_, name)| (*name).to_string())
 }
 
-pub(super) fn subscription_account_label(account: &antx_config::AccountConfig) -> String {
+pub(super) fn subscription_account_label(account: &agentx_config::AccountConfig) -> String {
     account
         .email
         .as_deref()

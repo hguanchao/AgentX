@@ -10,8 +10,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use antx_config::{SecurityAction, SecurityConfig};
-use antx_usage::{SecurityHitRecord, SecurityRecord};
+use agentx_config::{SecurityAction, SecurityConfig};
+use agentx_usage::{SecurityHitRecord, SecurityRecord};
 use regex::{Regex, RegexBuilder};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -1044,8 +1044,8 @@ impl StreamRestorer {
         restore_stream_json(self, value, prefix)
     }
 
-    pub fn restore_ir_event(&mut self, event: &mut antx_core::ir::StreamEvent) -> bool {
-        use antx_core::ir::StreamEvent;
+    pub fn restore_ir_event(&mut self, event: &mut agentx_core::ir::StreamEvent) -> bool {
+        use agentx_core::ir::StreamEvent;
         match event {
             StreamEvent::TextDelta { index, text } => {
                 let next = self.feed(&format!("text:{index}"), text);

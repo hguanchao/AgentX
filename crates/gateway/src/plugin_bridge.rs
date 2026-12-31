@@ -1,9 +1,9 @@
-//! Local bridge that turns plugin providers into ordinary AntX providers.
+//! Local bridge that turns plugin providers into ordinary AgentX providers.
 //!
 //! [`virtual_providers`] builds one virtual [`ProviderConfig`] per plugin
-//! provider and AntX protocol (Anthropic / Responses / Chat). Their
+//! provider and AgentX protocol (Anthropic / Responses / Chat). Their
 //! `base_url` points at `/__plugin_bridge/{token}/{provider}/{protocol}/v1`
-//! on the local gateway; requests AntX generates normally are forwarded by
+//! on the local gateway; requests AgentX generates normally are forwarded by
 //! [`handle_bridge`] through the provider plugin host's streaming `fetch`.
 
 use std::pin::Pin;
@@ -11,9 +11,9 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use antx_config::ProviderConfig;
-use antx_core::Protocol;
-use antx_plugins::provider::{
+use agentx_config::ProviderConfig;
+use agentx_core::Protocol;
+use agentx_plugins::provider::{
     model_protocol, npm_base, HostMessage, PluginProtocol, ProviderHost, ProviderModelView,
     ProviderView,
 };
@@ -31,7 +31,7 @@ use crate::AppState;
 
 const BRIDGE_PREFIX: &str = "/__plugin_bridge";
 
-fn antx_protocol(proto: PluginProtocol) -> Protocol {
+fn agentx_protocol(proto: PluginProtocol) -> Protocol {
     match proto {
         PluginProtocol::Anthropic => Protocol::Anthropic,
         PluginProtocol::Responses => Protocol::Responses,
@@ -67,7 +67,7 @@ fn loopback_host(bind: &str) -> String {
     bind.to_string()
 }
 
-/// Groups a plugin provider's models by the AntX protocol they are served
+/// Groups a plugin provider's models by the AgentX protocol they are served
 /// on, primary protocol first, keeping the host's model order in each group.
 fn provider_groups(provider: &ProviderView) -> Vec<(PluginProtocol, Vec<&ProviderModelView>)> {
     let primary = model_protocol(&ProviderModelView {
@@ -141,20 +141,20 @@ pub(crate) async fn virtual_providers(state: &AppState) -> Vec<ProviderConfig> {
                 if !model.selected {
                     continue;
                 }
-                let antx_name = format!("{}/{}", provider.id, model.id);
+                let agentx_name = format!("{}/{}", provider.id, model.id);
                 let upstream = if model.api_id.trim().is_empty() {
                     model.id.clone()
                 } else {
                     model.api_id.clone()
                 };
-                if !model_names.contains(&antx_name) {
-                    model_names.push(antx_name.clone());
+                if !model_names.contains(&agentx_name) {
+                    model_names.push(agentx_name.clone());
                 }
-                model_map.insert(antx_name.clone(), upstream);
+                model_map.insert(agentx_name.clone(), upstream);
                 if let Some(settings) = provider.model_settings.get(&model.id) {
                     model_settings.insert(
-                        antx_name,
-                        antx_config::ModelSettings {
+                        agentx_name,
+                        agentx_config::ModelSettings {
                             context_window: settings.context_window,
                             max_output: settings.max_output,
                             price_input: settings.price_input,
@@ -177,10 +177,10 @@ pub(crate) async fn virtual_providers(state: &AppState) -> Vec<ProviderConfig> {
             out.push(ProviderConfig {
                 id: virtual_provider_id(&provider.id, proto),
                 name,
-                protocol: antx_protocol(proto),
+                protocol: agentx_protocol(proto),
                 base_url: format!("{root}/{}/{}/v1", provider.id, proto.as_str()),
                 base_urls: std::collections::HashMap::new(),
-                auth_mode: antx_config::AuthMode::ApiKey,
+                auth_mode: agentx_config::AuthMode::ApiKey,
                 subscription_kind: None,
                 api_keys: account_keys.clone(),
                 accounts: Vec::new(),
@@ -191,7 +191,7 @@ pub(crate) async fn virtual_providers(state: &AppState) -> Vec<ProviderConfig> {
                 accent: "#6E73F7".to_string(),
                 headers: std::collections::HashMap::new(),
                 extra_body: std::collections::HashMap::new(),
-                client_identity: antx_core::ClientIdentity::Passthrough,
+                client_identity: agentx_core::ClientIdentity::Passthrough,
             });
         }
     }

@@ -122,7 +122,7 @@ function AgentLogo({ id, size = 22 }: { id: string; size?: number }) {
 }
 
 function busyText(action: BusyAction | null): string | null {
-  if (action === 'connect') return '正在写入 AntX 配置…'
+  if (action === 'connect') return '正在写入 AgentX 配置…'
   if (action === 'model') return '正在切换模型…'
   if (action === 'disconnect') return '正在恢复原始配置…'
   return null
@@ -323,7 +323,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
     try {
       const updated = await connectAgent(agent.id, model)
       updateAgent(updated)
-      showToast('success', `${updated.name} 已接入 AntX，新会话生效`)
+      showToast('success', `${updated.name} 已接入 AgentX，新会话生效`)
     } catch (err) {
       showToast('error', `接入 ${agent.name} 失败：${errorText(err)}`)
     } finally {
@@ -563,7 +563,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                           label={
                             connected
                               ? `关闭 ${agent.name} 接入并恢复原配置`
-                              : `将 ${agent.name} 接入 AntX`
+                              : `将 ${agent.name} 接入 AgentX`
                           }
                           onChange={() => handleToggle(agent)}
                         />
@@ -642,7 +642,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                           ) : null}
 
                           <div className={styles.controls}>
-                            <span className={styles.fieldLabel}>AntX 模型</span>
+                            <span className={styles.fieldLabel}>AgentX 模型</span>
                             {noModels ? (
                               <div className={styles.modelEmpty}>
                                 <span className={styles.modelEmptyText}>
@@ -666,7 +666,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                               >
                                 <Select.Trigger
                                   className={styles.selectTrigger}
-                                  aria-label={`${agent.name} 使用的 AntX 模型`}
+                                  aria-label={`${agent.name} 使用的 AgentX 模型`}
                                 >
                                   <Select.Value
                                     className={styles.selectValue}
@@ -726,7 +726,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                                     />
                                     {connected
                                       ? '原始配置已备份，修改将在新会话或重启对应 Agent 后生效'
-                                      : '打开右上角开关即可接入 AntX，接入前会自动备份原始配置'}
+                                      : '打开右上角开关即可接入 AgentX，接入前会自动备份原始配置'}
                                   </p>
                                 ) : null}
                                 {agent.backupAvailable ? (

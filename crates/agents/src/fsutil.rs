@@ -33,7 +33,7 @@ pub(crate) fn write_atomic(path: &Path, content: &str) -> Result<(), AgentError>
         .file_name()
         .ok_or_else(|| AgentError::config(format!("无效的配置文件路径：{}", path.display())))?;
     let tmp_name = format!(
-        ".{}.antx-{}.tmp",
+        ".{}.agentx-{}.tmp",
         file_name.to_string_lossy(),
         std::process::id()
     );

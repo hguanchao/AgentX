@@ -35,23 +35,23 @@ impl ApiError {
     }
 }
 
-impl From<antx_config::ConfigError> for ApiError {
-    fn from(err: antx_config::ConfigError) -> Self {
+impl From<agentx_config::ConfigError> for ApiError {
+    fn from(err: agentx_config::ConfigError) -> Self {
         match err {
-            antx_config::ConfigError::Invalid(msg) => Self::BadRequest(msg),
+            agentx_config::ConfigError::Invalid(msg) => Self::BadRequest(msg),
             other => Self::Internal(other.to_string()),
         }
     }
 }
 
-impl From<antx_agents::AgentError> for ApiError {
-    fn from(err: antx_agents::AgentError) -> Self {
+impl From<agentx_agents::AgentError> for ApiError {
+    fn from(err: agentx_agents::AgentError) -> Self {
         match err {
-            antx_agents::AgentError::UnknownAgent(_) => Self::NotFound(err.to_string()),
-            antx_agents::AgentError::InvalidModel
-            | antx_agents::AgentError::NoBackup
-            | antx_agents::AgentError::Config(_) => Self::BadRequest(err.to_string()),
-            antx_agents::AgentError::Io { .. } => Self::Internal(err.to_string()),
+            agentx_agents::AgentError::UnknownAgent(_) => Self::NotFound(err.to_string()),
+            agentx_agents::AgentError::InvalidModel
+            | agentx_agents::AgentError::NoBackup
+            | agentx_agents::AgentError::Config(_) => Self::BadRequest(err.to_string()),
+            agentx_agents::AgentError::Io { .. } => Self::Internal(err.to_string()),
         }
     }
 }

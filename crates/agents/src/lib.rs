@@ -258,12 +258,12 @@ pub fn list_agents(ctx: &AgentContext) -> Vec<AgentInfo> {
         .collect()
 }
 
-/// Points the agent at AntX's gateway, backing up the original files first.
+/// Points the agent at AgentX's gateway, backing up the original files first.
 pub fn connect_agent(ctx: &AgentContext, id: &str, model: &str) -> Result<AgentInfo, AgentError> {
     connect_agent_with_models(ctx, id, model, &[])
 }
 
-/// Connects an agent and, for Codex, writes the catalog of models AntX serves.
+/// Connects an agent and, for Codex, writes the catalog of models AgentX serves.
 pub fn connect_agent_with_models(
     ctx: &AgentContext,
     id: &str,
@@ -285,7 +285,7 @@ pub fn connect_agent_with_models(
     Ok(inspect_agent(ctx, id))
 }
 
-/// Restores the snapshot taken before the first AntX connect.
+/// Restores the snapshot taken before the first AgentX connect.
 pub fn disconnect_agent(ctx: &AgentContext, id: &str) -> Result<AgentInfo, AgentError> {
     let id = AgentId::parse(id).ok_or_else(|| AgentError::UnknownAgent(id.to_string()))?;
     backup::restore_backup(ctx, id)?;
@@ -407,7 +407,7 @@ mod tests {
             dir.path().join("home"),
             dir.path().join("backups"),
             "http://127.0.0.1:3426",
-            "antx-test-key-01234567",
+            "agentx-test-key-01234567",
         )
     }
 
@@ -444,11 +444,11 @@ mod tests {
         );
         assert_eq!(
             document["env"]["ANTHROPIC_AUTH_TOKEN"],
-            "antx-test-key-01234567"
+            "agentx-test-key-01234567"
         );
         assert_eq!(
             document["env"]["ANTHROPIC_API_KEY"],
-            "antx-test-key-01234567"
+            "agentx-test-key-01234567"
         );
         assert_eq!(document["env"]["ANTHROPIC_MODEL"], "gpt-4o-mini");
         assert_eq!(
@@ -485,7 +485,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let ctx = test_ctx(&dir);
         let path = ctx.codex_dir.join("config.toml");
-        let catalog_path = ctx.codex_dir.join("antx-models.json");
+        let catalog_path = ctx.codex_dir.join("agentx-models.json");
         let original = "# my codex settings\nmodel = \"gpt-5\"\nmodel_provider = \"openai\"\nmodel_catalog_json = \"magpie-models.json\"\napproval_policy = \"on-request\"\n\n[model_providers.openai]\nname = \"OpenAI\"\nbase_url = \"https://api.openai.com/v1\"\n";
         write(&path, original);
         let other_catalog = ctx.codex_dir.join("magpie-models.json");
@@ -502,21 +502,21 @@ mod tests {
         assert_eq!(info.model.as_deref(), Some("alias-model"));
         assert_eq!(info.base_url.as_deref(), Some("http://127.0.0.1:3426/v1"));
         assert_eq!(info.config_files.len(), 2);
-        assert!(info.config_files[1].ends_with("antx-models.json"));
+        assert!(info.config_files[1].ends_with("agentx-models.json"));
 
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains("# my codex settings"));
         assert!(text.contains("approval_policy = \"on-request\""));
         assert!(text.contains("[model_providers.openai]"));
         let parsed: toml_edit::DocumentMut = text.parse().unwrap();
-        assert_eq!(parsed["model_provider"].as_str(), Some("antx"));
+        assert_eq!(parsed["model_provider"].as_str(), Some("agentx"));
         assert_eq!(parsed["model"].as_str(), Some("alias-model"));
         assert!(parsed["model_catalog_json"]
             .as_str()
             .unwrap()
-            .ends_with("antx-models.json"));
-        let provider = parsed["model_providers"]["antx"].as_table().unwrap();
-        assert_eq!(provider["name"].as_str(), Some("AntX"));
+            .ends_with("agentx-models.json"));
+        let provider = parsed["model_providers"]["agentx"].as_table().unwrap();
+        assert_eq!(provider["name"].as_str(), Some("AgentX"));
         assert_eq!(
             provider["base_url"].as_str(),
             Some("http://127.0.0.1:3426/v1")
@@ -524,7 +524,7 @@ mod tests {
         assert_eq!(provider["wire_api"].as_str(), Some("responses"));
         assert_eq!(
             provider["experimental_bearer_token"].as_str(),
-            Some("antx-test-key-01234567")
+            Some("agentx-test-key-01234567")
         );
 
         let catalog: serde_json::Value =
@@ -605,7 +605,7 @@ mod tests {
         assert!(env_text.contains("# mine"));
         assert!(env_text.contains("GOOGLE_CLOUD_PROJECT=p"));
         assert!(env_text.contains("GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:3426"));
-        assert!(env_text.contains("GEMINI_API_KEY=antx-test-key-01234567"));
+        assert!(env_text.contains("GEMINI_API_KEY=agentx-test-key-01234567"));
         assert!(!env_text.contains("old-key"));
 
         let restored = disconnect_agent(&ctx, "gemini-cli").unwrap();
@@ -634,41 +634,41 @@ mod tests {
         let models_json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&models_path).unwrap()).unwrap();
         assert_eq!(
-            models_json["providers"]["antx"]["baseUrl"],
+            models_json["providers"]["agentx"]["baseUrl"],
             "http://127.0.0.1:3426/v1"
         );
         assert_eq!(
-            models_json["providers"]["antx"]["api"],
+            models_json["providers"]["agentx"]["api"],
             "openai-completions"
         );
         assert_eq!(
-            models_json["providers"]["antx"]["apiKey"],
-            "antx-test-key-01234567"
+            models_json["providers"]["agentx"]["apiKey"],
+            "agentx-test-key-01234567"
         );
         assert_eq!(
-            models_json["providers"]["antx"]["models"][0]["id"],
+            models_json["providers"]["agentx"]["models"][0]["id"],
             "alias-model"
         );
         assert_eq!(
-            models_json["providers"]["antx"]["models"][1]["id"],
+            models_json["providers"]["agentx"]["models"][1]["id"],
             "deepseek-chat"
         );
         assert_eq!(models_json["providers"]["openai"]["name"], "OpenAI");
 
         let settings_json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
-        assert_eq!(settings_json["defaultProvider"], "antx");
+        assert_eq!(settings_json["defaultProvider"], "agentx");
         assert_eq!(settings_json["defaultModel"], "alias-model");
         assert_eq!(settings_json["theme"], "dark");
         assert_eq!(settings_json["enabledModels"][0], "openai/*");
-        assert_eq!(settings_json["enabledModels"][1], "antx/alias-model");
+        assert_eq!(settings_json["enabledModels"][1], "agentx/alias-model");
 
         let switched = connect_agent_with_models(&ctx, "pi", "deepseek-chat", &models).unwrap();
         assert_eq!(switched.model.as_deref(), Some("deepseek-chat"));
         let models_json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&models_path).unwrap()).unwrap();
         assert_eq!(
-            models_json["providers"]["antx"]["models"][0]["id"],
+            models_json["providers"]["agentx"]["models"][0]["id"],
             "deepseek-chat"
         );
 
@@ -695,24 +695,24 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
         assert_eq!(json["providers"]["deepseek"]["displayName"], "DeepSeek");
-        assert_eq!(json["providers"]["antx"]["protocol"], "openai");
+        assert_eq!(json["providers"]["agentx"]["protocol"], "openai");
         assert_eq!(
-            json["providers"]["antx"]["baseUrl"],
+            json["providers"]["agentx"]["baseUrl"],
             "http://127.0.0.1:3426/v1"
         );
         assert_eq!(
-            json["providers"]["antx"]["apiKey"],
-            "antx-test-key-01234567"
+            json["providers"]["agentx"]["apiKey"],
+            "agentx-test-key-01234567"
         );
-        assert_eq!(json["providers"]["antx"]["model"], "alias-model");
+        assert_eq!(json["providers"]["agentx"]["model"], "alias-model");
         assert_eq!(
-            json["providers"]["antx"]["models"]
+            json["providers"]["agentx"]["models"]
                 .as_array()
                 .unwrap()
                 .len(),
             2
         );
-        assert_eq!(json["model"]["name"], "antx/alias-model");
+        assert_eq!(json["model"]["name"], "agentx/alias-model");
         assert_eq!(json["model"]["reasoningEffort"], "high");
         assert_eq!(json["ui"]["theme"], "dark");
 
@@ -743,12 +743,12 @@ mod tests {
         let config_json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&config).unwrap()).unwrap();
         assert_eq!(config_json["provider"]["openai"]["kind"], "openai");
-        assert_eq!(config_json["provider"]["antx"]["kind"], "anthropic");
+        assert_eq!(config_json["provider"]["agentx"]["kind"], "anthropic");
         assert_eq!(
-            config_json["provider"]["antx"]["options"]["baseURL"],
+            config_json["provider"]["agentx"]["options"]["baseURL"],
             "http://127.0.0.1:3426"
         );
-        let config_models = config_json["provider"]["antx"]["models"]
+        let config_models = config_json["provider"]["agentx"]["models"]
             .as_object()
             .unwrap();
         assert_eq!(
@@ -762,7 +762,7 @@ mod tests {
         let provider_rules = rules_json["config"]["providerConfigRules"]["providerRules"]
             .as_array()
             .unwrap();
-        assert_eq!(provider_rules[0]["providerId"], "antx");
+        assert_eq!(provider_rules[0]["providerId"], "agentx");
         assert_eq!(
             provider_rules[0]["config"]["api"]["type"],
             "anthropic-messages"
@@ -817,7 +817,7 @@ mod tests {
         assert_eq!(list.len(), 3);
         assert_eq!(list[0]["id"], "local/llama");
         assert_eq!(list[1]["id"], "alias-model");
-        assert_eq!(list[1]["vendor"], "antx");
+        assert_eq!(list[1]["vendor"], "agentx");
         assert_eq!(list[1]["url"], "http://127.0.0.1:3426/v1/chat/completions");
         assert_eq!(list[1]["supportsToolCall"], true);
         assert_eq!(list[1]["maxInputTokens"], 128000);
@@ -864,7 +864,7 @@ mod tests {
             dir.path(),
             dir.path().join("backups"),
             "http://127.0.0.1:3426/",
-            "antx-test-key-01234567",
+            "agentx-test-key-01234567",
         );
         assert_eq!(ctx.qoder_dir, dir.path().join(".qoder-cn"));
         let agents = list_agents(&ctx);

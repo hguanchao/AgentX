@@ -1,6 +1,6 @@
 [package]
-name = "antx-agents"
-description = "AntX local coding-agent config adapters (Claude Code, Codex, Gemini CLI, Pi, Qoder, ZCode, WorkBuddy)"
+name = "agentx-agents"
+description = "AgentX local coding-agent config adapters (Claude Code, Codex, Gemini CLI, Pi, Qoder, ZCode, WorkBuddy)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

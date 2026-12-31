@@ -219,7 +219,7 @@ export default function App() {
   const diagnostics = useMemo(() => {
     const enabledCount = providers.filter((provider) => provider.enabled).length
     return [
-      `AntX ${version || 'unknown'}`,
+      `AgentX ${version || 'unknown'}`,
       `Gateway ${endpoint}`,
       `Config ${settingsData?.configPath ?? '-'}`,
       `Data ${settingsData?.dataDir ?? '-'}`,
@@ -232,7 +232,7 @@ export default function App() {
       <header className={styles.titlebar} data-tauri-drag-region>
         <div className={styles.titlebarBrand} data-tauri-drag-region>
           <Logo className={styles.titlebarLogo} />
-          <span>AntX</span>
+          <span>AgentX</span>
         </div>
         <div className={styles.titlebarDrag} data-tauri-drag-region />
         <div className={styles.windowControls}>

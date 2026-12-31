@@ -1,14 +1,14 @@
-# Generates desktop app icons from the exact AntX source artwork.
+# Generates desktop app icons from the exact AgentX source artwork.
 # Usage: pwsh -File scripts/gen-icons.ps1
 Add-Type -AssemblyName System.Drawing
 
 $outDir = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../src-tauri/icons"))
-$sourcePath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../frontend/src/assets/antx-logo.png"))
+$sourcePath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../frontend/src/assets/agentx-logo.png"))
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 $sourceImage = [System.Drawing.Image]::FromFile($sourcePath)
 
-function New-AntXIcon {
+function New-AgentXIcon {
     param([int]$Size)
 
     $bmp = [System.Drawing.Bitmap]::new($Size, $Size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -32,7 +32,7 @@ $targets = @(
     @{ Name = "icon.png"; Size = 512 }
 )
 foreach ($target in $targets) {
-    $bmp = New-AntXIcon -Size $target.Size
+    $bmp = New-AgentXIcon -Size $target.Size
     $bmp.Save((Join-Path $outDir $target.Name), [System.Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose()
 }
@@ -40,7 +40,7 @@ foreach ($target in $targets) {
 $icoSizes = @(16, 24, 32, 48, 64, 128, 256)
 $pngBytes = @()
 foreach ($size in $icoSizes) {
-    $bmp = New-AntXIcon -Size $size
+    $bmp = New-AgentXIcon -Size $size
     $memoryStream = [System.IO.MemoryStream]::new()
     $bmp.Save($memoryStream, [System.Drawing.Imaging.ImageFormat]::Png)
     $pngBytes += , $memoryStream.ToArray()

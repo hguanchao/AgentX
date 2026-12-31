@@ -1,4 +1,4 @@
-# AntX
+# AgentX
 
 本地轻量 LLM 网关 + 桌面控制台：聚合自定义供应商，四协议互转（OpenAI Chat / OpenAI Responses / Anthropic Messages / Google Gemini），支持基础用量记账（含缓存 Token）与订阅账号桥接（Claude Code / Codex OAuth）。
 
@@ -7,31 +7,31 @@
 ## 目录结构
 
 ```
-AntX/
+AgentX/
 ├── Cargo.toml                  # Cargo workspace：members = ["crates/*", "src-tauri"]
 ├── rust-toolchain.toml
-├── src-tauri/                  # Tauri v2 桌面壳（package: antx-desktop）
+├── src-tauri/                  # Tauri v2 桌面壳（package: agentx-desktop）
 │   ├── Cargo.toml  build.rs
 │   ├── tauri.conf.json         # frontendDist → ../frontend/dist
 │   ├── capabilities/  icons/
 │   └── src/{main.rs, lib.rs}
 ├── crates/
-│   ├── core/                   # antx-core：IR、协议编解码、provider 选择
-│   ├── config/                 # antx-config：配置模型、读写、校验
-│   ├── usage/                  # antx-usage：JSONL 记账、查询
-│   ├── sessions/               # antx-sessions：本机 Codex / Claude / Qoder 会话文件扫描与用量汇总
-│   ├── plugins/                # antx-plugins：Magpie「供应商接入」插件安装、市场目录与 Node 宿主管理
-│   ├── auth/                   # antx-auth：Claude/Codex OAuth、token 刷新、配额解析、加密凭据库
-│   └── gateway/                # antx-gateway：axum 本地网关库（协议端点 + 管理 API）
+│   ├── core/                   # agentx-core：IR、协议编解码、provider 选择
+│   ├── config/                 # agentx-config：配置模型、读写、校验
+│   ├── usage/                  # agentx-usage：JSONL 记账、查询
+│   ├── sessions/               # agentx-sessions：本机 Codex / Claude / Qoder 会话文件扫描与用量汇总
+│   ├── plugins/                # agentx-plugins：Magpie「供应商接入」插件安装、市场目录与 Node 宿主管理
+│   ├── auth/                   # agentx-auth：Claude/Codex OAuth、token 刷新、配额解析、加密凭据库
+│   └── gateway/                # agentx-gateway：axum 本地网关库（协议端点 + 管理 API）
 ├── frontend/                   # React + Vite 桌面控制台界面
-├── scripts/gen-icons.ps1       # 从 AntX 标记生成 src-tauri/icons 图标
+├── scripts/gen-icons.ps1       # 从 AgentX 标记生成 src-tauri/icons 图标
 ├── fixtures/                   # 各协议真实请求/响应样本（测试回放）
 └── docs/
     ├── TECH_DESIGN.md          # 技术开发方案
-    └── design/antx-console.html # UI 原型
+    └── design/agentx-console.html # UI 原型
 ```
 
-目录使用短名，Cargo 包名统一 `antx-*` 前缀（`crates/core` 的包名是 `antx-core`，避免与 Rust 内置 `core` crate 重名）。
+目录使用短名，Cargo 包名统一 `agentx-*` 前缀（`crates/core` 的包名是 `agentx-core`，避免与 Rust 内置 `core` crate 重名）。
 
 ## 开发
 
@@ -40,7 +40,7 @@ AntX/
 pnpm install
 pnpm --dir frontend install
 
-# 开发模式：自动起 Vite(1420) + 编译并打开 AntX 窗口（Tauri WebView 专用）
+# 开发模式：自动起 Vite(1420) + 编译并打开 AgentX 窗口（Tauri WebView 专用）
 pnpm desktop dev
 
 # 仅构建前端资源
@@ -52,13 +52,13 @@ pnpm desktop build
 
 - 网关默认监听 `http://127.0.0.1:3426`；Tauri 主进程内嵌启动，端口已被占用时复用已有实例。
 - 客户端调用 `/v1/*` 与 `/v1beta/*` 需携带网关 API Key（支持 `Authorization: Bearer`、`x-api-key`、`x-goog-api-key`，Gemini 也支持 `?key=`）；首次启动自动生成并写入 `config.json` 的 `gateway.apiKey`，可在网关页复制或重新生成，重新生成后需点击「保存配置」才会生效，保存后旧密钥立即失效。
-- 关闭主窗口默认隐藏到系统托盘，网关继续运行；可在设置页切换为「退出 AntX」，也可设置启动时最小化到托盘。托盘左键显示窗口，右键菜单可显示主窗口或退出。
-- 设置页包含：外观（主题、界面缩放 90%–125%、减少动效）；启动与托盘（关闭窗口行为、启动时窗口状态）；数据与隐私（按 Agent 控制会话读取来源、清空用量记录）；网络（出站代理：跟随系统 / 手动 HTTP、HTTPS 或 SOCKS5 / 不使用，重启后生效）；通知与提示（顶部消息提示停留时长、错误提示常驻）；关于与维护（配置备份导出与导入、版本、打开配置/数据目录、复制诊断信息）。桌面偏好保存在 `config.json` 的 `preferences` 中；配置备份包含 `config.json`（含 API Key）与加密凭据，导入后需重启 AntX 生效。
+- 关闭主窗口默认隐藏到系统托盘，网关继续运行；可在设置页切换为「退出 AgentX」，也可设置启动时最小化到托盘。托盘左键显示窗口，右键菜单可显示主窗口或退出。
+- 设置页包含：外观（主题、界面缩放 90%–125%、减少动效）；启动与托盘（关闭窗口行为、启动时窗口状态）；数据与隐私（按 Agent 控制会话读取来源、清空用量记录）；网络（出站代理：跟随系统 / 手动 HTTP、HTTPS 或 SOCKS5 / 不使用，重启后生效）；通知与提示（顶部消息提示停留时长、错误提示常驻）；关于与维护（配置备份导出与导入、版本、打开配置/数据目录、复制诊断信息）。桌面偏好保存在 `config.json` 的 `preferences` 中；配置备份包含 `config.json`（含 API Key）与加密凭据，导入后需重启 AgentX 生效。
 - 本机客户端接入地址：`http://127.0.0.1:3426/v1`（面板「网关」页显示当前运行地址、四协议接入示例、可用模型与网关配置）。
 
 ## 当前进度
 
-- M0 完成：配置模型与原子写入（`antx-config`）、管理 API 与 `/api/health`、provider CRUD（接口脱敏返回 key 池预览）。
+- M0 完成：配置模型与原子写入（`agentx-config`）、管理 API 与 `/api/health`、provider CRUD（接口脱敏返回 key 池预览）。
 - M1（OpenAI 通路）完成：`/v1/chat/completions` 非流式与 SSE 流式、模型名映射与回复模型名回写、`/v1/models` 与 JSONL 用量记账。
 - M2（四协议互转）完成：统一 IR 与 `codec/{openai_chat,responses,anthropic,gemini}`，支持四种入站协议与四种上游协议任意交叉转换（非流式与 SSE 流式）：
   - 入站：`/v1/chat/completions`、`/v1/responses`、`/v1/messages`（含 `/v1/messages/count_tokens` 估算）、`/v1beta/models/{model}:generateContent`（及 `:streamGenerateContent`，支持 `alt=sse` SSE 与默认 JSON 数组流）。
@@ -68,8 +68,8 @@ pnpm desktop build
 - Cache token 记账：四协议与流式均归一解析缓存读/写 token（`prompt_tokens` 为含缓存的总输入），写入 `usage.jsonl`（旧记录缺字段按 0 兼容），`/api/usage` 汇总返回 `cacheReadTokens` / `cacheWriteTokens`。用量页参考 magpie 重做：顶部 KPI 仪表区采用不对称 Bento 布局（大号 Token 消耗主卡展示完整数值与 Token 构成，四张指标卡分别展示请求与成功率、缓存命中率、平均延迟与输出速度及趋势火花线），可切换 Token / 请求 / 缓存命中率的用量趋势折线图（悬浮查看分时明细与区间概览），最近 53 周每日用量热力图（Token / 请求切换），以及供应商明细列表（请求与成功率、总 Token 与占比、缓存命中、平均耗时、输出速度）。支持 24 小时 / 7 天 / 30 天 / 全部时间范围，按本地时区聚合。
 - 订阅账号桥接（P1，已实现）：供应商认证方式可选 API Key / 订阅账号；支持 Claude Code（PKCE 授权码 + 粘贴 `code#state` 或回调 URL）与 Codex（设备码后台轮询）登录；access token 临近过期自动刷新，401 时强制刷新并重试一次；同一供应商可登录多个账号，按请求轮询并在失败/限流/凭据失效时切换；账号支持启停、重新登录、删除、状态检测与配额/余额刷新展示；凭据用 AES-256-GCM 加密保存在配置目录的 `credentials.enc`（密钥 `credentials.key`），配置与管理 API 只保存脱敏账号元数据。真实账号 OAuth 尚需在桌面端用个人账号实测（流程由本地 mock OAuth 集成测试覆盖）。
 - 供应商页布局：顶部为紧凑供应商列表（参考 magpie 的行式列表），下方为「订阅账号 OAuth 登录」区域，提供 Claude Code / Codex 两个 OAuth 登录选择；点击 OAuth 登录不弹窗，当前卡片展开并占满整行，授权登录面板直接显示在该卡片内部（授权链接/设备码、复制链接、重新打开、Claude 授权码粘贴与取消），Codex 等其他订阅卡片自动换到下一行；取消不会添加任何供应商，只有授权成功后才复用已存在的同类型订阅供应商或自动创建默认订阅供应商并绑定账号。已登录账号、配额面板也在页面下方直接展示和管理。
-- 网关页（参考 magpie）：顶部状态卡展示运行状态、当前客户端接入地址与统计，不再重复展示「本地网关」标题；「连接客户端」支持 OpenAI Chat / Responses / Anthropic / Gemini 四协议切换，实时生成 curl / Python / Node 示例并按所选模型与真实 API Key 更新；「可用模型」汇总已启用供应商的模型与映射别名，支持搜索、点击设为示例模型与复制 ID；「网关配置」可修改监听地址（仅本地回环）、监听端口（1024–65535）与请求超时（5–3600 秒），并展示 API Key，支持复制与重新生成（新密钥生成后先标记为待保存，点击「保存配置」后生效并使旧密钥失效），保存写入 `config.json`，端口/地址修改会在界面提示需重启 AntX 生效，超时立即生效。
-- 智能体接入（Agents）：支持 Claude Code、Codex、Gemini CLI、Pi、Qoder、ZCode、WorkBuddy 七类主流 Agent；页面顶部展示本机检测与接入统计及「重新检测」；已检测 Agent 使用可展开/收起的卡片：头部展示 Agent 信息与接入开关（开启即接入、关闭即恢复原始配置），折叠态在标题与开关之间显示当前模型胶囊，点击卡片标题区域展开或收起配置；展开后隐藏标题旁的模型胶囊并显示当前模型、当前地址、配置文件列表、AntX 模型选择器与「恢复原配置」按钮；已接入时切换模型立即写入并保留首次备份。未检测到的 Agent 收在下方「安装其他 Agent」区域，按平台给出 PowerShell / npm 安装命令或桌面应用官网地址并支持一键复制。接入前自动备份原始配置到配置目录的 `agent-backups/`（JSON / TOML 保留原字段与顺序，TOML 保留注释，`.env` 保留注释与其他变量）；CLI / 桌面 Agent 配置改写为本地网关地址与 AntX API Key，新会话或重启对应 Agent 后生效。接入适配：Codex 生成 AntX 模型目录 `~/.codex/antx-models.json` 并通过 `config.toml` 的 `model_catalog_json` 引用（目录与配置一起备份/恢复并显示）；Pi 写入 `~/.pi/agent/models.json` 与 `settings.json`；Qoder 自动适配 `~/.qoder` / `~/.qoder-cn` 的 `settings.json`；ZCode 同时写入 `~/.zcode/v2/config.json` 与 `provider_config.json`；WorkBuddy 自动适配 `~/.workbuddy` / `~/.workbuddy-ai` 的 `models.json` 并保留其他模型。不做 Agent 版本管理、Profiles、资源库 / MCP / Skills。
+- 网关页（参考 magpie）：顶部状态卡展示运行状态、当前客户端接入地址与统计，不再重复展示「本地网关」标题；「连接客户端」支持 OpenAI Chat / Responses / Anthropic / Gemini 四协议切换，实时生成 curl / Python / Node 示例并按所选模型与真实 API Key 更新；「可用模型」汇总已启用供应商的模型与映射别名，支持搜索、点击设为示例模型与复制 ID；「网关配置」可修改监听地址（仅本地回环）、监听端口（1024–65535）与请求超时（5–3600 秒），并展示 API Key，支持复制与重新生成（新密钥生成后先标记为待保存，点击「保存配置」后生效并使旧密钥失效），保存写入 `config.json`，端口/地址修改会在界面提示需重启 AgentX 生效，超时立即生效。
+- 智能体接入（Agents）：支持 Claude Code、Codex、Gemini CLI、Pi、Qoder、ZCode、WorkBuddy 七类主流 Agent；页面顶部展示本机检测与接入统计及「重新检测」；已检测 Agent 使用可展开/收起的卡片：头部展示 Agent 信息与接入开关（开启即接入、关闭即恢复原始配置），折叠态在标题与开关之间显示当前模型胶囊，点击卡片标题区域展开或收起配置；展开后隐藏标题旁的模型胶囊并显示当前模型、当前地址、配置文件列表、AgentX 模型选择器与「恢复原配置」按钮；已接入时切换模型立即写入并保留首次备份。未检测到的 Agent 收在下方「安装其他 Agent」区域，按平台给出 PowerShell / npm 安装命令或桌面应用官网地址并支持一键复制。接入前自动备份原始配置到配置目录的 `agent-backups/`（JSON / TOML 保留原字段与顺序，TOML 保留注释，`.env` 保留注释与其他变量）；CLI / 桌面 Agent 配置改写为本地网关地址与 AgentX API Key，新会话或重启对应 Agent 后生效。接入适配：Codex 生成 AgentX 模型目录 `~/.codex/agentx-models.json` 并通过 `config.toml` 的 `model_catalog_json` 引用（目录与配置一起备份/恢复并显示）；Pi 写入 `~/.pi/agent/models.json` 与 `settings.json`；Qoder 自动适配 `~/.qoder` / `~/.qoder-cn` 的 `settings.json`；ZCode 同时写入 `~/.zcode/v2/config.json` 与 `provider_config.json`；WorkBuddy 自动适配 `~/.workbuddy` / `~/.workbuddy-ai` 的 `models.json` 并保留其他模型。不做 Agent 版本管理、Profiles、资源库 / MCP / Skills。
 - 协议增强（P2 已实现子集）：
   - **多模态图片映射**：四协议之间双向映射 Base64 图片与 URL 图片（OpenAI Chat `image_url`、Responses `input_image`、Anthropic `image.source`、Gemini `inlineData` / `fileData`），保留 OpenAI/Responses 的 `detail`。
   - **推理字段基础映射**：统一 `effort` / `budgetTokens` / `summary` / `includeThoughts`，在 OpenAI Chat `reasoning_effort`、Responses `reasoning`、Anthropic `thinking`、Gemini `thinkingConfig` 之间转换；Responses 流式 reasoning summary 增量映射为 ThinkingDelta。

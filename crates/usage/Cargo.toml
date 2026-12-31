@@ -1,6 +1,6 @@
 [package]
-name = "antx-usage"
-description = "AntX usage accounting: append-only JSONL records and queries"
+name = "agentx-usage"
+description = "AgentX usage accounting: append-only JSONL records and queries"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
