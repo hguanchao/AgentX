@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, RwLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -292,7 +292,7 @@ impl ProviderManager {
 
     fn apply_preferences(&self, providers: &mut [ProviderView]) {
         let prefs = self.prefs_snapshot();
-        let today = beijing_day(now_ms());
+        let today = beijing_day(crate::now_ms() as u64);
         for provider in providers {
             if let Some(values) = prefs.options.get(&provider.id) {
                 for option in &mut provider.options {
@@ -923,7 +923,7 @@ impl ProviderManager {
         next.lapsed.insert(
             key,
             ProviderAccountLapse {
-                since: now_ms(),
+                since: crate::now_ms() as u64,
                 source: source.to_string(),
                 message: message.trim().to_string(),
             },
@@ -964,7 +964,7 @@ impl ProviderManager {
         if !provider.checkin {
             return Err(format!("{} 不支持签到", provider.name));
         }
-        let today = beijing_day(now_ms());
+        let today = beijing_day(crate::now_ms() as u64);
         let accounts: Vec<String> = match account.map(str::trim).filter(|key| !key.is_empty()) {
             Some(key) => {
                 if !provider.accounts.iter().any(|item| item.key == key) {
@@ -1025,7 +1025,7 @@ impl ProviderManager {
                         streak: value.get("streak").and_then(Value::as_i64).unwrap_or(0),
                         message: str_of(&value, "message"),
                         until: str_of(&value, "until"),
-                        checked_at: now_ms(),
+                        checked_at: crate::now_ms() as u64,
                     }
                 }
                 Err(err) => ProviderCheckinRecord {
@@ -1037,7 +1037,7 @@ impl ProviderManager {
                     streak: 0,
                     message: err,
                     until: String::new(),
-                    checked_at: now_ms(),
+                    checked_at: crate::now_ms() as u64,
                 },
             };
             records.push((key, record));
@@ -1057,7 +1057,7 @@ impl ProviderManager {
         if catalog.state != "ready" {
             return;
         }
-        let today = beijing_day(now_ms());
+        let today = beijing_day(crate::now_ms() as u64);
         for provider in catalog.providers {
             if !provider.checkin || !provider.signed_in || !provider.auto_checkin {
                 continue;
@@ -1071,7 +1071,8 @@ impl ProviderManager {
                     .map(|record| {
                         record.day != today
                             || (record.outcome == "failed"
-                                && now_ms().saturating_sub(record.checked_at) >= 30 * 60 * 1000)
+                                && (crate::now_ms() as u64).saturating_sub(record.checked_at)
+                                    >= 30 * 60 * 1000)
                     })
                     .unwrap_or(true);
                 if due {
@@ -1464,13 +1465,6 @@ fn save_prefs(path: &Path, prefs: &ProviderPrefs) -> Result<(), String> {
     let raw = serde_json::to_vec_pretty(prefs)
         .map_err(|err| format!("序列化插件供应商配置失败：{err}"))?;
     fs::write(path, raw).map_err(|err| format!("保存插件供应商配置失败：{err}"))
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 fn checkin_key(provider: &str, account: &str) -> String {

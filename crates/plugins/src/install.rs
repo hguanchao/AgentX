@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha512};
 
+use crate::now_ms;
 use crate::package::{inspect_provider_package, unsupported_kind_message};
 use crate::store::{PluginEntry, PluginStore, SourceKind};
 
@@ -50,13 +51,6 @@ pub enum ParsedSpec {
         repo: String,
         git_ref: Option<String>,
     },
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 /// Whether `spec` names a file or folder rather than a package (same rules as Magpie).

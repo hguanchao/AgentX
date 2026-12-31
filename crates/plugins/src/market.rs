@@ -8,12 +8,13 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use reqwest::header::{ACCEPT, USER_AGENT};
 use serde::{Deserialize, Serialize};
 
 use crate::install::PluginError;
+pub use crate::now_ms;
 use crate::store::PluginStore;
 
 pub const REGISTRY_URL: &str =
@@ -70,13 +71,6 @@ pub struct MarketView {
     pub items: Vec<MarketItem>,
     pub updated_at_ms: Option<i64>,
     pub error: Option<String>,
-}
-
-pub fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 pub fn cache_path(store: &PluginStore) -> PathBuf {

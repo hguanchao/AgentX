@@ -1,0 +1,204 @@
+//! Usage-row recording and attribution helpers for proxied requests.
+
+use std::time::Instant;
+
+use antx_core::routing::ProviderTarget;
+use antx_usage::{SecurityRecord, UsageRecord};
+use axum::http::{header, HeaderMap, StatusCode};
+
+use crate::upstream::UpstreamFailure;
+use crate::{now_ms, AppState};
+/// Attribution fields shared by every usage row written from the proxy.
+pub(super) struct RecordContext<'a> {
+    pub(super) state: &'a AppState,
+    pub(super) target: &'a ProviderTarget,
+    pub(super) requested_model: &'a str,
+    pub(super) agent: Option<&'a str>,
+    pub(super) account: Option<&'a str>,
+    pub(super) security: Option<SecurityRecord>,
+}
+
+pub(super) async fn record_blocked(
+    ctx: RecordContext<'_>,
+    stream: bool,
+    message: &str,
+    security: &SecurityRecord,
+) {
+    let RecordContext {
+        state,
+        target,
+        requested_model,
+        agent,
+        ..
+    } = ctx;
+    let record = UsageRecord {
+        timestamp_ms: now_ms(),
+        provider_id: target.provider.id.clone(),
+        model: requested_model.to_string(),
+        upstream_model: target.upstream_model.clone(),
+        stream,
+        status: StatusCode::FORBIDDEN.as_u16(),
+        duration_ms: 0,
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        total_tokens: 0,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        error: Some(message.to_string()),
+        agent: agent.map(str::to_string),
+        account: None,
+        first_token_ms: None,
+        security: Some(security.clone()),
+    };
+    if let Err(err) = state.inner.usage_store.append(&record).await {
+        tracing::warn!(%err, "failed to persist blocked usage record");
+    }
+}
+
+pub(super) async fn record_success(
+    ctx: RecordContext<'_>,
+    started: Instant,
+    usage: antx_core::ir::Usage,
+) {
+    let RecordContext {
+        state,
+        target,
+        requested_model,
+        agent,
+        account,
+        security,
+    } = ctx;
+    let record = UsageRecord {
+        timestamp_ms: now_ms(),
+        provider_id: target.provider.id.clone(),
+        model: requested_model.to_string(),
+        upstream_model: target.upstream_model.clone(),
+        stream: false,
+        status: StatusCode::OK.as_u16(),
+        duration_ms: started.elapsed().as_millis() as u64,
+        prompt_tokens: usage.prompt_tokens,
+        completion_tokens: usage.completion_tokens,
+        total_tokens: usage.total_tokens,
+        cache_read_tokens: usage.cache_read_tokens,
+        cache_write_tokens: usage.cache_write_tokens,
+        error: None,
+        agent: agent.map(str::to_string),
+        account: account.map(str::to_string),
+        first_token_ms: None,
+        security,
+    };
+    if let Err(err) = state.inner.usage_store.append(&record).await {
+        tracing::warn!(%err, "failed to persist usage record");
+    }
+}
+
+pub(super) async fn record_failure(
+    ctx: RecordContext<'_>,
+    started: Instant,
+    stream: bool,
+    failure: &UpstreamFailure,
+) {
+    let RecordContext {
+        state,
+        target,
+        requested_model,
+        agent,
+        account,
+        security,
+    } = ctx;
+    tracing::warn!(provider = %target.provider.id, error = %failure.summary(), "upstream attempt failed");
+    let record = UsageRecord {
+        timestamp_ms: now_ms(),
+        provider_id: target.provider.id.clone(),
+        model: requested_model.to_string(),
+        upstream_model: target.upstream_model.clone(),
+        stream,
+        status: failure.raw_status(),
+        duration_ms: started.elapsed().as_millis() as u64,
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        total_tokens: 0,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        error: Some(failure.error_message()),
+        agent: agent.map(str::to_string),
+        account: account.map(str::to_string),
+        first_token_ms: None,
+        security,
+    };
+    if let Err(err) = state.inner.usage_store.append(&record).await {
+        tracing::warn!(%err, "failed to persist failure usage record");
+    }
+}
+
+/// 从请求头识别调用方 Agent，写入请求记录供用量页展示。
+pub(super) fn detect_agent(headers: &HeaderMap) -> Option<String> {
+    let ua = headers
+        .get(header::USER_AGENT)?
+        .to_str()
+        .ok()?
+        .to_ascii_lowercase();
+    let rules: [(&str, &str); 10] = [
+        ("claude-cli", "Claude Code"),
+        ("claude-code", "Claude Code"),
+        ("codex", "Codex"),
+        ("gemini-cli", "Gemini CLI"),
+        ("gemini", "Gemini CLI"),
+        ("qoder", "Qoder"),
+        ("zcode", "ZCode"),
+        ("workbuddy", "WorkBuddy"),
+        ("pi-coding-agent", "Pi"),
+        ("opencode", "OpenCode"),
+    ];
+    rules
+        .iter()
+        .find(|(needle, _)| ua.contains(needle))
+        .map(|(_, name)| (*name).to_string())
+}
+
+pub(super) fn subscription_account_label(account: &antx_config::AccountConfig) -> String {
+    account
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            let label = account.label.trim();
+            (!label.is_empty()).then(|| label.to_string())
+        })
+        .unwrap_or_else(|| account.id.clone())
+}
+
+pub(super) fn api_key_account_label(
+    state: &AppState,
+    provider_id: &str,
+    key: &str,
+    key_number: usize,
+) -> Option<String> {
+    if key.is_empty() {
+        return None;
+    }
+    if provider_id.starts_with("plugin-") {
+        let catalog = state.inner.plugins.providers().catalog();
+        for provider in &catalog.providers {
+            let prefix = format!("plugin-{}-", provider.id);
+            if !provider_id.starts_with(&prefix) {
+                continue;
+            }
+            if let Some(account) = provider.accounts.iter().find(|account| account.key == key) {
+                let label = [
+                    account.label.trim(),
+                    account.account_id.trim(),
+                    account.key.trim(),
+                ]
+                .into_iter()
+                .find(|value| !value.is_empty());
+                if let Some(label) = label {
+                    return Some(label.to_string());
+                }
+            }
+        }
+    }
+    Some(format!("密钥 #{key_number}"))
+}
