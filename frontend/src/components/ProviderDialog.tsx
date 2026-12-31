@@ -351,17 +351,8 @@ export function ProviderDialog({
       }
       urls[provider.protocol] = provider.baseUrl || urls[provider.protocol] || ''
       setBaseUrls(urls)
-      const primaryUrl = urls[provider.protocol] ?? ''
-      const touched = emptyTouchedUrls()
-      touched[provider.protocol] = Boolean(primaryUrl.trim())
-      for (const key of PROTOCOL_ORDER) {
-        if (key === provider.protocol) continue
-        const value = (urls[key] ?? '').trim()
-        touched[key] =
-          Boolean(value) &&
-          (!primaryUrl.trim() || value !== baseUrlForProtocol(primaryUrl, key))
-      }
-      urlTouchedRef.current = touched
+      // 已有供应商各协议地址独立保存，不再自动填充
+      urlTouchedRef.current = { openai: true, responses: true, anthropic: true, gemini: true }
       setSelectedModels(cleanModelIds(provider.modelNames ?? []))
       const drafts: Record<string, ModelSettingsDraft> = {}
       for (const [modelId, settings] of Object.entries(provider.modelSettings ?? {})) {
@@ -1237,7 +1228,7 @@ export function ProviderDialog({
                       Base URL
                     </span>
                     <HelpTip
-                      text={`填写任一协议的地址会自动填充其他协议，也可分别修改。${protocolMeta.hint}`}
+                      text={`新建供应商时填写任一协议的地址会自动填充其他协议，也可分别修改；已有供应商各协议独立保存。${protocolMeta.hint}`}
                       label="Base URL 说明"
                     />
                   </div>
@@ -1264,6 +1255,7 @@ export function ProviderDialog({
                             aria-pressed={active}
                             onClick={() => {
                               if (
+                                !provider &&
                                 protocol !== value &&
                                 !urlTouchedRef.current[value] &&
                                 activeUrl.trim()
@@ -1294,13 +1286,15 @@ export function ProviderDialog({
                         value={activeUrl}
                         onChange={(event) => {
                           const value = event.target.value
-                          urlTouchedRef.current = {
-                            ...urlTouchedRef.current,
-                            [protocol]: value.trim() !== '',
+                          if (!provider) {
+                            urlTouchedRef.current = {
+                              ...urlTouchedRef.current,
+                              [protocol]: value.trim() !== '',
+                            }
                           }
                           setBaseUrls((prev) => {
                             const next = { ...prev, [protocol]: value }
-                            if (!value.trim()) return next
+                            if (provider || !value.trim()) return next
                             for (const target of PROTOCOL_ORDER) {
                               if (target === protocol) continue
                               if (!urlTouchedRef.current[target]) {
