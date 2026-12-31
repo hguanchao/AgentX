@@ -294,9 +294,16 @@ export function ProviderDialog({
   const [modelFilter, setModelFilter] = useState('')
   const [manualModel, setManualModel] = useState('')
   const [fetching, setFetching] = useState(false)
-  const [testing, setTesting] = useState(false)
   const [detecting, setDetecting] = useState(false)
   const [testStates, setTestStates] = useState<Record<string, TestState>>({})
+  const activeTestsRef = useRef<Set<string>>(new Set())
+  const testing = useMemo(
+    () => Object.values(testStates).some((item) => item.state === 'testing'),
+    [testStates],
+  )
+  const allSelectedTesting =
+    selectedModels.length > 0 &&
+    selectedModels.every((id) => testStates[id]?.state === 'testing')
   const [newKeys, setNewKeys] = useState<DraftKey[]>([])
   const [removedKeyIndexes, setRemovedKeyIndexes] = useState<number[]>([])
   const [addKeyOpen, setAddKeyOpen] = useState(false)
@@ -401,8 +408,8 @@ export function ProviderDialog({
     setModelFilter('')
     setManualModel('')
     setFetching(false)
-    setTesting(false)
     setDetecting(false)
+    activeTestsRef.current.clear()
     setTestStates({})
     setNewKeys([])
     setRemovedKeyIndexes([])
@@ -621,10 +628,18 @@ export function ProviderDialog({
   }
 
   const runModelTests = async (targets: string[], single: boolean) => {
-    if (testing || detecting) return
-    const models = cleanModelIds(targets)
-    if (models.length === 0) {
+    if (detecting) return
+    const requested = cleanModelIds(targets)
+    if (requested.length === 0) {
       showToast('warn', '请先选择至少一个模型')
+      return
+    }
+    const models = requested.filter((id) => !activeTestsRef.current.has(id))
+    if (models.length === 0) {
+      showToast(
+        'info',
+        single && requested[0] ? `模型 ${requested[0]} 正在测试中` : '所选模型正在测试中',
+      )
       return
     }
     if (models.length > TEST_LIMIT) {
@@ -643,7 +658,7 @@ export function ProviderDialog({
     }
     const extras = extrasResult.value
 
-    setTesting(true)
+    for (const id of models) activeTestsRef.current.add(id)
     setTestStates((prev) => {
       const next = { ...prev }
       for (const id of models) next[id] = { state: 'testing' }
@@ -678,10 +693,11 @@ export function ProviderDialog({
         const message = errorText(err)
         failures.push({ model: id, error: message })
         setTestStates((prev) => ({ ...prev, [id]: { state: 'fail', error: message } }))
+      } finally {
+        activeTestsRef.current.delete(id)
       }
     })
 
-    setTesting(false)
     if (single) {
       const model = models[0] ?? ''
       const failure = failures[0]
@@ -1484,14 +1500,14 @@ export function ProviderDialog({
                         type="button"
                         className={`${styles.btn} ${styles.btnChip}`}
                         onClick={() => void runModelTests(selectedModels, false)}
-                        disabled={testing || fetching || detecting}
+                        disabled={fetching || detecting || allSelectedTesting}
                       >
-                        {testing ? (
+                        {allSelectedTesting ? (
                           <LoaderCircle size={13} className={styles.spin} aria-hidden="true" />
                         ) : (
                           <Activity size={13} aria-hidden="true" />
                         )}
-                        {testing ? '测试中…' : '测试模型'}
+                        {allSelectedTesting ? '测试中…' : '测试模型'}
                       </button>
                     </div>
                   ) : null}
@@ -1835,7 +1851,7 @@ export function ProviderDialog({
               x={contextMenu.x}
               y={contextMenu.y}
               modelId={contextMenu.modelId}
-              testing={testing}
+              testing={testStates[contextMenu.modelId]?.state === 'testing'}
               canTest={!isSubscription}
               onClose={closeContextMenu}
               onTest={() => {
