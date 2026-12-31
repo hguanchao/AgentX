@@ -43,6 +43,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/providers/test", post(providers::test_provider_model))
         .route("/api/providers/detect", post(providers::detect_provider))
+        .route("/api/providers/reorder", post(providers::reorder_providers))
         .route(
             "/api/providers/{id}",
             get(providers::get_provider)
@@ -389,7 +390,12 @@ fn build_agent_model(
     let reasoning_efforts = if !settings.reasoning_efforts.is_empty() {
         settings.reasoning_efforts
     } else if capabilities.iter().any(|item| item == "reasoning") {
-        vec!["low".to_string(), "medium".to_string(), "high".to_string()]
+        vec![
+            "low".to_string(),
+            "medium".to_string(),
+            "high".to_string(),
+            "max".to_string(),
+        ]
     } else {
         Vec::new()
     };
@@ -537,12 +543,18 @@ mod tests {
         assert_eq!(plain.max_output, Some(128000));
         assert_eq!(plain.input_types, vec!["text", "image"]);
         assert_eq!(plain.capabilities, vec!["tools", "reasoning"]);
-        assert_eq!(plain.reasoning_efforts, vec!["low", "medium", "high"]);
+        assert_eq!(
+            plain.reasoning_efforts,
+            vec!["low", "medium", "high", "max"]
+        );
 
         // 别名解析到目标模型的配置与推导结果
         let alias = &merged[1];
         assert_eq!(alias.context_window, Some(922000));
-        assert_eq!(alias.reasoning_efforts, vec!["low", "medium", "high"]);
+        assert_eq!(
+            alias.reasoning_efforts,
+            vec!["low", "medium", "high", "max"]
+        );
 
         // 未配置模型设置时按模型名推导
         let plugin = &merged[2];

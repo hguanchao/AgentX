@@ -278,6 +278,31 @@ pub(crate) fn ordered_models(models: &[AgentModel], selected: &str) -> Vec<Agent
         model.id = trimmed;
         out.push(model);
     };
+    for model in models {
+        push(&mut out, model.clone());
+    }
+    let selected = selected.trim();
+    if !selected.is_empty() {
+        push(&mut out, AgentModel::simple(selected));
+    }
+    out
+}
+
+/// Selected model first, then the rest in the given order (for agents that encode
+/// the active model by position, such as ZCode and WorkBuddy).
+pub(crate) fn ordered_models_selected_first(
+    models: &[AgentModel],
+    selected: &str,
+) -> Vec<AgentModel> {
+    let mut out: Vec<AgentModel> = Vec::new();
+    let push = |out: &mut Vec<AgentModel>, mut model: AgentModel| {
+        let trimmed = model.id.trim().to_string();
+        if trimmed.is_empty() || out.iter().any(|item| item.id == trimmed) {
+            return;
+        }
+        model.id = trimmed;
+        out.push(model);
+    };
     let selected = selected.trim();
     match models.iter().find(|item| item.id.trim() == selected) {
         Some(found) => push(&mut out, found.clone()),
@@ -735,8 +760,13 @@ mod tests {
         assert_eq!(switched.model.as_deref(), Some("deepseek-chat"));
         let models_json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&models_path).unwrap()).unwrap();
+        // 切换模型不再改变模型目录顺序，仍按传入的供应商顺序排列
         assert_eq!(
             models_json["providers"]["agentx"]["models"][0]["id"],
+            "alias-model"
+        );
+        assert_eq!(
+            models_json["providers"]["agentx"]["models"][1]["id"],
             "deepseek-chat"
         );
 
@@ -891,6 +921,7 @@ mod tests {
         assert_eq!(switched.model.as_deref(), Some("deepseek-chat"));
         let rules_json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&provider_config).unwrap()).unwrap();
+        // ZCode 用顺序表示当前模型：选中的模型排在首位
         assert_eq!(
             rules_json["config"]["providerConfigRules"]["providerRules"][0]["config"]["modelOrder"]
                 [0],
@@ -940,6 +971,7 @@ mod tests {
         let list = entries.as_array().unwrap();
         assert_eq!(list.len(), 3);
         assert_eq!(list[0]["id"], "local/llama");
+        // WorkBuddy 用首个 AgentX 条目表示当前模型：选中的模型排在首位
         assert_eq!(list[1]["id"], "deepseek-chat");
         assert_eq!(list[2]["id"], "alias-model");
 

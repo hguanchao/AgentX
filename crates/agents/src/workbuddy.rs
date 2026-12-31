@@ -4,7 +4,8 @@ use serde_json::{json, Map, Value};
 
 use crate::fsutil::{read_optional, write_atomic};
 use crate::{
-    empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
+    empty_info, ordered_models_selected_first, trim_url, AgentContext, AgentError, AgentId,
+    AgentInfo, AgentModel,
 };
 
 const PROVIDER_VENDOR: &str = "agentx";
@@ -113,7 +114,7 @@ fn model_entry(model: &AgentModel, ctx: &AgentContext, url: &str) -> Value {
         "supportsReasoning": reasoning,
     });
     if reasoning {
-        let mut efforts: Vec<&str> = ["low", "medium", "high"]
+        let mut efforts: Vec<&str> = ["low", "medium", "high", "max"]
             .into_iter()
             .filter(|level| {
                 model
@@ -123,7 +124,7 @@ fn model_entry(model: &AgentModel, ctx: &AgentContext, url: &str) -> Value {
             })
             .collect();
         if efforts.is_empty() {
-            efforts = vec!["low", "medium", "high"];
+            efforts = vec!["low", "medium", "high", "max"];
         }
         let default_effort = if efforts.contains(&"medium") {
             "medium"
@@ -151,7 +152,7 @@ pub(crate) fn apply(
     if model.is_empty() {
         return Err(AgentError::InvalidModel);
     }
-    let ordered = ordered_models(models, model);
+    let ordered = ordered_models_selected_first(models, model);
     let ids: Vec<String> = ordered.iter().map(|item| item.id.clone()).collect();
     let path = models_path(ctx);
     let (entries, rest) = read_doc(&path)?;

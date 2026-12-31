@@ -1,5 +1,6 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, DragEvent } from 'react'
 import type { PublicProvider } from '@/api/client'
+import { GripVertical } from 'lucide-react'
 import { ClaudeLogo, CodexLogo } from '@/components/BrandLogos'
 import { Toggle } from '@/components/Toggle'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
@@ -11,6 +12,14 @@ interface ProviderCardProps {
   index: number
   onToggle: (id: string) => void
   onEdit: (id: string) => void
+  reorderEnabled?: boolean
+  dragging?: boolean
+  dropEdge?: 'before' | 'after' | null
+  onDragStart?: (event: DragEvent<HTMLElement>) => void
+  onDragOver?: (event: DragEvent<HTMLElement>) => void
+  onDragLeave?: (event: DragEvent<HTMLElement>) => void
+  onDrop?: (event: DragEvent<HTMLElement>) => void
+  onDragEnd?: () => void
 }
 
 export function ProviderCard({
@@ -18,6 +27,14 @@ export function ProviderCard({
   index,
   onToggle,
   onEdit,
+  reorderEnabled = false,
+  dragging = false,
+  dropEdge = null,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
 }: ProviderCardProps) {
   const style: CSSProperties = { animationDelay: `${Math.min(index, 6) * 30}ms` }
   const modelPreview = provider.modelNames.slice(0, 3).join('、')
@@ -49,6 +66,15 @@ export function ProviderCard({
       className={`anim ${styles.row}`}
       style={style}
       data-enabled={provider.enabled}
+      data-draggable={reorderEnabled ? 'true' : undefined}
+      data-dragging={dragging ? 'true' : undefined}
+      data-drop-edge={dropEdge ?? undefined}
+      draggable={reorderEnabled}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
       tabIndex={0}
       onClick={() => onEdit(provider.id)}
       onKeyDown={(event) => {
@@ -59,6 +85,16 @@ export function ProviderCard({
         }
       }}
     >
+      {reorderEnabled ? (
+        <span
+          className={styles.grip}
+          title="拖拽调整顺序"
+          aria-hidden="true"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <GripVertical size={15} strokeWidth={1.8} />
+        </span>
+      ) : null}
       <div
         className={styles.avatar}
         style={

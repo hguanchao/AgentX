@@ -4,7 +4,8 @@ use serde_json::{json, Map, Value};
 
 use crate::json_file::{read_object, write_object};
 use crate::{
-    empty_info, ordered_models, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
+    empty_info, ordered_models_selected_first, trim_url, AgentContext, AgentError, AgentId,
+    AgentInfo, AgentModel,
 };
 
 const PROVIDER_ID: &str = "agentx";
@@ -154,7 +155,7 @@ fn reasoning_levels(model: &AgentModel) -> Vec<&'static str> {
         })
         .collect();
     if levels.is_empty() && model.has_capability("reasoning") {
-        levels.extend(["low", "medium", "high"]);
+        levels.extend(["low", "medium", "high", "max"]);
     }
     levels
 }
@@ -239,7 +240,7 @@ pub(crate) fn apply(
     if model.is_empty() {
         return Err(AgentError::InvalidModel);
     }
-    let ordered = ordered_models(models, model);
+    let ordered = ordered_models_selected_first(models, model);
 
     let mut config = read_object(&config_path(ctx), "ZCode config.json")?;
     {

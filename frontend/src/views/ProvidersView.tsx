@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { DragEvent } from 'react'
 import { Boxes, Plus, Search, X } from 'lucide-react'
 import {
+  reorderProviders,
   type PluginProviderInfo,
   type PluginProvidersCatalog,
   type PublicProvider,
@@ -9,6 +11,8 @@ import { PluginProviderCard } from '@/components/PluginProviderCard'
 import { PluginProvidersSection } from '@/components/PluginProvidersSection'
 import { ProviderCard } from '@/components/ProviderCard'
 import { SubscriptionAccountsSection } from '@/components/SubscriptionAccountsSection'
+import { useToast } from '@/components/Toast'
+import { errorText } from '@/utils/errors'
 import { loadMarketPluginIcons, providerIconValue } from '@/utils/pluginIcons'
 import styles from './ProvidersView.module.css'
 
@@ -43,6 +47,10 @@ export function ProvidersView({
   const [pluginCatalog, setPluginCatalog] = useState<PluginProvidersCatalog | null>(null)
   const [pluginDialogId, setPluginDialogId] = useState<string | null>(null)
   const [marketIcons, setMarketIcons] = useState<Record<string, string>>({})
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null)
+  const [reordering, setReordering] = useState(false)
+  const { showToast } = useToast()
 
   useEffect(() => {
     let cancelled = false
@@ -126,6 +134,64 @@ export function ProvidersView({
   const clearFilters = () => {
     setQuery('')
     setStatus('all')
+  }
+
+  const canReorder = status === 'all' && keyword === '' && providers.length > 1 && !reordering
+
+  const handleDragStart = (event: DragEvent<HTMLElement>, id: string) => {
+    if (!canReorder) return
+    setDragId(id)
+    setDropTarget(null)
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', id)
+  }
+
+  const handleDragOver = (event: DragEvent<HTMLElement>, id: string) => {
+    if (!dragId || dragId === id) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    const rect = event.currentTarget.getBoundingClientRect()
+    const after = event.clientY > rect.top + rect.height / 2
+    setDropTarget((prev) => (prev?.id === id && prev.after === after ? prev : { id, after }))
+  }
+
+  const handleDragLeave = (event: DragEvent<HTMLElement>, id: string) => {
+    const related = event.relatedTarget
+    if (related instanceof Node && event.currentTarget.contains(related)) return
+    setDropTarget((prev) => (prev?.id === id ? null : prev))
+  }
+
+  const endDrag = () => {
+    setDragId(null)
+    setDropTarget(null)
+  }
+
+  const handleDrop = async (event: DragEvent<HTMLElement>, targetId: string) => {
+    event.preventDefault()
+    const sourceId = dragId
+    const edge = dropTarget?.id === targetId ? dropTarget.after : null
+    endDrag()
+    if (!sourceId || sourceId === targetId) return
+    const ids = providers.map((provider) => provider.id)
+    const from = ids.indexOf(sourceId)
+    const targetIndex = ids.indexOf(targetId)
+    if (from < 0 || targetIndex < 0) return
+    const remaining = ids.filter((id) => id !== sourceId)
+    let insertAt = targetIndex + (edge === true ? 1 : 0)
+    if (from < targetIndex) insertAt -= 1
+    insertAt = Math.max(0, Math.min(remaining.length, insertAt))
+    remaining.splice(insertAt, 0, sourceId)
+    if (remaining.every((id, index) => id === ids[index])) return
+    setReordering(true)
+    try {
+      await reorderProviders(remaining)
+      await onChanged()
+      showToast('success', '供应商顺序已保存')
+    } catch (err) {
+      showToast('error', `供应商排序保存失败：${errorText(err)}`)
+    } finally {
+      setReordering(false)
+    }
   }
 
   const hasProviders = totalProviders > 0
@@ -219,6 +285,20 @@ export function ProvidersView({
                   index={index}
                   onToggle={onToggle}
                   onEdit={onEdit}
+                  reorderEnabled={canReorder}
+                  dragging={dragId === provider.id}
+                  dropEdge={
+                    dropTarget?.id === provider.id
+                      ? dropTarget.after
+                        ? 'after'
+                        : 'before'
+                      : null
+                  }
+                  onDragStart={(event) => handleDragStart(event, provider.id)}
+                  onDragOver={(event) => handleDragOver(event, provider.id)}
+                  onDragLeave={(event) => handleDragLeave(event, provider.id)}
+                  onDrop={(event) => void handleDrop(event, provider.id)}
+                  onDragEnd={endDrag}
                 />
               ))}
               {filteredPlugins.map((provider, index) => (

@@ -502,6 +502,13 @@ export function createProvider(input: CreateProviderInput): Promise<PublicProvid
   })
 }
 
+export function reorderProviders(ids: string[]): Promise<PublicProvider[]> {
+  return apiFetch<PublicProvider[]>('/api/providers/reorder', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  })
+}
+
 export function updateProvider(id: string, input: UpdateProviderInput): Promise<PublicProvider> {
   return apiFetch<PublicProvider>(`/api/providers/${encodeURIComponent(id)}`, {
     method: 'PUT',

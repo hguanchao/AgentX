@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use agentx_auth::SubscriptionKind;
 use agentx_config::{
@@ -137,6 +137,7 @@ pub(super) async fn create_provider(
     let public = provider.to_public();
     cfg.providers.push(provider);
     state.persist_config(cfg).await?;
+    super::agents::resync_connected_agents(&state).await;
     Ok((StatusCode::CREATED, Json(public)).into_response())
 }
 
@@ -272,6 +273,7 @@ pub(super) async fn update_provider(
 
     let public = provider.to_public();
     state.persist_config(cfg).await?;
+    super::agents::resync_connected_agents(&state).await;
     if public.id != id {
         state.inner.favicons.remove(&id).await;
     }
@@ -296,6 +298,45 @@ pub(super) async fn set_provider_enabled(
     provider.enabled = patch.enabled;
     let public = provider.to_public();
     state.persist_config(cfg).await?;
+    super::agents::resync_connected_agents(&state).await;
+    Ok(Json(public))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ProviderOrderInput {
+    ids: Vec<String>,
+}
+
+/// Persists the provider display order (which also drives agent model catalog order).
+pub(super) async fn reorder_providers(
+    State(state): State<AppState>,
+    Json(input): Json<ProviderOrderInput>,
+) -> Result<Json<Vec<PublicProvider>>, ApiError> {
+    let mut cfg = state.config_snapshot().await;
+    if input.ids.len() != cfg.providers.len() {
+        return Err(ApiError::bad_request(
+            "供应商排序列表与现有供应商数量不一致",
+        ));
+    }
+    let mut remaining = cfg.providers.clone();
+    let mut ordered = Vec::with_capacity(remaining.len());
+    let mut seen = HashSet::new();
+    for id in &input.ids {
+        if !seen.insert(id.as_str()) {
+            return Err(ApiError::bad_request(format!(
+                "供应商「{id}」在排序列表中重复"
+            )));
+        }
+        let Some(index) = remaining.iter().position(|provider| provider.id == *id) else {
+            return Err(ApiError::bad_request(format!("未找到供应商「{id}」")));
+        };
+        ordered.push(remaining.remove(index));
+    }
+    let public: Vec<PublicProvider> = ordered.iter().map(ProviderConfig::to_public).collect();
+    cfg.providers = ordered;
+    state.persist_config(cfg).await?;
+    super::agents::resync_connected_agents(&state).await;
     Ok(Json(public))
 }
 
@@ -364,6 +405,7 @@ pub(super) async fn delete_provider(
     };
     cfg.providers.retain(|p| p.id != id);
     state.persist_config(cfg).await?;
+    super::agents::resync_connected_agents(&state).await;
     subscription::remove_provider_credentials(&state, &removed);
     state.inner.favicons.remove(&removed.id).await;
     Ok(StatusCode::NO_CONTENT)

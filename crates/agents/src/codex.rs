@@ -94,8 +94,13 @@ fn reasoning_levels(model: &AgentModel) -> Vec<ReasoningLevel> {
         })
         .collect();
     if levels.is_empty() {
-        // 未配置或非推理模型沿用基础三档，保持 Codex 模型目录兼容
-        levels.extend(REASONING_LEVELS[..3].iter().copied());
+        // 未配置或非推理模型沿用基础档位（含最高），保持 Codex 模型目录兼容
+        levels.extend(
+            REASONING_LEVELS
+                .iter()
+                .copied()
+                .filter(|(effort, _)| *effort != "xhigh"),
+        );
     }
     levels
         .into_iter()

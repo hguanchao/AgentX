@@ -108,7 +108,7 @@ fn model_entry(model: &AgentModel) -> Value {
         }
     }
     if levels.is_empty() && model.has_capability("reasoning") {
-        levels.extend(["low", "medium", "high"]);
+        levels.extend(["low", "medium", "high", "max"]);
     }
     if !levels.is_empty() {
         capabilities.insert(

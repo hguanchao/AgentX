@@ -101,7 +101,7 @@ function inferredModelDefaults(
   return {
     inputTypes: vision ? ['text', 'image'] : ['text'],
     capabilities: reasoning ? ['tools', 'reasoning'] : ['tools'],
-    reasoningEfforts: reasoning ? ['low', 'medium', 'high'] : [],
+    reasoningEfforts: reasoning ? ['low', 'medium', 'high', 'max'] : [],
   }
 }
 

@@ -63,6 +63,26 @@ pub(super) async fn list_agents(State(state): State<AppState>) -> Json<Vec<Agent
     Json(agentx_agents::list_agents(&ctx))
 }
 
+/// Rebuilds model catalogs of already-connected agents after providers change
+/// (order, models, metadata) so their pickers stay in sync with AgentX.
+pub(super) async fn resync_connected_agents(state: &AppState) {
+    let cfg = state.config_snapshot().await;
+    let models = enabled_agent_models_with_plugins(state, &cfg).await;
+    let ctx = agent_context(state, &cfg).await;
+    for agent in agentx_agents::list_agents(&ctx) {
+        if !agent.connected {
+            continue;
+        }
+        let Some(model) = agent.model.as_deref() else {
+            continue;
+        };
+        if let Err(err) = agentx_agents::connect_agent_with_catalog(&ctx, &agent.id, model, &models)
+        {
+            tracing::warn!(agent = %agent.id, error = %err, "failed to resync connected agent catalog");
+        }
+    }
+}
+
 pub(super) async fn connect_agent(
     State(state): State<AppState>,
     Path(id): Path<String>,
