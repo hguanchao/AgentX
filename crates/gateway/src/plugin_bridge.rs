@@ -11,11 +11,11 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use agentx_config::{ModelSettings, ProviderConfig, MODEL_REASONING_EFFORTS};
+use agentx_config::{AppConfig, ModelSettings, ProviderConfig, MODEL_REASONING_EFFORTS};
 use agentx_core::Protocol;
 use agentx_plugins::provider::{
-    model_protocol, npm_base, HostMessage, PluginProtocol, ProviderHost, ProviderModelSettings,
-    ProviderModelView, ProviderView,
+    model_protocol, npm_base, HostMessage, PluginProtocol, ProviderCatalog, ProviderHost,
+    ProviderModelSettings, ProviderModelView, ProviderView,
 };
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
@@ -168,13 +168,12 @@ fn plugin_model_settings(
 }
 
 /// Virtual providers for every provider plugin currently loaded, ready to be
-/// appended to `AppConfig::providers` for routing and model listing.
-pub(crate) async fn virtual_providers(state: &AppState) -> Vec<ProviderConfig> {
-    let catalog = state.inner.plugins.providers().catalog();
-    if catalog.state != "ready" || catalog.providers.is_empty() {
-        return Vec::new();
-    }
-    let cfg = state.config_snapshot().await;
+/// appended to `AppConfig::providers` for routing and model listing. Reuses
+/// the caller's config snapshot and borrows the plugin catalog without cloning.
+pub(crate) async fn virtual_providers_with_config(
+    state: &AppState,
+    cfg: &AppConfig,
+) -> Vec<ProviderConfig> {
     let runtime = state.runtime_snapshot().await;
     let (bind, port) = match runtime {
         Some(runtime) => (runtime.bind, runtime.port),
@@ -184,8 +183,21 @@ pub(crate) async fn virtual_providers(state: &AppState) -> Vec<ProviderConfig> {
         return Vec::new();
     }
     let host = loopback_host(&bind);
-    let token = state.inner.bridge_token.as_str();
-    let root = format!("http://{host}:{port}{BRIDGE_PREFIX}/{token}");
+    let root = format!(
+        "http://{host}:{port}{BRIDGE_PREFIX}/{}",
+        state.inner.bridge_token
+    );
+    state
+        .inner
+        .plugins
+        .providers()
+        .with_catalog(|catalog| build_virtual_providers(catalog, &root))
+}
+
+fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<ProviderConfig> {
+    if catalog.state != "ready" || catalog.providers.is_empty() {
+        return Vec::new();
+    }
 
     let mut out = Vec::new();
     for provider in &catalog.providers {

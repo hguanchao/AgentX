@@ -56,6 +56,10 @@ struct BuiltinRule {
     validator: Validator,
 }
 
+/// Cap the placeholder -> original value map so long-running processes with
+/// security masking enabled do not grow memory without bound.
+const MAX_PLACEHOLDER_VALUES: usize = 8192;
+
 fn placeholder_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"\{\{[A-Z][A-Z0-9_]{1,24}_[0-9a-f]{8}\}\}").unwrap())
@@ -212,10 +216,13 @@ impl SecurityEngine {
             digest[0], digest[1], digest[2], digest[3]
         );
         let placeholder = format!("{{{{{kind}_{hash}}}}}");
-        self.values
-            .lock()
-            .unwrap()
-            .insert(placeholder.clone(), value.to_string());
+        let mut values = self.values.lock().unwrap();
+        if values.len() >= MAX_PLACEHOLDER_VALUES && !values.contains_key(&placeholder) {
+            // Drop stale mappings rather than growing forever; active requests
+            // are bounded by this window as well.
+            values.clear();
+        }
+        values.insert(placeholder.clone(), value.to_string());
         placeholder
     }
 
@@ -245,6 +252,9 @@ impl SecurityEngine {
     pub fn restore_json_value(&self, value: &mut Value) -> bool {
         match value {
             Value::String(s) => {
+                if !s.contains("{{") {
+                    return false;
+                }
                 let next = self.restore_text(s);
                 if next != *s {
                     *s = next;
@@ -304,8 +314,9 @@ impl SecurityEngine {
                 message: format!("安全防护失败：{error}，请求未发送"),
             };
         }
+        let compiled = compile_custom_rules(config);
         let mut audit = AuditState::default();
-        walk_request(self, config, &mut audit, body, None);
+        walk_request(self, config, &compiled, &mut audit, body, None);
         if config.protect_code {
             let metrics = code_metrics(body, wire_bytes);
             if let Some(reason) = metrics.triggered(config) {
@@ -332,7 +343,8 @@ impl SecurityEngine {
             values: Mutex::new(HashMap::new()),
         };
         let mut audit = AuditState::default();
-        let out = inspect_text(&scratch, config, &mut audit, text, None);
+        let compiled = compile_custom_rules(config);
+        let out = inspect_text(&scratch, config, &compiled, &mut audit, text, None);
         (out, audit.record())
     }
 
@@ -537,23 +549,90 @@ fn allowlisted(allow: &[String], value: &str) -> bool {
         .any(|item| item.trim().eq_ignore_ascii_case(value.trim()))
 }
 
+struct CompiledSecurityRule {
+    kind: String,
+    prefix: Option<String>,
+    regex: Option<Regex>,
+}
+
+struct CompiledCustomRules {
+    words: Vec<Regex>,
+    rules: Vec<CompiledSecurityRule>,
+}
+
+/// Compiles custom words and regex rules once per request instead of once per
+/// string value in the request body.
+fn compile_custom_rules(config: &SecurityConfig) -> CompiledCustomRules {
+    let words = config
+        .custom_words
+        .iter()
+        .filter_map(|raw| {
+            let word = raw.trim();
+            if word.is_empty() {
+                return None;
+            }
+            let pattern = if config.words_whole {
+                format!(r"\b{}\b", regex::escape(word))
+            } else {
+                regex::escape(word)
+            };
+            RegexBuilder::new(&pattern)
+                .case_insensitive(config.words_any_case)
+                .build()
+                .ok()
+        })
+        .collect();
+    let rules = config
+        .custom_rules
+        .iter()
+        .filter_map(|rule| {
+            let kind = if rule.kind.trim().is_empty() {
+                "CUSTOM_RULE".to_string()
+            } else {
+                rule.kind.trim().to_string()
+            };
+            let prefix = rule.prefix.trim();
+            if !prefix.is_empty() {
+                return Some(CompiledSecurityRule {
+                    kind,
+                    prefix: Some(prefix.to_string()),
+                    regex: None,
+                });
+            }
+            let regex_text = rule.regex.trim();
+            if regex_text.is_empty() {
+                return None;
+            }
+            Regex::new(regex_text)
+                .ok()
+                .map(|regex| CompiledSecurityRule {
+                    kind,
+                    prefix: None,
+                    regex: Some(regex),
+                })
+        })
+        .collect();
+    CompiledCustomRules { words, rules }
+}
+
 fn walk_request(
     engine: &SecurityEngine,
     config: &SecurityConfig,
+    compiled: &CompiledCustomRules,
     audit: &mut AuditState,
     value: &mut Value,
     parent_key: Option<&str>,
 ) {
     match value {
         Value::String(text) => {
-            let next = inspect_string(engine, config, audit, text, parent_key);
+            let next = inspect_string(engine, config, compiled, audit, text, parent_key);
             if next != *text {
                 *text = next;
             }
         }
         Value::Array(items) => {
             for item in items {
-                walk_request(engine, config, audit, item, None);
+                walk_request(engine, config, compiled, audit, item, None);
             }
         }
         Value::Object(map) => {
@@ -577,7 +656,7 @@ fn walk_request(
                         }
                     }
                 }
-                walk_request(engine, config, audit, item, Some(key));
+                walk_request(engine, config, compiled, audit, item, Some(key));
             }
         }
         _ => {}
@@ -587,6 +666,7 @@ fn walk_request(
 fn inspect_string(
     engine: &SecurityEngine,
     config: &SecurityConfig,
+    compiled: &CompiledCustomRules,
     audit: &mut AuditState,
     text: &str,
     parent_key: Option<&str>,
@@ -610,7 +690,7 @@ fn inspect_string(
             }
         }
     }
-    inspect_text(engine, config, audit, text, parent_key)
+    inspect_text(engine, config, compiled, audit, text, parent_key)
 }
 
 #[derive(Clone)]
@@ -624,6 +704,7 @@ struct Finding {
 fn inspect_text(
     engine: &SecurityEngine,
     config: &SecurityConfig,
+    compiled: &CompiledCustomRules,
     audit: &mut AuditState,
     text: &str,
     _parent_key: Option<&str>,
@@ -661,41 +742,21 @@ fn inspect_text(
                 }
             }
         }
-        for word in &config.custom_words {
-            let word = word.trim();
-            if word.is_empty() {
-                continue;
-            }
-            let pattern = if config.words_whole {
-                format!(r"\b{}\b", regex::escape(word))
-            } else {
-                regex::escape(word)
-            };
-            if let Ok(re) = RegexBuilder::new(&pattern)
-                .case_insensitive(config.words_any_case)
-                .build()
-            {
-                for m in re.find_iter(text) {
-                    if !overlaps(&placeholder_spans, m.start(), m.end()) {
-                        findings.push(Finding {
-                            start: m.start(),
-                            end: m.end(),
-                            kind: "CUSTOM_WORD".to_string(),
-                            category: Category::Secrets,
-                        });
-                    }
+        for re in &compiled.words {
+            for m in re.find_iter(text) {
+                if !overlaps(&placeholder_spans, m.start(), m.end()) {
+                    findings.push(Finding {
+                        start: m.start(),
+                        end: m.end(),
+                        kind: "CUSTOM_WORD".to_string(),
+                        category: Category::Secrets,
+                    });
                 }
             }
         }
-        for rule in &config.custom_rules {
-            let kind = if rule.kind.trim().is_empty() {
-                "CUSTOM_RULE".to_string()
-            } else {
-                rule.kind.trim().to_string()
-            };
-            if !rule.prefix.trim().is_empty() {
-                let prefix = rule.prefix.trim();
-                for (start, _) in text.match_indices(prefix) {
+        for rule in &compiled.rules {
+            if let Some(prefix) = &rule.prefix {
+                for (start, _) in text.match_indices(prefix.as_str()) {
                     let mut end = start + prefix.len();
                     for ch in text[end..].chars() {
                         if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.') {
@@ -708,22 +769,20 @@ fn inspect_text(
                         findings.push(Finding {
                             start,
                             end,
-                            kind: kind.clone(),
+                            kind: rule.kind.clone(),
                             category: Category::Secrets,
                         });
                     }
                 }
-            } else if !rule.regex.trim().is_empty() {
-                if let Ok(re) = Regex::new(rule.regex.trim()) {
-                    for m in re.find_iter(text) {
-                        if !overlaps(&placeholder_spans, m.start(), m.end()) {
-                            findings.push(Finding {
-                                start: m.start(),
-                                end: m.end(),
-                                kind: kind.clone(),
-                                category: Category::Secrets,
-                            });
-                        }
+            } else if let Some(re) = &rule.regex {
+                for m in re.find_iter(text) {
+                    if !overlaps(&placeholder_spans, m.start(), m.end()) {
+                        findings.push(Finding {
+                            start: m.start(),
+                            end: m.end(),
+                            kind: rule.kind.clone(),
+                            category: Category::Secrets,
+                        });
                     }
                 }
             }
@@ -1038,6 +1097,11 @@ impl StreamRestorer {
         out
     }
 
+    /// Whether a channel still holds a split placeholder that needs more input.
+    fn has_pending(&self, channel: &str) -> bool {
+        self.pending.contains_key(channel)
+    }
+
     /// Restores placeholders in a JSON stream event, keeping a separate
     /// carry buffer per text/tool channel.
     pub fn restore_json_value(&mut self, value: &mut Value, prefix: &str) -> bool {
@@ -1048,7 +1112,11 @@ impl StreamRestorer {
         use agentx_core::ir::StreamEvent;
         match event {
             StreamEvent::TextDelta { index, text } => {
-                let next = self.feed(&format!("text:{index}"), text);
+                let channel = format!("text:{index}");
+                if !text.contains("{{") && !self.has_pending(&channel) {
+                    return false;
+                }
+                let next = self.feed(&channel, text);
                 if next != *text {
                     *text = next;
                     true
@@ -1057,7 +1125,11 @@ impl StreamRestorer {
                 }
             }
             StreamEvent::ToolArgsDelta { index, json } => {
-                let next = self.feed(&format!("tool:{index}"), json);
+                let channel = format!("tool:{index}");
+                if !json.contains("{{") && !self.has_pending(&channel) {
+                    return false;
+                }
+                let next = self.feed(&channel, json);
                 if next != *json {
                     *json = next;
                     true
@@ -1066,6 +1138,9 @@ impl StreamRestorer {
                 }
             }
             StreamEvent::Error { message } => {
+                if !message.contains("{{") {
+                    return false;
+                }
                 let next = self.engine.restore_text(message);
                 if next != *message {
                     *message = next;
@@ -1082,6 +1157,9 @@ impl StreamRestorer {
 fn restore_stream_json(restorer: &mut StreamRestorer, value: &mut Value, prefix: &str) -> bool {
     match value {
         Value::String(text) => {
+            if !text.contains("{{") && !restorer.has_pending(prefix) {
+                return false;
+            }
             let next = restorer.feed(prefix, text);
             if next != *text {
                 *text = next;

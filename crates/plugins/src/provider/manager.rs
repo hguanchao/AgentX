@@ -347,6 +347,17 @@ impl ProviderManager {
             .clone()
     }
 
+    /// Runs `f` against the current catalog without cloning it first. Keep the
+    /// closure short: the catalog read lock is held for its duration.
+    pub fn with_catalog<R>(&self, f: impl FnOnce(&ProviderCatalog) -> R) -> R {
+        let catalog = self
+            .inner
+            .catalog
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        f(&catalog)
+    }
+
     /// Whether the running host matches the provider plugins currently
     /// installed and enabled.
     pub fn is_current(&self, store: &PluginStore) -> bool {

@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,6 +18,9 @@ use serde_json::Value;
 const MAX_SESSIONS: usize = 2000;
 const MAX_DETAIL_MESSAGES: usize = 60;
 const MAX_MESSAGE_CHARS: usize = 4000;
+/// Session details only show the latest messages; huge transcripts (200 MB+)
+/// are read from an 8 MiB tail window instead of parsing the whole file.
+const DETAIL_TAIL_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SourceKind {
@@ -463,22 +466,30 @@ fn parse_codex_summary(path: &Path, archived: bool) -> Option<SessionInfo> {
     let mut models = Vec::new();
     let mut usage = SessionUsage::default();
 
-    for line in BufReader::new(file).lines() {
-        let Ok(line) = line else {
-            break;
+    let mut reader = BufReader::new(file);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(_) => break,
+        }
+        let Ok(line) = std::str::from_utf8(&buf) else {
+            continue;
         };
         if !line.trim_start().starts_with('{') {
             continue;
         }
-        let head = head_slice(&line, 260);
-        let kind = head_type(&line);
+        let head = head_slice(line, 260);
+        let kind = head_type(line);
         let is_meta = kind == Some("session_meta") || head.contains("\"type\":\"session_meta\"");
         let is_turn = kind == Some("turn_context") || head.contains("\"type\":\"turn_context\"");
         let is_token = head.contains("\"token_count\"");
         if !is_meta && !is_turn && !is_token {
             continue;
         }
-        let Ok(value) = serde_json::from_str::<Value>(&line) else {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
             continue;
         };
         let Some(payload) = value.get("payload") else {
@@ -569,9 +580,17 @@ fn parse_claude_summary(
     let mut usage = SessionUsage::default();
     let mut seen_usage_ids = HashSet::new();
 
-    for line in BufReader::new(file).lines() {
-        let Ok(line) = line else {
-            break;
+    let mut reader = BufReader::new(file);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(_) => break,
+        }
+        let Ok(line) = std::str::from_utf8(&buf) else {
+            continue;
         };
         let trimmed = line.trim_start();
         if !trimmed.starts_with('{') {
@@ -721,108 +740,171 @@ fn finish_messages(mut messages: Vec<SessionMessage>) -> (Vec<SessionMessage>, b
     (messages, truncated)
 }
 
-fn read_codex_messages(path: &Path) -> (Vec<SessionMessage>, bool) {
+/// Opens the file positioned at the last `DETAIL_TAIL_BYTES` (or the start for
+/// smaller files). Returns `true` when the beginning was skipped.
+/// Opens the file positioned at the last `DETAIL_TAIL_BYTES`, skipping the
+/// partial first line produced by seeking into the middle of a line.
+fn open_tail_reader(path: &Path) -> Option<BufReader<File>> {
+    let mut file = File::open(path).ok()?;
+    file.seek(SeekFrom::End(-(DETAIL_TAIL_BYTES as i64))).ok()?;
+    let mut reader = BufReader::new(file);
+    let mut discard = Vec::new();
+    if reader.read_until(b'\n', &mut discard).ok()? == 0 {
+        return None;
+    }
+    Some(reader)
+}
+
+fn read_codex_reader(mut reader: BufReader<File>) -> Vec<SessionMessage> {
     let mut messages = Vec::new();
-    let Ok(file) = File::open(path) else {
-        return (messages, false);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(_) => break,
+        }
+        if let Ok(line) = std::str::from_utf8(&buf) {
+            push_codex_message_line(line, &mut messages);
+        }
+    }
+    messages
+}
+
+fn read_claude_reader(mut reader: BufReader<File>) -> Vec<SessionMessage> {
+    let mut messages = Vec::new();
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(_) => break,
+        }
+        if let Ok(line) = std::str::from_utf8(&buf) {
+            push_claude_message_line(line, &mut messages);
+        }
+    }
+    messages
+}
+
+fn push_codex_message_line(line: &str, messages: &mut Vec<SessionMessage>) {
+    let trimmed = line.trim_start();
+    if !trimmed.starts_with('{') {
+        return;
+    }
+    let head = head_slice(trimmed, 260);
+    if !head.contains("\"response_item\"") || !head.contains("\"message\"") {
+        return;
+    }
+    let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
+        return;
     };
-    for line in BufReader::new(file).lines() {
-        let Ok(line) = line else {
-            break;
-        };
-        let trimmed = line.trim_start();
-        if !trimmed.starts_with('{') {
-            continue;
-        }
-        let head = head_slice(trimmed, 260);
-        if !head.contains("\"response_item\"") || !head.contains("\"message\"") {
-            continue;
-        }
-        let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
-            continue;
-        };
-        let Some(payload) = value.get("payload") else {
-            continue;
-        };
-        if payload.get("type").and_then(Value::as_str) != Some("message") {
-            continue;
-        }
-        let role = match payload.get("role").and_then(Value::as_str) {
-            Some("user") => "user",
-            Some("assistant") => "assistant",
-            _ => continue,
-        };
-        let Some(blocks) = payload.get("content").and_then(Value::as_array) else {
-            continue;
-        };
-        let mut text = String::new();
-        for block in blocks {
-            let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
-            if kind == "input_text" || kind == "output_text" || kind == "text" {
-                if let Some(part) = block.get("text").and_then(Value::as_str) {
-                    if !text.is_empty() {
-                        text.push('\n');
-                    }
-                    text.push_str(part);
+    let Some(payload) = value.get("payload") else {
+        return;
+    };
+    if payload.get("type").and_then(Value::as_str) != Some("message") {
+        return;
+    }
+    let role = match payload.get("role").and_then(Value::as_str) {
+        Some("user") => "user",
+        Some("assistant") => "assistant",
+        _ => return,
+    };
+    let Some(blocks) = payload.get("content").and_then(Value::as_array) else {
+        return;
+    };
+    let mut text = String::new();
+    for block in blocks {
+        let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
+        if kind == "input_text" || kind == "output_text" || kind == "text" {
+            if let Some(part) = block.get("text").and_then(Value::as_str) {
+                if !text.is_empty() {
+                    text.push('\n');
                 }
+                text.push_str(part);
             }
         }
-        let trimmed_text = text.trim();
-        if trimmed_text.starts_with("<environment_context")
-            || trimmed_text.starts_with("<permissions instructions")
-            || trimmed_text.starts_with("<collaboration_mode")
-            || trimmed_text.starts_with("<user_instructions")
-            || trimmed_text.starts_with("<INSTRUCTIONS>")
-            || trimmed_text.starts_with("<turn_aborted>")
-            || trimmed_text.starts_with("# AGENTS.md instructions")
-        {
-            continue;
-        }
-        push_message(&mut messages, role, trimmed_text);
     }
-    finish_messages(messages)
+    let trimmed_text = text.trim();
+    if trimmed_text.starts_with("<environment_context")
+        || trimmed_text.starts_with("<permissions instructions")
+        || trimmed_text.starts_with("<collaboration_mode")
+        || trimmed_text.starts_with("<user_instructions")
+        || trimmed_text.starts_with("<INSTRUCTIONS>")
+        || trimmed_text.starts_with("<turn_aborted>")
+        || trimmed_text.starts_with("# AGENTS.md instructions")
+    {
+        return;
+    }
+    push_message(messages, role, trimmed_text);
+}
+
+fn read_codex_messages(path: &Path) -> (Vec<SessionMessage>, bool) {
+    let Ok(file) = File::open(path) else {
+        return (Vec::new(), false);
+    };
+    let len = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+    if len > DETAIL_TAIL_BYTES {
+        if let Some(reader) = open_tail_reader(path) {
+            let tail = read_codex_reader(reader);
+            let (tail, _) = finish_messages(tail);
+            if tail.len() >= MAX_DETAIL_MESSAGES {
+                return (tail, true);
+            }
+        }
+    }
+    finish_messages(read_codex_reader(BufReader::new(file)))
+}
+
+fn push_claude_message_line(line: &str, messages: &mut Vec<SessionMessage>) {
+    let trimmed = line.trim_start();
+    if !trimmed.starts_with('{') {
+        return;
+    }
+    let Some(kind) = head_type(trimmed) else {
+        return;
+    };
+    if kind != "user" && kind != "assistant" {
+        return;
+    }
+    let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
+        return;
+    };
+    if value.get("isMeta").and_then(Value::as_bool) == Some(true)
+        || value.get("isSidechain").and_then(Value::as_bool) == Some(true)
+        || value.get("isCompactSummary").and_then(Value::as_bool) == Some(true)
+    {
+        return;
+    }
+    let Some(message) = value.get("message") else {
+        return;
+    };
+    let text = claude_text(message);
+    let role = if kind == "assistant" {
+        "assistant"
+    } else {
+        "user"
+    };
+    push_message(messages, role, &text);
 }
 
 fn read_claude_messages(path: &Path) -> (Vec<SessionMessage>, bool) {
-    let mut messages = Vec::new();
     let Ok(file) = File::open(path) else {
-        return (messages, false);
+        return (Vec::new(), false);
     };
-    for line in BufReader::new(file).lines() {
-        let Ok(line) = line else {
-            break;
-        };
-        let trimmed = line.trim_start();
-        if !trimmed.starts_with('{') {
-            continue;
+    let len = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+    if len > DETAIL_TAIL_BYTES {
+        if let Some(reader) = open_tail_reader(path) {
+            let tail = read_claude_reader(reader);
+            let (tail, _) = finish_messages(tail);
+            if tail.len() >= MAX_DETAIL_MESSAGES {
+                return (tail, true);
+            }
         }
-        let Some(kind) = head_type(trimmed) else {
-            continue;
-        };
-        if kind != "user" && kind != "assistant" {
-            continue;
-        }
-        let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
-            continue;
-        };
-        if value.get("isMeta").and_then(Value::as_bool) == Some(true)
-            || value.get("isSidechain").and_then(Value::as_bool) == Some(true)
-            || value.get("isCompactSummary").and_then(Value::as_bool) == Some(true)
-        {
-            continue;
-        }
-        let Some(message) = value.get("message") else {
-            continue;
-        };
-        let text = claude_text(message);
-        let role = if kind == "assistant" {
-            "assistant"
-        } else {
-            "user"
-        };
-        push_message(&mut messages, role, &text);
     }
-    finish_messages(messages)
+    finish_messages(read_claude_reader(BufReader::new(file)))
 }
 
 fn claude_text(message: &Value) -> String {
@@ -946,5 +1028,28 @@ mod tests {
         assert_eq!(messages.len(), 2);
         assert_eq!(messages[0].text, "修复这个问题");
         assert_eq!(messages[1].role, "assistant");
+    }
+
+    #[test]
+    fn large_transcript_detail_reads_latest_messages_from_tail() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rollout-large.jsonl");
+        let padding = "x".repeat(130_000);
+        let mut content = String::with_capacity(10 * 1024 * 1024);
+        for index in 0..70 {
+            content.push_str(&format!(
+                "{{\"type\":\"response_item\",\"payload\":{{\"type\":\"message\",\"role\":\"user\",\"content\":[{{\"type\":\"input_text\",\"text\":\"{index} {padding}\"}}]}}}}\n"
+            ));
+        }
+        content.push_str(
+            "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"latest\"}]}}\n",
+        );
+        std::fs::write(&path, content).unwrap();
+
+        let (messages, truncated) = read_codex_messages(&path);
+        assert!(truncated);
+        assert_eq!(messages.len(), MAX_DETAIL_MESSAGES);
+        assert_eq!(messages.last().unwrap().text, "latest");
+        assert_eq!(messages.last().unwrap().role, "assistant");
     }
 }

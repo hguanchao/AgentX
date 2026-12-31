@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Minus, Plus, Square, X } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import {
@@ -133,12 +133,15 @@ export default function App() {
     [],
   )
 
+  const usageRangeRef = useRef(usageRange)
+  usageRangeRef.current = usageRange
+
   const refreshAll = useCallback(async () => {
     try {
       const [health, list, usageSummary, settings, prefs] = await Promise.all([
         fetchHealth(),
         fetchProviders(),
-        fetchUsage(usageRange),
+        fetchUsage(usageRangeRef.current),
         fetchSettings(),
         fetchPreferences(),
       ])
@@ -155,15 +158,56 @@ export default function App() {
     } finally {
       setLoading(false)
     }
-  }, [usageRange])
+  }, [])
+
+  const refreshPoll = useCallback(async (includeUsage: boolean) => {
+    try {
+      const [health, list, usageSummary, settings, prefs] = await Promise.all([
+        fetchHealth(),
+        fetchProviders(),
+        includeUsage ? fetchUsage(usageRangeRef.current) : Promise.resolve(null),
+        fetchSettings(),
+        fetchPreferences(),
+      ])
+      setProviders(list)
+      if (usageSummary) setUsage(usageSummary)
+      setSettingsData(settings)
+      setPreferences(prefs)
+      setVersion(health.version)
+      setOnline(health.status === 'ok')
+      setErrorMsg(null)
+    } catch (err) {
+      setOnline(false)
+      setErrorMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     void refreshAll()
+  }, [refreshAll])
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!document.hidden) void refreshAll()
+      if (!document.hidden) void refreshPoll(activeView === 'usage')
     }, POLL_INTERVAL_MS)
     return () => window.clearInterval(timer)
-  }, [refreshAll])
+  }, [activeView, refreshPoll])
+
+  // 仅在打开用量页或切换时间范围时刷新用量汇总，后台页面不再反复读取用量日志。
+  useEffect(() => {
+    if (activeView !== 'usage') return
+    let cancelled = false
+    fetchUsage(usageRange)
+      .then((summary) => {
+        if (!cancelled) setUsage(summary)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [activeView, usageRange])
 
   const openAddProvider = useCallback(() => {
     setEditingProvider(null)

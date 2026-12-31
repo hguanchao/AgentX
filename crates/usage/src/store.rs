@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
 
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -9,6 +10,11 @@ use crate::record::{
     range_start_ms, summarize, summarize_report, UsageRange, UsageRecord, UsageRequestsPage,
     UsageSummary,
 };
+
+/// Upper bound for the in-memory usage cache. Larger logs fall back to
+/// streaming reads from disk so memory use stays bounded.
+const MAX_CACHED_RECORDS: usize = 50_000;
+const MAX_CACHED_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum UsageError {
@@ -27,11 +33,20 @@ fn io_err(path: &Path, source: std::io::Error) -> UsageError {
     }
 }
 
-/// Appends JSONL records behind a mutex and computes aggregates on demand.
+#[derive(Debug)]
+struct UsageCache {
+    file_len: u64,
+    records: Vec<UsageRecord>,
+}
+
+/// Appends JSONL records behind a mutex and serves aggregates from an
+/// incremental in-memory cache, avoiding a full file parse on every poll.
 #[derive(Debug, Clone)]
 pub struct UsageStore {
     path: PathBuf,
     write_lock: Arc<Mutex<()>>,
+    cache: Arc<RwLock<Option<UsageCache>>>,
+    initialized: Arc<AtomicBool>,
 }
 
 impl UsageStore {
@@ -39,6 +54,8 @@ impl UsageStore {
         Self {
             path: path.into(),
             write_lock: Arc::new(Mutex::new(())),
+            cache: Arc::new(RwLock::new(None)),
+            initialized: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -52,15 +69,27 @@ impl UsageStore {
         self.init().await?;
         tokio::fs::write(&self.path, b"")
             .await
-            .map_err(|e| io_err(&self.path, e))
+            .map_err(|e| io_err(&self.path, e))?;
+        *self
+            .cache
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(UsageCache {
+            file_len: 0,
+            records: Vec::new(),
+        });
+        Ok(())
     }
 
     pub async fn init(&self) -> Result<(), UsageError> {
+        if self.initialized.load(Ordering::Acquire) {
+            return Ok(());
+        }
         if let Some(parent) = self.path.parent() {
             tokio::fs::create_dir_all(parent)
                 .await
                 .map_err(|e| io_err(parent, e))?;
         }
+        self.initialized.store(true, Ordering::Release);
         Ok(())
     }
 
@@ -86,14 +115,45 @@ impl UsageStore {
         file.write_all(&line)
             .await
             .map_err(|e| io_err(&self.path, e))?;
+        drop(file);
+
+        let mut cache = self
+            .cache
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(cached) = cache.as_mut() {
+            if cached.records.len() >= MAX_CACHED_RECORDS {
+                *cache = None;
+            } else {
+                cached.file_len = cached.file_len.saturating_add(line.len() as u64);
+                cached.records.push(record.clone());
+            }
+        }
         Ok(())
     }
 
     /// Summarizes records with `timestamp_ms >= since_ms` (all records if None).
     pub async fn summary_since(&self, since_ms: Option<i64>) -> Result<UsageSummary, UsageError> {
         let _guard = self.write_lock.lock().await;
-        let records = self.read_matching(since_ms).await?;
-        Ok(summarize(&records))
+        if self.refresh_cache().await? {
+            let cache = self
+                .cache
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let records = &cache.as_ref().expect("cache refreshed").records;
+            let selected: Vec<UsageRecord> = records
+                .iter()
+                .filter(|record| since_ms.is_none_or(|from| record.timestamp_ms >= from))
+                .cloned()
+                .collect();
+            return Ok(summarize(&selected));
+        }
+        let records = self.read_records_from_disk().await?;
+        let selected: Vec<UsageRecord> = records
+            .into_iter()
+            .filter(|record| since_ms.is_none_or(|from| record.timestamp_ms >= from))
+            .collect();
+        Ok(summarize(&selected))
     }
 
     /// Builds the range summary plus trend timeline and 53-week heatmap from one read.
@@ -104,7 +164,15 @@ impl UsageStore {
         tz_offset_minutes: i32,
     ) -> Result<UsageSummary, UsageError> {
         let _guard = self.write_lock.lock().await;
-        let records = self.read_matching(None).await?;
+        if self.refresh_cache().await? {
+            let cache = self
+                .cache
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let records = &cache.as_ref().expect("cache refreshed").records;
+            return Ok(summarize_report(records, range, now_ms, tz_offset_minutes));
+        }
+        let records = self.read_records_from_disk().await?;
         Ok(summarize_report(&records, range, now_ms, tz_offset_minutes))
     }
 
@@ -119,14 +187,79 @@ impl UsageStore {
     ) -> Result<UsageRequestsPage, UsageError> {
         let _guard = self.write_lock.lock().await;
         let since = range_start_ms(range, now_ms, tz_offset_minutes);
-        let mut records = self.read_matching(since).await?;
-        records.reverse();
-        let total = records.len() as u64;
-        let items = records.into_iter().skip(offset).take(limit).collect();
-        Ok(UsageRequestsPage { total, items })
+        if self.refresh_cache().await? {
+            let cache = self
+                .cache
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let records = &cache.as_ref().expect("cache refreshed").records;
+            return Ok(page_from_records(records, since, limit, offset));
+        }
+        let records = self.read_records_from_disk().await?;
+        Ok(page_from_records(&records, since, limit, offset))
     }
 
-    async fn read_matching(&self, since_ms: Option<i64>) -> Result<Vec<UsageRecord>, UsageError> {
+    /// Returns true when a valid in-memory cache is available, reloading it
+    /// when the log file is new, changed length, or small enough to cache.
+    async fn refresh_cache(&self) -> Result<bool, UsageError> {
+        let file_len = match tokio::fs::metadata(&self.path).await {
+            Ok(meta) => meta.len(),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                *self
+                    .cache
+                    .write()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(UsageCache {
+                    file_len: 0,
+                    records: Vec::new(),
+                });
+                return Ok(true);
+            }
+            Err(err) => return Err(io_err(&self.path, err)),
+        };
+        {
+            let cache = self
+                .cache
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if cache
+                .as_ref()
+                .is_some_and(|cached| cached.file_len == file_len)
+            {
+                return Ok(true);
+            }
+        }
+        if file_len > MAX_CACHED_FILE_BYTES {
+            *self
+                .cache
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+            return Ok(false);
+        }
+        let records = self.read_records_from_disk().await?;
+        if records.len() > MAX_CACHED_RECORDS {
+            *self
+                .cache
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+            return Ok(false);
+        }
+        // Re-stat after reading so a concurrent external append is detected on
+        // the next call instead of caching a mismatched length.
+        let stable_len = tokio::fs::metadata(&self.path)
+            .await
+            .map(|meta| meta.len())
+            .unwrap_or(file_len);
+        *self
+            .cache
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(UsageCache {
+            file_len: stable_len,
+            records,
+        });
+        Ok(true)
+    }
+
+    async fn read_records_from_disk(&self) -> Result<Vec<UsageRecord>, UsageError> {
         let file = match tokio::fs::File::open(&self.path).await {
             Ok(f) => f,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -144,12 +277,27 @@ impl UsageStore {
             let Ok(record) = serde_json::from_str::<UsageRecord>(&line) else {
                 continue;
             };
-            if since_ms.is_none_or(|from| record.timestamp_ms >= from) {
-                out.push(record);
-            }
+            out.push(record);
         }
         Ok(out)
     }
+}
+
+fn page_from_records(
+    records: &[UsageRecord],
+    since_ms: Option<i64>,
+    limit: usize,
+    offset: usize,
+) -> UsageRequestsPage {
+    let matching = || {
+        records
+            .iter()
+            .rev()
+            .filter(move |record| since_ms.is_none_or(|from| record.timestamp_ms >= from))
+    };
+    let total = matching().count() as u64;
+    let items = matching().skip(offset).take(limit).cloned().collect();
+    UsageRequestsPage { total, items }
 }
 
 #[cfg(test)]
@@ -262,5 +410,30 @@ mod tests {
         let provider = &summary.by_provider[0];
         assert_eq!(provider.cache_read_tokens, 80);
         assert_eq!(provider.cache_write_tokens, 20);
+    }
+
+    #[tokio::test]
+    async fn cache_refreshes_after_external_file_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("usage.jsonl");
+        let store = UsageStore::new(&path);
+        store.append(&rec(100, "p1", 10)).await.unwrap();
+        assert_eq!(store.summary_since(None).await.unwrap().total_requests, 1);
+
+        let replacement = format!(
+            "{}\n{}\n",
+            serde_json::to_string(&rec(200, "p1", 20)).unwrap(),
+            serde_json::to_string(&rec(300, "p2", 30)).unwrap()
+        );
+        tokio::fs::write(&path, replacement).await.unwrap();
+        let summary = store.summary_since(None).await.unwrap();
+        assert_eq!(summary.total_requests, 2);
+        assert_eq!(summary.total_tokens, 52);
+        let page = store
+            .requests(UsageRange::All, 400, 0, 10, 0)
+            .await
+            .unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(page.items[0].timestamp_ms, 300);
     }
 }

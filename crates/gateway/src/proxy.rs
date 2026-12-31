@@ -218,11 +218,16 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
     let mut cfg = state.config_snapshot().await;
     // Provider plugins are ordinary providers here: their virtual configs
     // point at the local plugin bridge on this gateway.
-    let plugin_providers = crate::plugin_bridge::virtual_providers(&state).await;
+    let plugin_providers = crate::plugin_bridge::virtual_providers_with_config(&state, &cfg).await;
     if !plugin_providers.is_empty() {
         cfg.providers.extend(plugin_providers);
     }
-    let endpoints: Vec<_> = cfg.providers.iter().map(|p| p.to_endpoint()).collect();
+    let endpoints: Vec<_> = cfg
+        .providers
+        .iter()
+        .filter(|provider| provider.enabled)
+        .map(|provider| provider.to_endpoint())
+        .collect();
     let request_timeout = Duration::from_secs(cfg.gateway.request_timeout_secs.max(5));
 
     let target = match select_provider(&endpoints, &req.model) {
@@ -260,31 +265,39 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
     // (images, thinking signatures, cache_control, reasoning config, etc.).
     let is_passthrough = inbound == target.protocol;
     let (url, mut upstream_body) = if is_passthrough {
-        let mut obj: Map<String, Value> = value.as_object().cloned().unwrap_or_default();
-        match target.protocol {
-            Protocol::OpenAi => {
-                obj.insert(
-                    "model".to_string(),
-                    Value::String(target.upstream_model.clone()),
-                );
-                if req.stream {
-                    let opts = obj
-                        .entry("stream_options")
-                        .or_insert_with(|| Value::Object(Map::new()));
-                    if let Some(o) = opts.as_object_mut() {
-                        o.entry("include_usage").or_insert(Value::Bool(true));
+        // Reuse the parsed request body directly instead of deep-cloning the
+        // whole JSON tree for every same-protocol request.
+        let mut body = value;
+        if !body.is_object() {
+            body = Value::Object(Map::new());
+        }
+        if let Some(obj) = body.as_object_mut() {
+            match target.protocol {
+                Protocol::OpenAi => {
+                    obj.insert(
+                        "model".to_string(),
+                        Value::String(target.upstream_model.clone()),
+                    );
+                    if req.stream {
+                        let opts = obj
+                            .entry("stream_options".to_string())
+                            .or_insert_with(|| Value::Object(Map::new()));
+                        if let Some(o) = opts.as_object_mut() {
+                            o.entry("include_usage".to_string())
+                                .or_insert(Value::Bool(true));
+                        }
                     }
                 }
-            }
-            Protocol::Responses | Protocol::Anthropic => {
-                obj.insert(
-                    "model".to_string(),
-                    Value::String(target.upstream_model.clone()),
-                );
-            }
-            Protocol::Gemini => {
-                // Gemini takes the model from the URL path rather than the body.
-                obj.remove("model");
+                Protocol::Responses | Protocol::Anthropic => {
+                    obj.insert(
+                        "model".to_string(),
+                        Value::String(target.upstream_model.clone()),
+                    );
+                }
+                Protocol::Gemini => {
+                    // Gemini takes the model from the URL path rather than the body.
+                    obj.remove("model");
+                }
             }
         }
         let mut url =
@@ -294,7 +307,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         if target.protocol == Protocol::Gemini && req.stream {
             url = append_query_param(&url, "alt", "sse");
         }
-        (url, Value::Object(obj))
+        (url, body)
     } else {
         let mut upstream_req = req.clone();
         upstream_req.model = target.upstream_model.clone();
@@ -311,14 +324,13 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
     };
     apply_extra_body(&mut upstream_body, &target.provider.extra_body);
 
-    let wire_bytes = serde_json::to_vec(&upstream_body)
-        .map(|bytes| bytes.len())
-        .unwrap_or(0);
+    // Security metrics serialize the body themselves when code protection is
+    // active; avoid serializing every request twice just to measure its size.
     let security_record = match state.inner.security.inspect_request(
         &cfg.security,
         &target.provider.id,
         &mut upstream_body,
-        wire_bytes,
+        0,
     ) {
         crate::security::GuardOutcome::Allow(record) => record,
         crate::security::GuardOutcome::Block { record, message } => {
@@ -407,13 +419,12 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                     target.provider.client_identity,
                     caller_user_agent.as_deref(),
                 );
-                let try_body = upstream_body.clone();
                 let started = Instant::now();
                 let response = match send_upstream(
                     &state.inner.http,
                     &url,
                     &headers,
-                    &try_body,
+                    &upstream_body,
                     req.stream,
                     request_timeout,
                 )
@@ -595,14 +606,13 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             target.provider.client_identity,
             caller_user_agent.as_deref(),
         );
-        let try_body = upstream_body.clone();
         let started = Instant::now();
 
         let response = match send_upstream(
             &state.inner.http,
             &url,
             &headers,
-            &try_body,
+            &upstream_body,
             req.stream,
             request_timeout,
         )

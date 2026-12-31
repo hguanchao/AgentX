@@ -268,7 +268,7 @@ async fn enabled_agent_models_with_plugins(
     state: &AppState,
     cfg: &agentx_config::AppConfig,
 ) -> Vec<AgentModel> {
-    let plugin_providers = crate::plugin_bridge::virtual_providers(state).await;
+    let plugin_providers = crate::plugin_bridge::virtual_providers_with_config(state, cfg).await;
     enabled_agent_models_with_plugin_providers(cfg, &plugin_providers)
 }
 
