@@ -385,11 +385,16 @@ fn select_exact_model(providers: &[ProviderConfig], value: &str) -> Option<Provi
         .filter(|provider| provider.enabled)
         .map(ProviderConfig::to_endpoint)
         .collect();
-    // First match an exact listed model (covers plugin virtual qualified names).
+    // First match an exact listed model (covers plugin virtual qualified names),
+    // including unselected WorkBuddy media models kept in available_models.
     if let Some(provider) = providers
         .iter()
         .filter(|provider| provider.enabled)
-        .find(|provider| provider.models.iter().any(|model| model == value))
+        .find(|provider| {
+            provider.models.iter().any(|model| model == value)
+                || (is_virtual_provider(provider)
+                    && provider.available_models.iter().any(|model| model == value))
+        })
     {
         return select_provider(&endpoints, value).ok().map(|mut target| {
             target.provider.id = provider.id.clone();
@@ -588,4 +593,64 @@ pub(crate) fn vision_cache_dir(state: &AppState) -> std::path::PathBuf {
         .map(|path| path.to_path_buf())
         .unwrap_or_else(|| std::path::PathBuf::from("."))
         .join("vision-cache")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn provider(id: &str, base_url: &str, models: Vec<&str>) -> ProviderConfig {
+        ProviderConfig {
+            id: id.to_string(),
+            name: id.to_string(),
+            protocol: Protocol::OpenAi,
+            base_url: base_url.to_string(),
+            base_urls: HashMap::new(),
+            auth_mode: AuthMode::ApiKey,
+            subscription_kind: None,
+            api_keys: vec!["sk-test".into()],
+            accounts: Vec::new(),
+            models: models.into_iter().map(str::to_string).collect(),
+            available_models: Vec::new(),
+            model_map: HashMap::new(),
+            model_settings: HashMap::new(),
+            enabled: true,
+            accent: "#6E73F7".to_string(),
+            headers: HashMap::new(),
+            extra_body: HashMap::new(),
+            client_identity: Default::default(),
+        }
+    }
+
+    #[test]
+    fn unselected_workbuddy_media_model_resolves_for_explicit_and_auto_targets() {
+        let mut wb = provider(
+            "plugin-workbuddy-ai-chat",
+            "http://127.0.0.1:9/__plugin_bridge/token/workbuddy-ai/chat/v1",
+            vec!["workbuddy-ai/hy4.1-flash"],
+        );
+        wb.available_models = vec!["workbuddy-ai/kling-video-v3".into()];
+        wb.model_map
+            .insert("workbuddy-ai/kling-video-v3".into(), "kling-video-v3".into());
+        wb.model_settings.insert(
+            "workbuddy-ai/kling-video-v3".into(),
+            agentx_config::ModelSettings {
+                capabilities: vec!["video_generation".into()],
+                ..Default::default()
+            },
+        );
+        let providers = vec![wb];
+
+        let explicit = select_exact_model(&providers, "workbuddy-ai/kling-video-v3")
+            .expect("explicit target should resolve");
+        assert_eq!(explicit.provider.id, "plugin-workbuddy-ai-chat");
+        assert_eq!(explicit.upstream_model, "kling-video-v3");
+
+        let candidates = capability_candidates(&providers, "video_generation");
+        assert_eq!(candidates.len(), 1);
+        assert!(candidates[0].0.contains("kling-video-v3"));
+        let auto = select_exact_model(&providers, &candidates[0].0)
+            .expect("auto candidate should resolve");
+        assert_eq!(auto.upstream_model, "kling-video-v3");
+    }
 }

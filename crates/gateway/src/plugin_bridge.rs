@@ -271,30 +271,44 @@ fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<Provide
         let multi = groups.len() > 1;
         for (proto, models) in groups {
             let mut model_names = Vec::new();
+            let mut available_models = Vec::new();
             let mut model_map = std::collections::HashMap::new();
             let mut model_settings = std::collections::HashMap::new();
             for model in models {
-                if !model.selected {
-                    continue;
-                }
                 let agentx_name = format!("{}/{}", provider.id, model.id);
                 let upstream = if model.api_id.trim().is_empty() {
                     model.id.clone()
                 } else {
                     model.api_id.clone()
                 };
-                if !model_names.contains(&agentx_name) {
-                    model_names.push(agentx_name.clone());
-                }
-                model_map.insert(agentx_name.clone(), upstream);
                 let settings = plugin_model_settings(
                     &provider.id,
                     model,
                     provider.model_settings.get(&model.id),
                 );
+                if model.selected {
+                    if !model_names.contains(&agentx_name) {
+                        model_names.push(agentx_name.clone());
+                    }
+                } else {
+                    // WorkBuddy 的媒体接口可直接调用未勾选用于聊天的目录模型：
+                    // 仅将未勾选的媒体模型放入 available_models，仍不进入聊天模型列表。
+                    let is_workbuddy = matches!(provider.id.as_str(), "workbuddy" | "workbuddy-ai");
+                    let media_capable = settings
+                        .capabilities
+                        .iter()
+                        .any(|cap| crate::capabilities::MEDIA_CAPABILITIES.contains(&cap.as_str()));
+                    if !is_workbuddy || !media_capable {
+                        continue;
+                    }
+                    if !available_models.contains(&agentx_name) {
+                        available_models.push(agentx_name.clone());
+                    }
+                }
+                model_map.insert(agentx_name.clone(), upstream);
                 model_settings.insert(agentx_name, settings);
             }
-            if model_names.is_empty() {
+            if model_names.is_empty() && available_models.is_empty() {
                 continue;
             }
             let name = if multi {
@@ -313,7 +327,7 @@ fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<Provide
                 api_keys: account_keys.clone(),
                 accounts: Vec::new(),
                 models: model_names,
-                available_models: Vec::new(),
+                available_models,
                 model_map,
                 model_settings,
                 enabled: true,
@@ -1025,6 +1039,88 @@ mod tests {
             virtual_provider.client_identity,
             agentx_core::ClientIdentity::Codex
         );
+    }
+
+    #[test]
+    fn workbuddy_unselected_media_models_remain_available_for_capabilities() {
+        let provider = ProviderView {
+            id: "workbuddy-ai".into(),
+            name: "WorkBuddy AI".into(),
+            npm: "@ai-sdk/openai-compatible".into(),
+            signed_in: true,
+            enabled: true,
+            accounts: vec![ProviderAccountView {
+                key: "acc".into(),
+                ..Default::default()
+            }],
+            models: vec![
+                ProviderModelView {
+                    id: "hy4.1-flash".into(),
+                    api_id: "hy4.1-flash".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    selected: true,
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+                ProviderModelView {
+                    id: "kling-video-v3".into(),
+                    api_id: "kling-video-v3".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    selected: false,
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+                ProviderModelView {
+                    id: "hy-image-3.5".into(),
+                    api_id: "hy-image-3.5".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    selected: false,
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+                ProviderModelView {
+                    id: "gpt-6-plain".into(),
+                    api_id: "gpt-6-plain".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    selected: false,
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let catalog = ProviderCatalog {
+            state: "ready".into(),
+            providers: vec![provider],
+            ..Default::default()
+        };
+        let virtuals = build_virtual_providers(&catalog, "http://127.0.0.1:1/bridge");
+        let chat = virtuals
+            .iter()
+            .find(|item| item.id == "plugin-workbuddy-ai-chat")
+            .expect("chat virtual provider");
+        assert_eq!(chat.models, vec!["workbuddy-ai/hy4.1-flash"]);
+        assert_eq!(
+            chat.available_models,
+            vec![
+                "workbuddy-ai/kling-video-v3",
+                "workbuddy-ai/hy-image-3.5"
+            ]
+        );
+        assert_eq!(
+            chat.model_map
+                .get("workbuddy-ai/kling-video-v3")
+                .map(String::as_str),
+            Some("kling-video-v3")
+        );
+        assert!(chat
+            .model_settings
+            .get("workbuddy-ai/kling-video-v3")
+            .is_some_and(|settings| settings
+                .capabilities
+                .iter()
+                .any(|cap| cap == "video_generation")));
+        assert!(!chat.available_models.iter().any(|item| item.contains("gpt-6")));
     }
 
     #[test]
