@@ -192,6 +192,15 @@ impl StreamDecoder {
         }
     }
 
+    /// Feeds one already-parsed JSON payload when the protocol decoder supports
+    /// it (OpenAI Chat). Returns the payload back for other protocols.
+    pub fn push_value(&mut self, value: Value) -> Result<Vec<StreamEvent>, Value> {
+        match self {
+            Self::OpenAi(d) => Ok(d.push_value(value)),
+            _ => Err(value),
+        }
+    }
+
     /// Flushes any events remaining at end-of-stream.
     pub fn finish(&mut self) -> Vec<StreamEvent> {
         match self {

@@ -56,15 +56,17 @@ pub(super) async fn record_blocked(
         first_token_ms: None,
         security: Some(security.clone()),
     };
-    if let Err(err) = state
-        .inner
-        .usage_store
-        .save_detail(&request_id, &diagnostics)
-        .await
-    {
+    let (detail_result, append_result) = tokio::join!(
+        state
+            .inner
+            .usage_store
+            .save_detail(&request_id, &diagnostics),
+        state.inner.usage_store.append(&record)
+    );
+    if let Err(err) = detail_result {
         tracing::warn!(%err, "failed to persist blocked request diagnostics");
     }
-    if let Err(err) = state.inner.usage_store.append(&record).await {
+    if let Err(err) = append_result {
         tracing::warn!(%err, "failed to persist blocked usage record");
     }
 }
@@ -104,15 +106,17 @@ pub(super) async fn record_success(
         first_token_ms: None,
         security,
     };
-    if let Err(err) = state
-        .inner
-        .usage_store
-        .save_detail(&request_id, &diagnostics)
-        .await
-    {
+    let (detail_result, append_result) = tokio::join!(
+        state
+            .inner
+            .usage_store
+            .save_detail(&request_id, &diagnostics),
+        state.inner.usage_store.append(&record)
+    );
+    if let Err(err) = detail_result {
         tracing::warn!(%err, "failed to persist request diagnostics");
     }
-    if let Err(err) = state.inner.usage_store.append(&record).await {
+    if let Err(err) = append_result {
         tracing::warn!(%err, "failed to persist usage record");
     }
 }
@@ -155,15 +159,17 @@ pub(super) async fn record_failure(
         first_token_ms: None,
         security,
     };
-    if let Err(err) = state
-        .inner
-        .usage_store
-        .save_detail(&request_id, &diagnostics)
-        .await
-    {
+    let (detail_result, append_result) = tokio::join!(
+        state
+            .inner
+            .usage_store
+            .save_detail(&request_id, &diagnostics),
+        state.inner.usage_store.append(&record)
+    );
+    if let Err(err) = detail_result {
         tracing::warn!(%err, "failed to persist failed request diagnostics");
     }
-    if let Err(err) = state.inner.usage_store.append(&record).await {
+    if let Err(err) = append_result {
         tracing::warn!(%err, "failed to persist failure usage record");
     }
 }

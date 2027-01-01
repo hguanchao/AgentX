@@ -399,8 +399,25 @@ pub fn stream_same_protocol_passthrough(
                             if gemini_json_array {
                                 continue;
                             }
-                        } else {
-                            for ev in decoder.push_data(data) {
+                        } else if let Ok(mut value) =
+                            serde_json::from_str::<serde_json::Value>(data)
+                        {
+                            let mut changed =
+                                rewrite_stream_event_model(protocol, &mut value, &requested_model);
+                            if let Some(restorer) = restorer.as_mut() {
+                                changed |= restorer.restore_json_value(&mut value, "");
+                            }
+                            let serialized = if changed || gemini_json_array {
+                                serde_json::to_string(&value).ok()
+                            } else {
+                                None
+                            };
+                            let events = if protocol == Protocol::OpenAi {
+                                decoder.push_value(value).unwrap_or_default()
+                            } else {
+                                decoder.push_data(data)
+                            };
+                            for ev in events {
                                 if first_token_ms.is_none() && is_first_token_event(&ev) {
                                     first_token_ms = Some(started.elapsed().as_millis() as u64);
                                 }
@@ -408,45 +425,12 @@ pub fn stream_same_protocol_passthrough(
                                     merge_ir_usage(&mut usage, u);
                                 }
                             }
-                            if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(data) {
-                                let mut changed = rewrite_stream_event_model(
-                                    protocol,
-                                    &mut value,
-                                    &requested_model,
-                                );
-                                if let Some(restorer) = restorer.as_mut() {
-                                    changed |= restorer.restore_json_value(&mut value, "");
-                                }
-                                if gemini_json_array {
-                                    let json = if changed {
-                                        serde_json::to_string(&value)
-                                            .unwrap_or_else(|_| data.to_string())
-                                    } else {
-                                        data.to_string()
-                                    };
-                                    let prefix = if json_first { "[" } else { ",\n" };
-                                    json_first = false;
-                                    if tx
-                                        .send(Ok(Bytes::from(format!("{prefix}{json}"))))
-                                        .await
-                                        .is_err()
-                                    {
-                                        stream_error
-                                            .get_or_insert_with(|| "client disconnected".into());
-                                        break;
-                                    }
-                                    continue;
-                                }
-                                if changed {
-                                    if let Ok(json) = serde_json::to_string(&value) {
-                                        out_line = format!("data: {json}");
-                                    }
-                                }
-                            } else if gemini_json_array {
+                            if gemini_json_array {
+                                let json = serialized.unwrap_or_else(|| data.to_string());
                                 let prefix = if json_first { "[" } else { ",\n" };
                                 json_first = false;
                                 if tx
-                                    .send(Ok(Bytes::from(format!("{prefix}{data}"))))
+                                    .send(Ok(Bytes::from(format!("{prefix}{json}"))))
                                     .await
                                     .is_err()
                                 {
@@ -456,6 +440,23 @@ pub fn stream_same_protocol_passthrough(
                                 }
                                 continue;
                             }
+                            if changed {
+                                if let Some(json) = serialized {
+                                    out_line = format!("data: {json}");
+                                }
+                            }
+                        } else if gemini_json_array {
+                            let prefix = if json_first { "[" } else { ",\n" };
+                            json_first = false;
+                            if tx
+                                .send(Ok(Bytes::from(format!("{prefix}{data}"))))
+                                .await
+                                .is_err()
+                            {
+                                stream_error.get_or_insert_with(|| "client disconnected".into());
+                                break;
+                            }
+                            continue;
                         }
                     }
 
@@ -837,10 +838,14 @@ async fn record_stream_usage(store: &UsageStore, meta: StreamUsageMeta, outcome:
         first_token_ms,
         security,
     };
-    if let Err(err) = store.save_detail(&request_id, &diagnostics).await {
+    let (detail_result, append_result) = tokio::join!(
+        store.save_detail(&request_id, &diagnostics),
+        store.append(&record)
+    );
+    if let Err(err) = detail_result {
         tracing::warn!(%err, "failed to persist stream request diagnostics");
     }
-    if let Err(err) = store.append(&record).await {
+    if let Err(err) = append_result {
         tracing::warn!(%err, "failed to persist stream usage record");
     }
 }

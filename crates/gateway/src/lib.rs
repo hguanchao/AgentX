@@ -32,19 +32,97 @@ use axum::Router;
 use reqwest::Client;
 use tokio::sync::RwLock;
 
+/// Reads the Windows "Internet Settings" system proxy and converts it to a
+/// reqwest proxy URL. reqwest's default system proxy only reads env vars, so
+/// without this the gateway bypasses the proxy configured in Windows.
+#[cfg(windows)]
+fn system_proxy_url() -> Option<String> {
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
+    use winreg::RegKey;
+
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(
+            "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
+            KEY_READ,
+        )
+        .ok()?;
+    let enabled: u32 = key.get_value("ProxyEnable").unwrap_or(0);
+    if enabled == 0 {
+        return None;
+    }
+    let raw: String = key.get_value("ProxyServer").ok()?;
+    parse_windows_proxy_server(&raw)
+}
+
+#[cfg(not(windows))]
+fn system_proxy_url() -> Option<String> {
+    None
+}
+
+fn normalize_proxy_addr(addr: &str, fallback_scheme: &str) -> Option<String> {
+    let addr = addr.trim();
+    if addr.is_empty() {
+        return None;
+    }
+    if addr.contains("://") {
+        Some(addr.to_string())
+    } else {
+        Some(format!("{fallback_scheme}://{addr}"))
+    }
+}
+
+/// Parses Windows `ProxyServer` values: either `host:port` or a per-scheme
+/// list such as `http=host:port;https=host:port;socks=host:port`.
+fn parse_windows_proxy_server(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    if !raw.contains('=') {
+        return normalize_proxy_addr(raw, "http");
+    }
+    let mut http = None;
+    let mut https = None;
+    let mut socks = None;
+    for part in raw.split(';') {
+        let Some((name, value)) = part.trim().split_once('=') else {
+            continue;
+        };
+        match name.trim().to_ascii_lowercase().as_str() {
+            "http" => http = Some(value.trim()),
+            "https" => https = Some(value.trim()),
+            "socks" => socks = Some(value.trim()),
+            _ => {}
+        }
+    }
+    if let Some(addr) = https.or(http) {
+        return normalize_proxy_addr(addr, "http");
+    }
+    socks.and_then(|addr| normalize_proxy_addr(addr, "socks5"))
+}
+
+fn apply_proxy(builder: reqwest::ClientBuilder, proxy_url: &str) -> reqwest::ClientBuilder {
+    match reqwest::Proxy::all(proxy_url) {
+        Ok(proxy) => {
+            builder.proxy(proxy.no_proxy(reqwest::NoProxy::from_string("localhost,127.0.0.1,::1")))
+        }
+        Err(_) => builder,
+    }
+}
+
 /// Builds the outbound HTTP client honoring the persisted proxy preference.
 fn build_http_client(preferences: &PreferencesConfig) -> anyhow::Result<Client> {
     let mut builder = Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .user_agent(format!("agentx/{}", env!("CARGO_PKG_VERSION")));
     builder = match preferences.proxy_mode {
-        ProxyMode::System => builder,
+        ProxyMode::System => match system_proxy_url() {
+            Some(proxy_url) => apply_proxy(builder, &proxy_url),
+            None => builder,
+        },
         ProxyMode::Off => builder.no_proxy(),
         // Loopback (the local plugin bridge) never goes through the proxy.
-        ProxyMode::Manual => builder.proxy(
-            reqwest::Proxy::all(preferences.proxy_url.trim())?
-                .no_proxy(reqwest::NoProxy::from_string("localhost,127.0.0.1,::1")),
-        ),
+        ProxyMode::Manual => apply_proxy(builder, preferences.proxy_url.trim()),
     };
     Ok(builder.build()?)
 }
@@ -396,4 +474,29 @@ pub(crate) fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod proxy_tests {
+    use super::*;
+
+    #[test]
+    fn parses_plain_and_per_scheme_windows_proxy_values() {
+        assert_eq!(
+            parse_windows_proxy_server("127.0.0.1:7890").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(
+            parse_windows_proxy_server(
+                "http=127.0.0.1:7890;https=127.0.0.1:7891;socks=127.0.0.1:7892"
+            )
+            .as_deref(),
+            Some("http://127.0.0.1:7891")
+        );
+        assert_eq!(
+            parse_windows_proxy_server("socks=127.0.0.1:1080").as_deref(),
+            Some("socks5://127.0.0.1:1080")
+        );
+        assert_eq!(parse_windows_proxy_server("  "), None);
+    }
 }

@@ -628,10 +628,13 @@ impl ProviderManager {
     }
 
     pub fn provider(&self, id: &str) -> Option<ProviderView> {
-        self.catalog()
-            .providers
-            .into_iter()
-            .find(|provider| provider.id == id)
+        self.with_catalog(|catalog| {
+            catalog
+                .providers
+                .iter()
+                .find(|provider| provider.id == id)
+                .cloned()
+        })
     }
 
     /// Calls the host's `load` for one account: the loader's base URL,

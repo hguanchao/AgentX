@@ -674,9 +674,15 @@ impl OpenAiStreamDecoder {
         if trimmed == "[DONE]" {
             return self.finish();
         }
-        let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
-            return Vec::new();
-        };
+        match serde_json::from_str::<Value>(trimmed) {
+            Ok(value) => self.push_value(value),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// Feeds one already-parsed JSON event, avoiding a second JSON parse in
+    /// same-protocol passthrough streams.
+    pub fn push_value(&mut self, value: Value) -> Vec<StreamEvent> {
         if self.finished {
             return Vec::new();
         }

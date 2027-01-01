@@ -134,7 +134,11 @@ impl UsageStore {
             .map_err(|e| io_err(&path, e))?;
         let writes = self.detail_writes.fetch_add(1, Ordering::Relaxed) + 1;
         if writes == 1 || writes % DETAIL_PRUNE_EVERY == 0 {
-            self.prune_details(&dir).await;
+            let store = self.clone();
+            let dir = dir.clone();
+            tokio::spawn(async move {
+                store.prune_details(&dir).await;
+            });
         }
         Ok(())
     }
