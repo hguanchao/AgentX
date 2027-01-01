@@ -31,6 +31,8 @@ const MAKER_PREFIXES: Array<[string, string]> = [
   ['mimo', 'Xiaomi'],
   ['xiaomi', 'Xiaomi'],
   ['step', 'StepFun'],
+  ['sensenova', 'SenseNova'],
+  ['raccoon', 'Raccoon'],
 ]
 
 const MAKER_VENDORS: Record<string, string> = {
@@ -53,19 +55,26 @@ const MAKER_VENDORS: Record<string, string> = {
 
 const GROUP_ORDER = [...new Set(MAKER_PREFIXES.map(([, group]) => group)), '其他']
 
-export function modelGroupFor(rawId: string): string {
-  const catalog = lookupModelsDev(rawId)
-  if (catalog?.maker) return catalog.maker
+function normalizeModelId(rawId: string): string {
   let id = rawId.trim().toLowerCase()
   const slash = id.lastIndexOf('/')
   if (slash >= 0) id = id.slice(slash + 1)
   id = id.replace(/^(?:global|us-gov|us|eu|apac|jp|au|ca|in)\./, '')
-  const vendor = /^([a-z0-9]+)\./.exec(id)?.[1]
+  // 商汤小浣熊的目录模型带 sn- 前缀，归属厂商与裸模型 ID 相同。
+  if (id.startsWith('sn-')) id = id.slice(3)
+  return id
+}
+
+export function modelGroupFor(rawId: string): string {
+  const normalized = normalizeModelId(rawId)
+  const catalog = lookupModelsDev(rawId) ?? lookupModelsDev(normalized)
+  if (catalog?.maker) return catalog.maker
+  const vendor = /^([a-z0-9]+)\./.exec(normalized)?.[1]
   if (vendor && vendor in MAKER_VENDORS) {
     return MAKER_VENDORS[vendor] ?? '其他'
   }
   for (const [prefix, group] of MAKER_PREFIXES) {
-    if (id.startsWith(prefix)) return group
+    if (normalized.startsWith(prefix)) return group
   }
   return '其他'
 }
@@ -160,9 +169,10 @@ const MODEL_KIND_PATTERNS: Array<[ModelKind, string[]]> = [
 ]
 
 export function modelKindFor(rawId: string): ModelKind {
-  const catalog = lookupModelsDev(rawId)
+  const normalized = normalizeModelId(rawId)
+  const catalog = lookupModelsDev(rawId) ?? lookupModelsDev(normalized)
   if (catalog?.kind) return catalog.kind
-  const id = rawId.trim().toLowerCase()
+  const id = normalized
   for (const [kind, markers] of MODEL_KIND_PATTERNS) {
     if (markers.some((marker) => id.includes(marker))) return kind
   }

@@ -28,6 +28,15 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(value)
 }
 
+/** Model billing multiplier: keep the vendor's exact precision (0.25x, 0.45x, 0.75x). */
+export function formatRate(value: number): string {
+  if (!Number.isFinite(value)) return '0'
+  return new Intl.NumberFormat('zh-CN', {
+    maximumFractionDigits: 4,
+    useGrouping: false,
+  }).format(value)
+}
+
 export function formatContext(tokens: number): string {
   if (!tokens || tokens <= 0) return ''
   if (tokens >= 1_000_000) {

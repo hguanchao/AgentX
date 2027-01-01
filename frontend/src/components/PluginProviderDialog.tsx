@@ -85,6 +85,7 @@ import {
   checkinSummary,
   formatContext,
   formatNumber,
+  formatRate,
   formatReset,
   formatUntil,
   isCheckinDone,
@@ -1493,7 +1494,7 @@ function ModelChip({
       <span className={styles.modelName}>{model.name || model.id}</span>
       {model.free ? <span className={styles.badgeFree}>免费</span> : null}
       {!model.free && rate > 0 ? (
-        <span className={styles.badgeRate}>{formatNumber(rate)}x</span>
+        <span className={styles.badgeRate}>{formatRate(rate)}x</span>
       ) : null}
       {context ? <span className={styles.badgeMuted}>{context}</span> : null}
     </button>
