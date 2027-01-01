@@ -1348,6 +1348,40 @@ impl ProviderManager {
         Ok(self.catalog())
     }
 
+    /// Runs one of the plugin's card actions (e.g. opening the vendor's page
+    /// where the user finishes a claim) for one account.
+    pub async fn provider_action(
+        &self,
+        provider_id: &str,
+        account: &str,
+        action_id: &str,
+    ) -> Result<Value, String> {
+        let provider = self
+            .provider(provider_id)
+            .ok_or_else(|| format!("未找到插件供应商：{provider_id}"))?;
+        if provider.accounts.is_empty() {
+            return Err(format!("{} 尚未登录账号", provider.name));
+        }
+        let account_key = account.trim();
+        let account_key = if account_key.is_empty() {
+            provider.accounts[0].key.clone()
+        } else if provider.accounts.iter().any(|item| item.key == account_key) {
+            account_key.to_string()
+        } else {
+            return Err("未找到插件账号".into());
+        };
+        if action_id.trim().is_empty() {
+            return Err("缺少操作 ID".into());
+        }
+        let host = self.host().await?;
+        host.call(
+            "action",
+            json!({ "provider": provider_id, "account": account_key, "id": action_id.trim() }),
+            Duration::from_secs(45),
+        )
+        .await
+    }
+
     /// Runs the daily check-in for every provider with auto check-in enabled.
     /// Returns false while the catalog or host is not ready, so the caller can
     /// retry shortly instead of skipping a whole interval.

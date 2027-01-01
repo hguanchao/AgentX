@@ -109,6 +109,26 @@ export function PluginProvidersSection({
   const activeProvider = activeProviderId
     ? (providers.find((provider) => provider.id === activeProviderId) ?? null)
     : null
+
+  // 打开供应商弹窗时同步一次目录，避免跨天或后台运行后仍显示昨天的签到状态。
+  useEffect(() => {
+    if (!activeProviderId) return
+    void load(true)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load(true)
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [activeProviderId, load])
+
+  // 窗口从后台恢复时同步一次目录（例如隔夜后回到桌面端）。
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden) void load(true)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [load])
+
   const closeProviderDialog = useCallback(() => {
     setDialogProviderId(null)
     onCloseOpenProvider?.()

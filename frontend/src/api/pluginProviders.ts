@@ -135,6 +135,20 @@ export interface PluginProviderUsageWindow {
   marker: number | null
 }
 
+export interface PluginProviderUsageAction {
+  id: string
+  label: string
+  confirm?: string
+  labels?: Record<string, string>
+  confirms?: Record<string, string>
+}
+
+export interface PluginProviderActionResult {
+  message?: string
+  messages?: Record<string, string>
+  url?: string
+}
+
 export interface PluginProviderUsage {
   notRead?: boolean
   kind?: string
@@ -146,7 +160,7 @@ export interface PluginProviderUsage {
   user?: string
   signIn?: string
   windows?: PluginProviderUsageWindow[]
-  actions?: unknown[]
+  actions?: PluginProviderUsageAction[]
 }
 
 export interface PluginProviderLoadError {
@@ -297,6 +311,21 @@ export function checkinPluginProvider(
     '/api/plugin-providers/checkin',
     { method: 'POST', body: JSON.stringify({ provider, accountKey: accountKey ?? null }) },
     120_000,
+  )
+}
+
+export function runPluginProviderAction(
+  provider: string,
+  accountKey: string,
+  actionId: string,
+): Promise<PluginProviderActionResult> {
+  return apiFetch<PluginProviderActionResult>(
+    '/api/plugin-providers/action',
+    {
+      method: 'POST',
+      body: JSON.stringify({ provider, accountKey: accountKey ?? null, actionId }),
+    },
+    60_000,
   )
 }
 

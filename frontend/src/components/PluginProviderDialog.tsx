@@ -28,6 +28,7 @@ import {
   checkinPluginProvider,
   fetchPluginProviderUsage,
   refreshPluginProviders,
+  runPluginProviderAction,
   setPluginProviderAutoCheckin,
   signOutPluginProvider,
   updatePluginProviderAdvanced,
@@ -41,6 +42,7 @@ import {
   type PluginProviderModelSettings,
   type PluginProvidersCatalog,
   type PluginProviderUsage,
+  type PluginProviderUsageAction,
 } from '@/api/client'
 import { PluginIcon } from '@/components/PluginIcon'
 import {
@@ -93,6 +95,8 @@ import {
   getPluginProviderUsageCache,
   isCheckinDone,
   isPluginProviderUsageFresh,
+  localizedActionLabel,
+  localizedActionMessage,
   localizedUnit,
   localizedWindowName,
   notifyCatalogCheckin,
@@ -611,6 +615,35 @@ export function PluginProviderDialog({
     }
   }
 
+  const handleUsageAction = async (
+    account: PluginProviderAccount,
+    action: PluginProviderUsageAction,
+  ) => {
+    if (busy || !provider) return
+    setBusy(`action:${account.key}:${action.id}`)
+    const label = localizedActionLabel(action)
+    try {
+      const result = await runPluginProviderAction(provider.id, account.key, action.id)
+      let opened = false
+      if (result.url) {
+        await openExternalUrl(result.url)
+        opened = true
+      }
+      const message = localizedActionMessage(result)
+      if (message) {
+        showToast(opened ? 'success' : 'info', message)
+      } else if (opened) {
+        showToast('success', `已打开 ${provider.name} 页面`)
+      } else {
+        showToast('success', `${label}已完成`)
+      }
+    } catch (err) {
+      showToast('error', `${label}失败：${errorText(err)}`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const handleSave = async () => {
     if (busy || !dirty) return
     let advancedPayload: {
@@ -787,6 +820,7 @@ export function PluginProviderDialog({
                 <div className={styles.accountList}>
                   {provider.accounts.map((account) => {
                     const usageState = usage[account.key]
+                    const usageActions = usageState?.data?.actions ?? []
                     const record = account.checkinRecord
                     const summary = record ? checkinSummary(record, provider.id) : null
                     const checkinDone = isCheckinDone(record)
@@ -978,15 +1012,57 @@ export function PluginProviderDialog({
                           </div>
                         ) : null}
 
-                        {record && summary ? (
-                          <div className={styles.checkinLine} data-tone={summary.tone}>
-                            <CheckCircle2 size={12} strokeWidth={1.9} aria-hidden="true" />
-                            <span>{summary.label}</span>
-                          </div>
-                        ) : provider.checkin ? (
-                          <div className={styles.checkinLine} data-tone="muted">
-                            <CheckCircle2 size={12} strokeWidth={1.9} aria-hidden="true" />
-                            <span>{checkinText.pending}</span>
+                        {(record && summary) || provider.checkin || usageActions.length > 0 ? (
+                          <div className={styles.checkinRow}>
+                            {record && summary ? (
+                              <div
+                                className={styles.checkinLine}
+                                data-tone={summary.tone}
+                                title={record.message || undefined}
+                              >
+                                <CheckCircle2 size={12} strokeWidth={1.9} aria-hidden="true" />
+                                <span>{summary.label}</span>
+                              </div>
+                            ) : provider.checkin ? (
+                              <div className={styles.checkinLine} data-tone="muted">
+                                <CheckCircle2 size={12} strokeWidth={1.9} aria-hidden="true" />
+                                <span>{checkinText.pending}</span>
+                              </div>
+                            ) : (
+                              <span />
+                            )}
+                            {usageActions.length > 0 ? (
+                              <div className={styles.checkinActions}>
+                                {usageActions.map((action) => {
+                                  const actionBusy = busy === `action:${account.key}:${action.id}`
+                                  return (
+                                    <Button
+                                      key={action.id}
+                                      type="button"
+                                      variant="soft"
+                                      size="xs"
+                                      disabled={busy !== null}
+                                      onClick={() => void handleUsageAction(account, action)}
+                                    >
+                                      {actionBusy ? (
+                                        <LoaderCircle
+                                          size={12}
+                                          className={styles.spin}
+                                          aria-hidden="true"
+                                        />
+                                      ) : (
+                                        <ExternalLink
+                                          size={12}
+                                          strokeWidth={1.9}
+                                          aria-hidden="true"
+                                        />
+                                      )}
+                                      {localizedActionLabel(action)}
+                                    </Button>
+                                  )
+                                })}
+                              </div>
+                            ) : null}
                           </div>
                         ) : null}
                       </article>

@@ -1,8 +1,10 @@
 import type {
   PluginProviderAccount,
+  PluginProviderActionResult,
   PluginProviderCheckinRecord,
   PluginProviderInfo,
   PluginProviderUsage,
+  PluginProviderUsageAction,
   PluginProviderUsageWindow,
 } from '@/api/client'
 
@@ -216,6 +218,19 @@ export function checkinCopy(providerId?: string): CheckinCopy {
       verb: '领取',
     }
   }
+  // 商汤小浣熊的每日积分需在小浣熊客户端或网页版手动领取并完成人机验证，
+  // 插件签到钩子只能确认是否待领取，不能代为领取。
+  if (providerId === 'raccoon') {
+    return {
+      auto: '每日自动检查积分',
+      action: '查看领取状态',
+      retry: '重新查看',
+      all: '全部查看',
+      todayDone: '今日积分已领取',
+      pending: '今日积分尚未领取',
+      verb: '领取',
+    }
+  }
   return {
     auto: '每日自动签到',
     action: '签到',
@@ -225,6 +240,16 @@ export function checkinCopy(providerId?: string): CheckinCopy {
     pending: '今日尚未签到',
     verb: '签到',
   }
+}
+
+/** 插件卡片操作（如“领取每日积分”）的中文标签，缺省回退英文标签。 */
+export function localizedActionLabel(action: PluginProviderUsageAction): string {
+  return action.labels?.zh?.trim() || action.label.trim()
+}
+
+/** 插件卡片操作返回的说明文案，优先取中文版本。 */
+export function localizedActionMessage(result: PluginProviderActionResult): string {
+  return result.messages?.zh?.trim() || result.message?.trim() || ''
 }
 
 export function isCheckinDone(record: PluginProviderCheckinRecord | null | undefined): boolean {
@@ -241,6 +266,7 @@ export function checkinSummary(
   const message = record.message.trim()
   const copy = checkinCopy(providerId)
   const giftClaim = providerId === 'zcode'
+  const raccoon = providerId === 'raccoon'
   switch (record.outcome) {
     case 'claimed':
     case 'done': {
@@ -263,12 +289,24 @@ export function checkinSummary(
           tone: 'warn',
         }
       }
+      if (raccoon) {
+        return {
+          label: message ? `当前无可领取积分：${message}` : '当前无可领取积分',
+          tone: 'warn',
+        }
+      }
       return {
         label: message ? `当前无签到活动：${message}` : '当前无签到活动',
         tone: 'warn',
       }
     }
     case 'captcha':
+      if (raccoon) {
+        return {
+          label: '今日每日积分待领取，请在小浣熊网页版或客户端领取',
+          tone: 'warn',
+        }
+      }
       return {
         label: message
           ? `需要验证码：${message}`
@@ -298,6 +336,7 @@ export function notifyCatalogCheckin(
 ) {
   const copy = checkinCopy(providerId)
   const giftClaim = providerId === 'zcode'
+  const raccoon = providerId === 'raccoon'
   if (!record) {
     showToast(
       single ? 'info' : 'success',
@@ -333,9 +372,20 @@ export function notifyCatalogCheckin(
         )
         return
       }
+      if (raccoon) {
+        showToast(
+          'info',
+          record.message ? `当前无可领取积分：${record.message}` : '当前无可领取积分',
+        )
+        return
+      }
       showToast('info', record.message ? `当前无签到活动：${record.message}` : '当前无签到活动')
       return
     case 'captcha':
+      if (raccoon) {
+        showToast('warn', '今日每日积分待领取，请在小浣熊网页版或客户端领取')
+        return
+      }
       showToast(
         'warn',
         record.message

@@ -306,13 +306,36 @@
   font-size: var(--ax-font-size-caption);
 }
 
-.checkinLine {
+.checkinRow {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.checkinLine {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
   gap: 5px;
+  min-width: 0;
   color: var(--ax-text-color-secondary);
   font-size: var(--ax-font-size-extra-small);
   line-height: 1.45;
+}
+
+.checkinLine svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.checkinActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .checkinLine[data-tone='ok'] {

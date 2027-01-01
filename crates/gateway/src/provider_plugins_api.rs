@@ -43,6 +43,7 @@ pub(crate) fn add_routes(router: Router<AppState>) -> Router<AppState> {
         .route("/api/plugin-providers/reorder", post(reorder_providers))
         .route("/api/plugin-providers/usage", get(provider_usage))
         .route("/api/plugin-providers/checkin", post(checkin_provider))
+        .route("/api/plugin-providers/action", post(provider_action))
 }
 
 async fn list_provider_plugins(
@@ -486,4 +487,31 @@ async fn checkin_provider(
         .await
         .map_err(ApiError::bad_gateway)?;
     Ok(Json(catalog))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderActionInput {
+    provider: String,
+    #[serde(default)]
+    account_key: Option<String>,
+    action_id: String,
+}
+
+async fn provider_action(
+    State(state): State<AppState>,
+    Json(input): Json<ProviderActionInput>,
+) -> Result<Json<Value>, ApiError> {
+    let result = state
+        .inner
+        .plugins
+        .providers()
+        .provider_action(
+            input.provider.trim(),
+            input.account_key.as_deref().unwrap_or(""),
+            input.action_id.trim(),
+        )
+        .await
+        .map_err(ApiError::bad_gateway)?;
+    Ok(Json(result))
 }
