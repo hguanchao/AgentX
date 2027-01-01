@@ -634,3 +634,95 @@ async fn gemini_json_array_stream_and_error_shapes() {
     assert_eq!(err["type"], "error");
     assert!(err["error"]["message"].is_string());
 }
+
+#[tokio::test]
+async fn truncated_streams_reach_clients_as_protocol_error_events() {
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(|| async {
+            let body = concat!(
+                "data: {\"id\":\"c\",\"model\":\"upstream-name\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\n"
+            );
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "text/event-stream")
+                .body(Body::from(body))
+                .unwrap()
+        }),
+    );
+    let upstream_base = spawn_router(upstream).await;
+
+    let mut provider = provider_for(
+        "p-trunc",
+        Protocol::OpenAi,
+        &format!("{upstream_base}/v1"),
+        "key",
+    );
+    provider.models = vec!["shared-model".to_string()];
+    let mut cfg = AppConfig {
+        providers: vec![provider],
+        ..AppConfig::default()
+    };
+    cfg.gateway.api_key = Some(TEST_GATEWAY_KEY.to_string());
+    let dir = tempfile::tempdir().unwrap();
+    let cfg_path = dir.path().join("config.json");
+    tokio::fs::write(&cfg_path, serde_json::to_vec_pretty(&cfg).unwrap())
+        .await
+        .unwrap();
+    let state = AppState::load(cfg_path, dir.path().join("usage.jsonl"))
+        .await
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, agentx_gateway::router(state))
+            .await
+            .unwrap();
+    });
+    let gw_base = format!("http://{addr}");
+    let client = gateway_client();
+
+    // Same-protocol passthrough: the truncated upstream gets an OpenAI error event + [DONE].
+    let (url, body) = inbound_url_and_body(&gw_base, Protocol::OpenAi, "shared-model", true);
+    let text = client
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        text.contains("partial"),
+        "content should be streamed before the error: {text}"
+    );
+    assert!(
+        text.contains("\"error\""),
+        "truncation must surface an error frame: {text}"
+    );
+    assert!(
+        text.contains("[DONE]"),
+        "OpenAI stream must still terminate cleanly: {text}"
+    );
+
+    // Cross-protocol: Anthropic clients get an Anthropic `event: error` frame.
+    let (url, body) = inbound_url_and_body(&gw_base, Protocol::Anthropic, "shared-model", true);
+    let text = client
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        text.contains("event: error"),
+        "translated truncation must emit Anthropic error event: {text}"
+    );
+    assert!(
+        text.contains("\"type\":\"error\""),
+        "translated truncation error shape: {text}"
+    );
+}

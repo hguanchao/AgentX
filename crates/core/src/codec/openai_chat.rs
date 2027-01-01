@@ -464,7 +464,11 @@ pub fn decode_response(body: &Value) -> Result<Response, CodecError> {
     }
 
     let mut thinking = Vec::new();
-    if let Some(r) = message.get("reasoning_content").and_then(Value::as_str) {
+    if let Some(r) = message
+        .get("reasoning_content")
+        .or_else(|| message.get("reasoning"))
+        .and_then(Value::as_str)
+    {
         if !r.is_empty() {
             thinking.push(r.to_string());
         }
@@ -571,7 +575,7 @@ pub(crate) fn map_finish_reason(raw: Option<&str>, has_tools: bool) -> FinishRea
     let mapped = match raw {
         Some("length") | Some("max_tokens") | Some("max_output_tokens") => FinishReason::Length,
         Some("tool_calls") | Some("tool_use") => FinishReason::ToolCalls,
-        Some("content_filter") => FinishReason::ContentFilter,
+        Some("content_filter") | Some("content-filter") => FinishReason::ContentFilter,
         _ => FinishReason::Stop,
     };
     if mapped == FinishReason::Stop && has_tools {

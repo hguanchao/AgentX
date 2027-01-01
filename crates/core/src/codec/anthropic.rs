@@ -587,6 +587,7 @@ pub fn decode_response(body: &Value) -> Result<Response, CodecError> {
     let stop_reason = match body.get("stop_reason").and_then(Value::as_str) {
         Some("max_tokens") => FinishReason::Length,
         Some("tool_use") => FinishReason::ToolCalls,
+        Some("refusal") => FinishReason::ContentFilter,
         _ => {
             if !tool_calls.is_empty() {
                 FinishReason::ToolCalls
@@ -648,6 +649,15 @@ fn usage_to_anthropic(usage: &Usage) -> Value {
 
 pub fn encode_response(resp: &Response, requested_model: &str) -> Value {
     let mut content: Vec<Value> = Vec::new();
+    for thought in &resp.thinking {
+        if !thought.is_empty() {
+            content.push(json!({
+                "type": "thinking",
+                "thinking": thought,
+                "signature": "",
+            }));
+        }
+    }
     if !resp.text.is_empty() {
         content.push(json!({ "type": "text", "text": resp.text }));
     }
@@ -850,6 +860,7 @@ impl AnthropicStreamDecoder {
                     .map(|s| match s {
                         "max_tokens" => FinishReason::Length,
                         "tool_use" => FinishReason::ToolCalls,
+                        "refusal" => FinishReason::ContentFilter,
                         _ => {
                             if self.saw_tool {
                                 FinishReason::ToolCalls
@@ -992,7 +1003,9 @@ impl AnthropicStreamEncoder {
                 self.open_blocks.insert(*index);
                 let content_block = match kind {
                     BlockKind::Text => json!({ "type": "text", "text": "" }),
-                    BlockKind::Thinking => json!({ "type": "thinking", "thinking": "" }),
+                    BlockKind::Thinking => {
+                        json!({ "type": "thinking", "thinking": "", "signature": "" })
+                    }
                     BlockKind::ToolUse { id, name } => {
                         self.saw_tool = true;
                         json!({ "type": "tool_use", "id": id, "name": name, "input": {} })
@@ -1021,7 +1034,7 @@ impl AnthropicStreamEncoder {
                 self.ensure_started(&mut out);
                 if !self.open_blocks.contains(index) {
                     self.open_blocks.insert(*index);
-                    out.push(self.frame("content_block_start", json!({ "index": index, "content_block": { "type": "thinking", "thinking": "" } })));
+                    out.push(self.frame("content_block_start", json!({ "index": index, "content_block": { "type": "thinking", "thinking": "", "signature": "" } })));
                 }
                 out.push(self.frame("content_block_delta", json!({ "index": index, "delta": { "type": "thinking_delta", "thinking": text } })));
             }

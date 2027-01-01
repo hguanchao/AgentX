@@ -4,12 +4,13 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Map, Value};
 
-use super::{merge_usage, sse_frame, CodecError, StreamEncodeOptions};
+use super::{encode_error, merge_usage, sse_frame, CodecError, StreamEncodeOptions};
 use crate::ir::{
     fallback_tool_id, guess_image_media_type, normalize_effort, BlockKind, ContentBlock,
     FinishReason, ImageBlock, ImageSource, Message, ReasoningConfig, Request, Response, Role,
     StreamEvent, ToolCall, ToolSpec, Usage,
 };
+use crate::protocol::Protocol;
 
 pub fn decode_request(body: &Value, model_override: Option<&str>) -> Result<Request, CodecError> {
     let obj = body
@@ -185,6 +186,8 @@ pub fn decode_request(body: &Value, model_override: Option<&str>) -> Result<Requ
                                 .map(str::to_string),
                             parameters: d
                                 .get("parameters")
+                                .or_else(|| d.get("parametersJsonSchema"))
+                                .or_else(|| d.get("parameters_json_schema"))
                                 .cloned()
                                 .unwrap_or_else(|| json!({"type":"object"})),
                         });
@@ -250,12 +253,9 @@ pub fn decode_request(body: &Value, model_override: Option<&str>) -> Result<Requ
         system,
         messages,
         tools,
-        tool_choice: obj
-            .get("toolConfig")
-            .and_then(|tc| tc.get("functionCallingConfig"))
-            .and_then(|fc| fc.get("mode"))
-            .and_then(Value::as_str)
-            .map(|m| Value::String(m.to_string())),
+        tool_choice: decode_gemini_tool_choice(
+            obj.get("toolConfig").or_else(|| obj.get("tool_config")),
+        ),
         temperature,
         top_p,
         max_tokens,
@@ -375,7 +375,11 @@ pub fn encode_request(req: &Request) -> Value {
             .map(|t| {
                 let mut d = json!({
                     "name": t.name,
-                    "parameters": if t.parameters.is_null() { json!({"type":"object"}) } else { t.parameters.clone() },
+                    "parameters": if t.parameters.is_null() {
+                        json!({"type":"object"})
+                    } else {
+                        sanitize_gemini_schema(&t.parameters)
+                    },
                 });
                 if let Some(desc) = &t.description {
                     d["description"] = Value::String(desc.clone());
@@ -415,25 +419,360 @@ pub fn encode_request(req: &Request) -> Value {
         obj["generationConfig"] = cfg;
     }
 
-    if let Some(mode) = gemini_tool_mode(req.tool_choice.as_ref()) {
-        obj["toolConfig"] = json!({ "functionCallingConfig": { "mode": mode } });
+    if let Some(config) = gemini_tool_config(req.tool_choice.as_ref()) {
+        obj["toolConfig"] = json!({ "functionCallingConfig": config });
     }
 
     obj
 }
 
-fn gemini_tool_mode(choice: Option<&Value>) -> Option<&'static str> {
-    let c = choice?;
-    match c.as_str() {
-        Some("auto") | Some("AUTO") => return Some("AUTO"),
-        Some("required") | Some("any") | Some("ANY") => return Some("ANY"),
-        Some("none") | Some("NONE") => return Some("NONE"),
-        _ => {}
-    }
-    match c.get("type").and_then(Value::as_str) {
-        Some("function") | Some("tool") => Some("ANY"),
+fn decode_gemini_tool_choice(tool_config: Option<&Value>) -> Option<Value> {
+    let fc = tool_config?
+        .get("functionCallingConfig")
+        .or_else(|| tool_config?.get("function_calling_config"))?;
+    let mode = fc.get("mode").and_then(Value::as_str)?.to_ascii_uppercase();
+    let name = fc
+        .get("allowedFunctionNames")
+        .or_else(|| fc.get("allowed_function_names"))
+        .and_then(Value::as_array)
+        .and_then(|names| names.first())
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty());
+    match mode.as_str() {
+        "AUTO" => Some(Value::String("auto".into())),
+        "NONE" => Some(Value::String("none".into())),
+        "ANY" => match name {
+            Some(name) => Some(json!({
+                "type": "function",
+                "function": { "name": name }
+            })),
+            None => Some(Value::String("required".into())),
+        },
         _ => None,
     }
+}
+
+fn gemini_tool_config(choice: Option<&Value>) -> Option<Value> {
+    let choice = choice?;
+    match choice {
+        Value::String(mode) => {
+            let mapped = match mode.to_ascii_lowercase().as_str() {
+                "auto" => "AUTO",
+                "required" | "any" => "ANY",
+                "none" => "NONE",
+                _ => return None,
+            };
+            Some(json!({ "mode": mapped }))
+        }
+        Value::Object(obj) => {
+            let name = match obj.get("type").and_then(Value::as_str) {
+                Some("function") => obj.get("name").and_then(Value::as_str).or_else(|| {
+                    obj.get("function")
+                        .and_then(|f| f.get("name"))
+                        .and_then(Value::as_str)
+                }),
+                Some("tool") => obj.get("name").and_then(Value::as_str),
+                _ => None,
+            };
+            if let Some(name) = name.filter(|name| !name.trim().is_empty()) {
+                return Some(json!({
+                    "mode": "ANY",
+                    "allowedFunctionNames": [name]
+                }));
+            }
+            if let Some(mode) = obj.get("mode").and_then(Value::as_str) {
+                return gemini_tool_config(Some(&Value::String(mode.to_string())));
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Converts an arbitrary JSON Schema (Chat / Responses / Anthropic tool input)
+/// into the OpenAPI-subset Schema object accepted by Gemini `functionDeclarations`:
+/// resolves local refs, strips unsupported keywords, normalizes type arrays and
+/// nullable, and guarantees every node carries a type.
+fn sanitize_gemini_schema(schema: &Value) -> Value {
+    sanitize_gemini_node(schema, schema, 0, true)
+}
+
+fn sanitize_gemini_node(schema: &Value, root: &Value, depth: usize, is_root: bool) -> Value {
+    if depth > 12 {
+        return json!({ "type": if is_root { "object" } else { "string" } });
+    }
+    let obj = match schema {
+        Value::Bool(true) => {
+            return json!({ "type": if is_root { "object" } else { "string" } });
+        }
+        Value::Bool(false) => {
+            return json!({ "type": if is_root { "object" } else { "string" } });
+        }
+        Value::Object(obj) => obj,
+        _ => return json!({ "type": if is_root { "object" } else { "string" } }),
+    };
+
+    if let Some(reference) = obj.get("$ref").and_then(Value::as_str) {
+        if let Some(target) = resolve_local_schema_ref(root, reference) {
+            if depth > 0 || target != schema {
+                return sanitize_gemini_node(target, root, depth + 1, is_root);
+            }
+        }
+    }
+
+    let mut out = Map::new();
+    let mut nullable = obj
+        .get("nullable")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    let mut kind: Option<String> = None;
+    if let Some(type_value) = obj.get("type") {
+        match type_value {
+            Value::String(t) => kind = Some(t.clone()),
+            Value::Array(types) => {
+                let mut names: Vec<String> = types
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect();
+                if names.iter().any(|t| t == "null") {
+                    nullable = true;
+                }
+                names.retain(|t| t != "null");
+                if names.len() == 1 {
+                    kind = Some(names.remove(0));
+                } else if names.len() > 1 {
+                    let mut branches: Vec<Value> = Vec::new();
+                    for name in names {
+                        if name == "number" {
+                            continue;
+                        }
+                        branches.push(json!({ "type": name }));
+                    }
+                    if !branches.is_empty() {
+                        out.insert("anyOf".to_string(), Value::Array(branches));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if let Some(Value::Array(values)) = obj.get("enum") {
+        let mut cleaned: Vec<Value> = Vec::new();
+        for value in values {
+            if value.is_null() {
+                nullable = true;
+            } else {
+                cleaned.push(value.clone());
+            }
+        }
+        if kind.is_none() {
+            kind = infer_schema_type_from_values(&cleaned);
+        }
+        if !cleaned.is_empty() {
+            out.insert("enum".to_string(), Value::Array(cleaned));
+        }
+    }
+    if let Some(value) = obj.get("const") {
+        if value.is_null() {
+            nullable = true;
+        } else {
+            out.insert("enum".to_string(), json!([value]));
+            if kind.is_none() {
+                kind = infer_schema_type_from_values(std::slice::from_ref(value));
+            }
+        }
+    }
+
+    let has_properties = obj
+        .get("properties")
+        .and_then(Value::as_object)
+        .is_some_and(|properties| !properties.is_empty());
+    if kind.is_none() {
+        if has_properties || is_root {
+            kind = Some("object".to_string());
+        } else if obj.contains_key("items") {
+            kind = Some("array".to_string());
+        } else if obj.contains_key("required") {
+            kind = Some("object".to_string());
+        } else if obj.get("pattern").and_then(Value::as_str).is_some() {
+            kind = Some("string".to_string());
+        } else if obj.contains_key("properties") {
+            kind = Some("object".to_string());
+        } else if obj.contains_key("minimum") || obj.contains_key("maximum") {
+            kind = Some("number".to_string());
+        } else if obj.contains_key("minLength") || obj.contains_key("maxLength") {
+            kind = Some("string".to_string());
+        } else if obj.contains_key("minItems") || obj.contains_key("maxItems") {
+            kind = Some("array".to_string());
+        } else if obj.get("anyOf").is_none() && obj.get("oneOf").is_none() {
+            kind = Some("string".to_string());
+        }
+    }
+    if let Some(kind) = kind {
+        let normalized = match kind.as_str() {
+            "integer" | "number" | "string" | "boolean" | "array" | "object" => kind,
+            "int" | "float" => {
+                if kind == "int" {
+                    "integer".to_string()
+                } else {
+                    "number".to_string()
+                }
+            }
+            _ => "string".to_string(),
+        };
+        out.insert("type".to_string(), Value::String(normalized));
+    }
+
+    for key in [
+        "title",
+        "description",
+        "format",
+        "pattern",
+        "minimum",
+        "maximum",
+        "minItems",
+        "maxItems",
+        "minLength",
+        "maxLength",
+        "minProperties",
+        "maxProperties",
+        "propertyOrdering",
+    ] {
+        if let Some(value) = obj.get(key) {
+            out.insert(key.to_string(), value.clone());
+        }
+    }
+    // Gemini accepts only `anyOf`; oneOf is mapped onto it and allOf/if/then
+    // constraints are outside its Schema subset.
+    let union = obj
+        .get("anyOf")
+        .or_else(|| obj.get("oneOf"))
+        .and_then(Value::as_array);
+    if let Some(branches) = union {
+        let cleaned: Vec<Value> = branches
+            .iter()
+            .map(|branch| sanitize_gemini_node(branch, root, depth + 1, false))
+            .collect();
+        if !cleaned.is_empty() {
+            out.insert("anyOf".to_string(), Value::Array(cleaned));
+        }
+    }
+
+    if let Some(Value::Object(properties)) = obj.get("properties") {
+        let mut cleaned = Map::new();
+        for (name, property) in properties {
+            if matches!(property, Value::Bool(false)) {
+                continue;
+            }
+            cleaned.insert(
+                name.clone(),
+                sanitize_gemini_node(property, root, depth + 1, false),
+            );
+        }
+        out.insert("properties".to_string(), Value::Object(cleaned));
+    }
+    if let Some(Value::Array(required)) = obj.get("required") {
+        let kept: Vec<String> = required
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|name| {
+                obj.get("properties")
+                    .and_then(Value::as_object)
+                    .is_none_or(|properties| {
+                        properties
+                            .get(*name)
+                            .is_some_and(|value| !matches!(value, Value::Bool(false)))
+                    })
+            })
+            .map(str::to_string)
+            .collect();
+        if !kept.is_empty() {
+            out.insert("required".to_string(), json!(kept));
+        }
+    }
+    if let Some(items) = obj.get("items") {
+        match items {
+            Value::Array(tuple) => {
+                let first = tuple
+                    .iter()
+                    .find(|item| !matches!(item, Value::Bool(false)));
+                if let Some(first) = first {
+                    out.insert(
+                        "items".to_string(),
+                        sanitize_gemini_node(first, root, depth + 1, false),
+                    );
+                }
+            }
+            Value::Bool(false) => {}
+            other => {
+                out.insert(
+                    "items".to_string(),
+                    sanitize_gemini_node(other, root, depth + 1, false),
+                );
+            }
+        }
+    }
+    if nullable {
+        out.insert("nullable".to_string(), Value::Bool(true));
+    }
+    Value::Object(out)
+}
+
+fn infer_schema_type_from_values(values: &[Value]) -> Option<String> {
+    let mut has_string = false;
+    let mut has_integer = false;
+    let mut has_number = false;
+    let mut has_boolean = false;
+    for value in values {
+        match value {
+            Value::String(_) => has_string = true,
+            Value::Bool(_) => has_boolean = true,
+            Value::Number(n) => {
+                if n.is_i64() || n.is_u64() {
+                    has_integer = true;
+                } else {
+                    has_number = true;
+                }
+            }
+            _ => return None,
+        }
+    }
+    let kinds = [
+        (has_string, "string"),
+        (has_integer, "integer"),
+        (has_number, "number"),
+        (has_boolean, "boolean"),
+    ];
+    let present: Vec<&str> = kinds
+        .iter()
+        .filter(|(present, _)| *present)
+        .map(|(_, name)| *name)
+        .collect();
+    if present.len() == 1 {
+        Some(present[0].to_string())
+    } else {
+        None
+    }
+}
+
+fn resolve_local_schema_ref<'a>(root: &'a Value, reference: &str) -> Option<&'a Value> {
+    let pointer = reference.strip_prefix('#')?;
+    if pointer.is_empty() {
+        return None;
+    }
+    let pointer = if pointer.starts_with('/') {
+        pointer.to_string()
+    } else {
+        format!("/{pointer}")
+    };
+    root.pointer(&pointer).or_else(|| {
+        // JSON Pointer escaping: ~1 -> /, ~0 -> ~
+        let unescaped = pointer.replace("~1", "/").replace("~0", "~");
+        root.pointer(&unescaped)
+    })
 }
 
 fn map_gemini_finish(raw: Option<&str>, saw_tool: bool) -> FinishReason {
@@ -466,7 +805,12 @@ pub(crate) fn usage_from_metadata(body: &Value) -> Usage {
         .get("candidatesTokenCount")
         .or_else(|| meta.get("candidates_token_count"))
         .and_then(Value::as_u64)
-        .unwrap_or(0);
+        .unwrap_or(0)
+        + meta
+            .get("thoughtsTokenCount")
+            .or_else(|| meta.get("thoughts_token_count"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
     let total = meta
         .get("totalTokenCount")
         .or_else(|| meta.get("total_token_count"))
@@ -477,6 +821,11 @@ pub(crate) fn usage_from_metadata(body: &Value) -> Usage {
         .or_else(|| meta.get("cached_content_token_count"))
         .and_then(Value::as_u64)
         .unwrap_or(0);
+    let total = if total > 0 {
+        total.max(prompt + completion)
+    } else {
+        prompt + completion
+    };
     Usage::new(prompt, completion, total).with_cache(cache_read, 0)
 }
 
@@ -574,7 +923,6 @@ pub fn decode_response(body: &Value) -> Result<Response, CodecError> {
 }
 
 pub fn encode_response(resp: &Response, requested_model: &str) -> Value {
-    let _ = requested_model; // Gemini responses carry `modelVersion` at root, optional.
     let mut parts: Vec<Value> = Vec::new();
     for t in &resp.thinking {
         if !t.is_empty() {
@@ -601,7 +949,7 @@ pub fn encode_response(resp: &Response, requested_model: &str) -> Value {
             "index": 0,
         }],
         "usageMetadata": usage_metadata_json(&resp.usage),
-        "modelVersion": resp.model,
+        "modelVersion": requested_model,
     })
 }
 
@@ -942,7 +1290,7 @@ impl GeminiStreamEncoder {
             StreamEvent::Error { message } => {
                 out.push(sse_frame(
                     None,
-                    &json!({ "error": { "code": 500, "message": message, "status": "INTERNAL" } }),
+                    &encode_error(Protocol::Gemini, 502, message),
                 ));
                 self.done = true;
             }

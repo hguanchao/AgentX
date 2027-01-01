@@ -111,11 +111,16 @@ pub fn encode_error(protocol: Protocol, status: u16, message: &str) -> Value {
         }
         Protocol::Gemini => {
             let status_str = match status {
-                400 => "INVALID_ARGUMENT",
+                400 | 422 => "INVALID_ARGUMENT",
                 401 | 403 => "PERMISSION_DENIED",
                 404 => "NOT_FOUND",
+                409 => "ABORTED",
                 429 => "RESOURCE_EXHAUSTED",
-                500..=599 => "INTERNAL",
+                499 => "CANCELLED",
+                500 => "INTERNAL",
+                501 => "UNIMPLEMENTED",
+                502 | 503 => "UNAVAILABLE",
+                504 => "DEADLINE_EXCEEDED",
                 _ => "UNKNOWN",
             };
             serde_json::json!({

@@ -834,3 +834,118 @@ async fn usage_records_capture_agent_account_and_stream_first_token() {
     assert_eq!(stream_record["account"], "密钥 #1");
     assert!(stream_record["firstTokenMs"].is_number());
 }
+
+#[tokio::test]
+async fn finalize_failures_rotate_to_the_next_key() {
+    let hits: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let hits_route = hits.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move |req: Request<Body>| {
+            let hits = hits_route.clone();
+            async move {
+                let auth = req
+                    .headers()
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                hits.lock().await.push(auth.clone());
+                if auth == "Bearer key-bad" {
+                    return (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "application/json")],
+                        "not valid json",
+                    )
+                        .into_response();
+                }
+                axum::Json(completion_json("ok")).into_response()
+            }
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+    let mut cfg = provider("finalize-failover", &base_url);
+    cfg.api_keys = vec!["key-bad".to_string(), "key-good".to_string()];
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![cfg]).await;
+
+    let (status, body) = call_json(
+        &state,
+        Method::POST,
+        "/v1/chat/completions",
+        json!({
+            "model": "m",
+            "messages": [{ "role": "user", "content": "hi" }]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        *hits.lock().await,
+        vec!["Bearer key-bad", "Bearer key-good"]
+    );
+}
+
+#[tokio::test]
+async fn rate_limit_headers_are_relayed_with_upstream_errors() {
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(|| async {
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                [
+                    (header::RETRY_AFTER, "7"),
+                    (
+                        header::HeaderName::from_static("x-ratelimit-remaining-requests"),
+                        "0",
+                    ),
+                ],
+                axum::Json(json!({ "error": { "message": "slow down" } })),
+            )
+                .into_response()
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+    let cfg = provider("rate-limited", &base_url);
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![cfg]).await;
+
+    let key = state
+        .config_snapshot()
+        .await
+        .gateway
+        .api_key
+        .unwrap_or_default();
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/chat/completions")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .body(Body::from(
+            json!({
+                "model": "m",
+                "messages": [{ "role": "user", "content": "hi" }]
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let response = agentx_gateway::router(state)
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        response
+            .headers()
+            .get(header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok()),
+        Some("7")
+    );
+    assert_eq!(
+        response
+            .headers()
+            .get("x-ratelimit-remaining-requests")
+            .and_then(|v| v.to_str().ok()),
+        Some("0")
+    );
+}

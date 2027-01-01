@@ -1034,6 +1034,11 @@ enum Slot {
         text: String,
         closed: bool,
     },
+    Reasoning {
+        item_id: String,
+        text: String,
+        closed: bool,
+    },
     Tool {
         item_id: String,
         call_id: String,
@@ -1172,6 +1177,77 @@ impl ResponsesStreamEncoder {
         ));
     }
 
+    fn ensure_reasoning_slot(&mut self, block_index: usize, out: &mut Vec<String>) -> usize {
+        self.ensure_created(out);
+        if let Some(&pos) = self.slot_by_block.get(&block_index) {
+            return pos;
+        }
+        let output_index = self.slots.len();
+        let item_id = format!("rs_{}_{}", self.response_id, output_index);
+        self.slot_by_block.insert(block_index, output_index);
+        self.slots.push(Slot::Reasoning {
+            item_id: item_id.clone(),
+            text: String::new(),
+            closed: false,
+        });
+        out.push(self.frame(
+            "response.output_item.added",
+            json!({
+                "output_index": output_index,
+                "item": {
+                    "type": "reasoning",
+                    "id": item_id,
+                    "status": "in_progress",
+                    "summary": []
+                }
+            }),
+        ));
+        output_index
+    }
+
+    fn close_reasoning_slot(&mut self, pos: usize, out: &mut Vec<String>) {
+        let (item_id, text) = match &mut self.slots[pos] {
+            Slot::Reasoning {
+                item_id,
+                text,
+                closed,
+            } => {
+                if *closed {
+                    return;
+                }
+                *closed = true;
+                (item_id.clone(), text.clone())
+            }
+            _ => return,
+        };
+        out.push(self.frame(
+            "response.reasoning_summary_text.done",
+            json!({
+                "item_id": item_id,
+                "output_index": pos,
+                "summary_index": 0,
+                "text": text,
+            }),
+        ));
+        let summary = if text.is_empty() {
+            json!([])
+        } else {
+            json!([{ "type": "summary_text", "text": text }])
+        };
+        out.push(self.frame(
+            "response.output_item.done",
+            json!({
+                "output_index": pos,
+                "item": {
+                    "type": "reasoning",
+                    "id": item_id,
+                    "status": "completed",
+                    "summary": summary,
+                }
+            }),
+        ));
+    }
+
     fn close_tool_slot(&mut self, pos: usize, out: &mut Vec<String>) {
         let (item_id, call_id, name, args) = match &mut self.slots[pos] {
             Slot::Tool {
@@ -1245,6 +1321,19 @@ impl ResponsesStreamEncoder {
                     })));
                 }
             }
+            StreamEvent::ThinkingDelta { index, text } if !text.is_empty() => {
+                let pos = self.ensure_reasoning_slot(*index, &mut out);
+                if let Some(Slot::Reasoning {
+                    text: buf, item_id, ..
+                }) = self.slots.get_mut(pos)
+                {
+                    buf.push_str(text);
+                    let item_id = item_id.clone();
+                    out.push(self.frame("response.reasoning_summary_text.delta", json!({
+                        "item_id": item_id, "output_index": pos, "summary_index": 0, "delta": text
+                    })));
+                }
+            }
             StreamEvent::BlockStart {
                 index,
                 kind: BlockKind::ToolUse { id, name },
@@ -1302,6 +1391,7 @@ impl ResponsesStreamEncoder {
                 if let Some(&pos) = self.slot_by_block.get(index) {
                     match self.slots.get(pos) {
                         Some(Slot::Text { .. }) => self.close_text_slot(pos, &mut out),
+                        Some(Slot::Reasoning { .. }) => self.close_reasoning_slot(pos, &mut out),
                         Some(Slot::Tool { .. }) => self.close_tool_slot(pos, &mut out),
                         None => {}
                     }
@@ -1338,6 +1428,7 @@ impl ResponsesStreamEncoder {
         for pos in 0..self.slots.len() {
             match self.slots.get(pos) {
                 Some(Slot::Text { .. }) => self.close_text_slot(pos, &mut out),
+                Some(Slot::Reasoning { .. }) => self.close_reasoning_slot(pos, &mut out),
                 Some(Slot::Tool { .. }) => self.close_tool_slot(pos, &mut out),
                 None => {}
             }
@@ -1348,6 +1439,19 @@ impl ResponsesStreamEncoder {
             .iter()
             .map(|slot| match slot {
                 Slot::Text { item_id, text, .. } => message_item(item_id, text),
+                Slot::Reasoning { item_id, text, .. } => {
+                    let summary = if text.is_empty() {
+                        json!([])
+                    } else {
+                        json!([{ "type": "summary_text", "text": text }])
+                    };
+                    json!({
+                        "type": "reasoning",
+                        "id": item_id,
+                        "status": "completed",
+                        "summary": summary,
+                    })
+                }
                 Slot::Tool {
                     item_id,
                     call_id,

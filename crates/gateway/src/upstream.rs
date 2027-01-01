@@ -2,7 +2,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use agentx_core::codec::{response_usage, StreamDecoder, StreamEncodeOptions, StreamEncoder};
+use agentx_core::codec::{StreamDecoder, StreamEncodeOptions, StreamEncoder};
 use agentx_core::ir::{StreamEvent, Usage};
 use agentx_core::routing::ProviderTarget;
 use agentx_core::Protocol;
@@ -35,6 +35,8 @@ pub enum UpstreamFailure {
         status: StatusCode,
         body: Bytes,
         headers: Vec<HeaderEntry>,
+        /// Unredacted rate-limit / Retry-After headers eligible for relay.
+        forward_headers: Vec<HeaderEntry>,
     },
 }
 
@@ -128,6 +130,7 @@ pub async fn send_upstream(
 
     let status = response.status();
     let headers = crate::diagnostics::header_entries(response.headers());
+    let forward_headers = forwarding_headers(response.headers());
     let body = tokio::time::timeout(Duration::from_secs(10), response.bytes())
         .await
         .ok()
@@ -139,7 +142,27 @@ pub async fn send_upstream(
         status,
         body,
         headers,
+        forward_headers,
     })
+}
+
+fn forwarding_headers(headers: &reqwest::header::HeaderMap) -> Vec<HeaderEntry> {
+    headers
+        .iter()
+        .filter_map(|(name, value)| {
+            let lower = name.as_str().to_ascii_lowercase();
+            let eligible = lower == "retry-after"
+                || lower.starts_with("x-ratelimit-")
+                || lower.starts_with("anthropic-ratelimit-");
+            if !eligible {
+                return None;
+            }
+            value.to_str().ok().map(|value| HeaderEntry {
+                name: lower,
+                value: value.trim().to_string(),
+            })
+        })
+        .collect()
 }
 
 /// Reads a non-stream upstream body with a total timeout.
@@ -186,18 +209,41 @@ pub fn rewrite_same_protocol_response(
     raw: &[u8],
     protocol: Protocol,
     requested_model: &str,
-) -> (Option<Vec<u8>>, Option<Usage>) {
-    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(raw) else {
-        return (None, None);
-    };
-    let usage = response_usage(protocol, &value);
-    let changed = rewrite_response_model_value(protocol, &mut value, requested_model);
+) -> Result<(Option<Vec<u8>>, Usage), String> {
+    let mut value = serde_json::from_slice::<serde_json::Value>(raw)
+        .map_err(|err| format!("upstream returned invalid JSON: {err}"))?;
+    let decoded = agentx_core::codec::decode_response(protocol, &value)
+        .map_err(|err| format!("upstream returned invalid response: {err}"))?;
+    let usage = decoded.usage;
+    let mut changed = rewrite_response_model_value(protocol, &mut value, requested_model);
+    if protocol == Protocol::Anthropic {
+        if let Some(content) = value
+            .get_mut("content")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            for block in content {
+                if let Some(obj) = block.as_object_mut() {
+                    if obj.get("type").and_then(serde_json::Value::as_str) == Some("thinking")
+                        && !obj
+                            .get("signature")
+                            .is_some_and(serde_json::Value::is_string)
+                    {
+                        obj.insert(
+                            "signature".to_string(),
+                            serde_json::Value::String(String::new()),
+                        );
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
     let rewritten = if changed {
         serde_json::to_vec(&value).ok()
     } else {
         None
     };
-    (rewritten, Some(usage))
+    Ok((rewritten, usage))
 }
 
 fn rewrite_response_model_value(
@@ -242,19 +288,41 @@ fn rewrite_stream_event_model(
             false
         }
         Protocol::Anthropic => {
-            if value.get("type").and_then(serde_json::Value::as_str) == Some("message_start") {
-                if let Some(msg) = value
-                    .get_mut("message")
-                    .and_then(serde_json::Value::as_object_mut)
-                {
-                    msg.insert(
-                        "model".to_string(),
-                        serde_json::Value::String(requested_model.to_string()),
-                    );
-                    return true;
+            let mut changed = false;
+            match value.get("type").and_then(serde_json::Value::as_str) {
+                Some("message_start") => {
+                    if let Some(msg) = value
+                        .get_mut("message")
+                        .and_then(serde_json::Value::as_object_mut)
+                    {
+                        msg.insert(
+                            "model".to_string(),
+                            serde_json::Value::String(requested_model.to_string()),
+                        );
+                        changed = true;
+                    }
                 }
+                Some("content_block_start") => {
+                    if let Some(block) = value
+                        .get_mut("content_block")
+                        .and_then(serde_json::Value::as_object_mut)
+                    {
+                        if block.get("type").and_then(serde_json::Value::as_str) == Some("thinking")
+                            && !block
+                                .get("signature")
+                                .is_some_and(serde_json::Value::is_string)
+                        {
+                            block.insert(
+                                "signature".to_string(),
+                                serde_json::Value::String(String::new()),
+                            );
+                            changed = true;
+                        }
+                    }
+                }
+                _ => {}
             }
-            false
+            changed
         }
         Protocol::Responses => {
             if let Some(resp) = value
@@ -317,6 +385,7 @@ pub struct StreamContext {
     pub target: ProviderTarget,
     pub requested_model: String,
     pub started: Instant,
+    pub request_timeout: Duration,
     pub agent: Option<String>,
     pub account: Option<String>,
     pub security: Option<SecurityRecord>,
@@ -349,6 +418,7 @@ pub fn stream_same_protocol_passthrough(
         target,
         requested_model,
         started,
+        request_timeout,
         agent,
         account,
         security,
@@ -369,14 +439,18 @@ pub fn stream_same_protocol_passthrough(
             .then(|| security_engine.stream_restorer());
         let mut usage = Usage::default();
         let mut saw_done = false;
+        let mut saw_terminal = false;
         let mut json_first = true;
         let mut stream_error: Option<String> = None;
         let mut first_token_ms: Option<u64> = None;
 
         loop {
-            match lines.next_line().await {
-                Ok(Some(line)) => {
+            match tokio::time::timeout(request_timeout, lines.next_line()).await {
+                Ok(Ok(Some(line))) => {
                     crate::diagnostics::push_stream_preview(&mut diagnostics, &line);
+                    if stream_line_terminal(protocol, &line) {
+                        saw_terminal = true;
+                    }
                     let trimmed = line.trim_start();
                     if protocol == Protocol::OpenAi
                         && trimmed.starts_with("data:")
@@ -470,27 +544,48 @@ pub fn stream_same_protocol_passthrough(
                         break;
                     }
                 }
-                Ok(None) => break,
-                Err(err) => {
+                Ok(Ok(None)) => {
+                    if !saw_terminal {
+                        stream_error.get_or_insert_with(|| {
+                            "upstream stream ended before completion".to_string()
+                        });
+                    }
+                    break;
+                }
+                Ok(Err(err)) => {
                     stream_error = Some(format!("upstream stream read error: {err}"));
-                    if !gemini_json_array {
-                        let _ = tx
-                            .send(Ok(Bytes::from_static(b": upstream stream error\n\n")))
-                            .await;
+                    break;
+                }
+                Err(_) => {
+                    if !saw_terminal {
+                        stream_error = Some(format!(
+                            "upstream stream idle timeout after {}s",
+                            request_timeout.as_secs()
+                        ));
                     }
                     break;
                 }
             }
         }
 
-        if stream_error.as_deref() != Some("client disconnected") {
-            for ev in decoder.finish() {
-                if first_token_ms.is_none() && is_first_token_event(&ev) {
-                    first_token_ms = Some(started.elapsed().as_millis() as u64);
-                }
-                if let StreamEvent::MessageDelta { usage: Some(u), .. } = ev {
-                    merge_ir_usage(&mut usage, u);
-                }
+        if let Some(message) = stream_error
+            .as_deref()
+            .filter(|message| *message != "client disconnected")
+        {
+            if gemini_json_array {
+                let payload = serde_json::to_string(&agentx_core::codec::encode_error(
+                    Protocol::Gemini,
+                    502,
+                    message,
+                ))
+                .unwrap_or_default();
+                let prefix = if json_first { "[" } else { ",\n" };
+                json_first = false;
+                let _ = tx.send(Ok(Bytes::from(format!("{prefix}{payload}")))).await;
+            } else {
+                let _ = tx
+                    .send(Ok(Bytes::from(stream_error_frame(protocol, message))))
+                    .await;
             }
         }
 
@@ -567,6 +662,7 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
         target,
         requested_model,
         started,
+        request_timeout,
         agent,
         account,
         security,
@@ -595,6 +691,7 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
 
         let mut usage = Usage::default();
         let mut stream_error: Option<String> = None;
+        let mut saw_terminal = false;
         let mut json_first = true;
         let mut first_token_ms: Option<u64> = None;
 
@@ -621,12 +718,15 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
         }
 
         loop {
-            if stream_error.as_deref() == Some("client disconnected") {
+            if stream_error.as_deref() == Some("client disconnected") || stream_error.is_some() {
                 break;
             }
-            match lines.next_line().await {
-                Ok(Some(line)) => {
+            match tokio::time::timeout(request_timeout, lines.next_line()).await {
+                Ok(Ok(Some(line))) => {
                     crate::diagnostics::push_stream_preview(&mut diagnostics, &line);
+                    if stream_line_terminal(upstream_protocol, &line) {
+                        saw_terminal = true;
+                    }
                     let trimmed = line.trim();
                     let data_opt: Option<&str> = if let Some(rest) = trimmed.strip_prefix("data:") {
                         Some(rest.strip_prefix(' ').unwrap_or(rest).trim())
@@ -658,6 +758,9 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
                             {
                                 merge_ir_usage(&mut usage, *u);
                             }
+                            if let agentx_core::ir::StreamEvent::Error { message } = ev {
+                                stream_error.get_or_insert_with(|| message.clone());
+                            }
                         }
                         let mut frames = Vec::new();
                         for ev in events {
@@ -667,17 +770,45 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
                             frames.extend(encoder.push(&ev));
                         }
                         deliver_frames!(frames);
+                        if stream_error.is_some() {
+                            break;
+                        }
                     }
                 }
-                Ok(None) => break,
-                Err(err) => {
+                Ok(Ok(None)) => {
+                    if !saw_terminal {
+                        stream_error.get_or_insert_with(|| {
+                            "upstream stream ended before completion".to_string()
+                        });
+                    }
+                    break;
+                }
+                Ok(Err(err)) => {
                     stream_error = Some(format!("upstream stream read error: {err}"));
+                    break;
+                }
+                Err(_) => {
+                    if !saw_terminal {
+                        stream_error = Some(format!(
+                            "upstream stream idle timeout after {}s",
+                            request_timeout.as_secs()
+                        ));
+                    }
                     break;
                 }
             }
         }
 
-        if stream_error.as_deref() != Some("client disconnected") {
+        if let Some(message) = stream_error
+            .clone()
+            .filter(|message| message != "client disconnected")
+        {
+            if first_token_ms.is_none() {
+                let _ = decoder.finish();
+            }
+            let frames = encoder.push(&StreamEvent::Error { message });
+            deliver_frames!(frames);
+        } else if stream_error.is_none() {
             let tail_events = decoder.finish();
             for ev in &tail_events {
                 if first_token_ms.is_none() && is_first_token_event(ev) {
@@ -770,6 +901,105 @@ fn is_empty_restored_delta(event: &StreamEvent) -> bool {
         StreamEvent::TextDelta { text, .. } => text.is_empty(),
         StreamEvent::ToolArgsDelta { json, .. } => json.is_empty(),
         _ => false,
+    }
+}
+
+/// Whether one upstream SSE/NDJSON line is the protocol's terminal success
+/// marker. Used to distinguish a clean stream end from a truncated upstream
+/// connection that closed after headers without sending completion.
+fn stream_line_terminal(protocol: Protocol, line: &str) -> bool {
+    let trimmed = line.trim();
+    let data = if let Some(rest) = trimmed.strip_prefix("data:") {
+        rest.trim()
+    } else if trimmed.starts_with('{') {
+        trimmed
+    } else {
+        return false;
+    };
+    if protocol == Protocol::OpenAi && data == "[DONE]" {
+        return true;
+    }
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else {
+        return false;
+    };
+    match protocol {
+        Protocol::OpenAi => value
+            .get("choices")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|choices| {
+                choices.iter().any(|choice| {
+                    choice
+                        .get("finish_reason")
+                        .is_some_and(|reason| !reason.is_null())
+                })
+            }),
+        Protocol::Anthropic => value
+            .get("type")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|kind| kind == "message_stop"),
+        Protocol::Responses => value
+            .get("type")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|kind| {
+                matches!(
+                    kind,
+                    "response.completed" | "response.incomplete" | "response.failed"
+                )
+            }),
+        Protocol::Gemini => value
+            .get("candidates")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|candidates| {
+                candidates.iter().any(|candidate| {
+                    candidate
+                        .get("finishReason")
+                        .or_else(|| candidate.get("finish_reason"))
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|reason| !reason.is_empty())
+                })
+            }),
+    }
+}
+
+/// Formats a protocol-native error event for a same-protocol passthrough stream
+/// that broke after headers had already been sent.
+fn stream_error_frame(protocol: Protocol, message: &str) -> String {
+    let data = |value: &serde_json::Value| serde_json::to_string(value).unwrap_or_default();
+    match protocol {
+        Protocol::OpenAi => format!(
+            "data: {}\n\ndata: [DONE]\n\n",
+            data(&agentx_core::ir::openai_error_body(
+                message,
+                "server_error",
+                "upstream_error"
+            ))
+        ),
+        Protocol::Responses => format!(
+            "event: error\ndata: {}\n\n",
+            data(&serde_json::json!({
+                "type": "error",
+                "error": {
+                    "type": "server_error",
+                    "message": message,
+                    "code": "upstream_error"
+                }
+            }))
+        ),
+        Protocol::Anthropic => format!(
+            "event: error\ndata: {}\n\n",
+            data(&serde_json::json!({
+                "type": "error",
+                "error": { "type": "api_error", "message": message }
+            }))
+        ),
+        Protocol::Gemini => format!(
+            "data: {}\n\n",
+            data(&agentx_core::codec::encode_error(
+                Protocol::Gemini,
+                502,
+                message
+            ))
+        ),
     }
 }
 

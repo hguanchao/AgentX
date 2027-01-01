@@ -740,3 +740,163 @@ fn anthropic_stream_decoder_keeps_cache_tokens_from_message_start() {
     assert_eq!(usage.cache_write_tokens, 10);
     assert_eq!(usage.total_tokens, 110);
 }
+
+#[test]
+fn gemini_normalizes_tool_schemas_and_specific_tool_choice() {
+    let mut request = sample_ir_request();
+    request.tools = vec![ToolSpec {
+        name: "lookup".into(),
+        description: Some("Look up a record".into()),
+        parameters: json!({
+            "$defs": {
+                "Item": {
+                    "type": "object",
+                    "properties": { "name": { "type": "string" } },
+                    "required": ["name"]
+                }
+            },
+            "type": "object",
+            "properties": {
+                "item": { "$ref": "#/$defs/Item" },
+                "mode": { "enum": ["auto", "manual"] },
+                "meta": { "oneOf": [{ "type": "string" }, { "type": "integer" }] },
+                "secret": { "type": "string", "x-mcp-header": true }
+            },
+            "required": ["item", "missing"],
+            "additionalProperties": false,
+            "x-extra": true
+        }),
+    }];
+    request.tool_choice = Some(json!({
+        "type": "function",
+        "function": { "name": "lookup" }
+    }));
+
+    let body = encode_request(Protocol::Gemini, &request);
+    let params = &body["tools"][0]["functionDeclarations"][0]["parameters"];
+    assert_eq!(params["type"], "object");
+    assert_eq!(params["additionalProperties"], Value::Null);
+    assert_eq!(params["x-extra"], Value::Null);
+    assert_eq!(params["properties"]["item"]["type"], "object");
+    assert_eq!(
+        params["properties"]["item"]["properties"]["name"]["type"],
+        "string"
+    );
+    assert_eq!(params["properties"]["item"]["required"], json!(["name"]));
+    assert_eq!(params["properties"]["mode"]["type"], "string");
+    assert_eq!(
+        params["properties"]["meta"]["anyOf"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(params["properties"]["secret"].get("x-mcp-header").is_none());
+    assert_eq!(params["required"], json!(["item"]));
+    assert_eq!(
+        body["toolConfig"]["functionCallingConfig"],
+        json!({ "mode": "ANY", "allowedFunctionNames": ["lookup"] })
+    );
+
+    let decoded = decode_request(
+        Protocol::Gemini,
+        &json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "hi" }] }],
+            "tools": [{
+                "functionDeclarations": [{
+                    "name": "lookup",
+                    "parametersJsonSchema": {
+                        "type": "object",
+                        "properties": { "query": { "type": "string" } }
+                    }
+                }]
+            }],
+            "toolConfig": {
+                "functionCallingConfig": {
+                    "mode": "ANY",
+                    "allowedFunctionNames": ["lookup"]
+                }
+            }
+        }),
+        Some("gemini-test"),
+    )
+    .unwrap();
+    assert_eq!(
+        decoded.tools[0].parameters["properties"]["query"]["type"],
+        "string"
+    );
+    assert_eq!(
+        decoded.tool_choice.as_ref().unwrap()["function"]["name"],
+        "lookup"
+    );
+}
+
+#[test]
+fn gemini_usage_counts_thought_tokens_and_response_model_version_uses_request_model() {
+    let decoded = decode_response(
+        Protocol::Gemini,
+        &json!({
+            "candidates": [{
+                "content": { "role": "model", "parts": [{ "text": "answer" }] },
+                "finishReason": "STOP"
+            }],
+            "usageMetadata": {
+                "promptTokenCount": 10,
+                "candidatesTokenCount": 5,
+                "thoughtsTokenCount": 7,
+                "totalTokenCount": 22
+            }
+        }),
+    )
+    .unwrap();
+    assert_eq!(decoded.usage.completion_tokens, 12);
+    assert_eq!(decoded.usage.total_tokens, 22);
+
+    let response = sample_ir_response();
+    let encoded = encode_response(Protocol::Gemini, &response, "requested-model");
+    assert_eq!(encoded["modelVersion"], "requested-model");
+}
+
+#[test]
+fn responses_stream_encoder_emits_reasoning_summary_deltas() {
+    let mut encoder = StreamEncoder::for_protocol(
+        Protocol::Responses,
+        StreamEncodeOptions { model: "m".into() },
+    );
+    let mut frames = encoder.push(&StreamEvent::ThinkingDelta {
+        index: 0,
+        text: "think".into(),
+    });
+    frames.extend(encoder.push(&StreamEvent::BlockStop { index: 0 }));
+    let joined = frames.join("");
+    assert!(joined.contains("response.reasoning_summary_text.delta"));
+    assert!(joined.contains("think"));
+    assert!(joined.contains("\"type\":\"reasoning\""));
+}
+
+#[test]
+fn anthropic_and_openai_finish_and_thinking_edge_cases() {
+    let mut response = sample_ir_response();
+    response.thinking = vec!["plan".into()];
+    let anthropic = encode_response(Protocol::Anthropic, &response, "m");
+    assert_eq!(anthropic["content"][0]["type"], "thinking");
+    assert!(anthropic["content"][0].get("signature").is_some());
+
+    let openai = decode_response(
+        Protocol::OpenAi,
+        &json!({
+            "id": "chatcmpl-x",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "m",
+            "choices": [{
+                "index": 0,
+                "message": { "role": "assistant", "content": "", "reasoning": "because" },
+                "finish_reason": "content-filter"
+            }]
+        }),
+    )
+    .unwrap();
+    assert_eq!(openai.stop_reason, FinishReason::ContentFilter);
+    assert_eq!(openai.thinking, vec!["because".to_string()]);
+}

@@ -581,16 +581,24 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                             diagnostics,
                         )
                         .await;
+                        let status = failure.raw_status();
                         subscription::record_upstream_failure(
                             &state,
                             &provider_cfg.id,
                             &account.id,
-                            None,
+                            (status != 0).then_some(status),
                             &failure.summary(),
                         )
                         .await;
                         if let Some(key) = &affinity_key {
                             state.forget_affinity(key);
+                        }
+                        if offset + 1 < accounts.len() && should_try_next_key(&failure) {
+                            last_failure = Some(failure);
+                            continue 'accounts;
+                        }
+                        if !failure.is_retriable() {
+                            return failure_to_response(inbound, failure);
                         }
                         last_failure = Some(failure);
                         break 'accounts;
@@ -748,6 +756,12 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 if let Some(key) = &affinity_key {
                     state.forget_affinity(key);
                 }
+                if offset + 1 < keys.len() && should_try_next_key(&failure) {
+                    continue;
+                }
+                if !failure.is_retriable() {
+                    return failure_to_response(inbound, failure);
+                }
                 last_failure = Some(failure);
                 break 'keys;
             }
@@ -812,6 +826,7 @@ async fn finalize_success(
                     ctx: StreamContext {
                         target: target.clone(),
                         requested_model: requested_model.to_string(),
+                        request_timeout,
                         started,
                         agent: agent.clone(),
                         account: account.clone(),
@@ -832,6 +847,7 @@ async fn finalize_success(
                     ctx: StreamContext {
                         target: target.clone(),
                         requested_model: requested_model.to_string(),
+                        request_timeout,
                         started,
                         agent: agent.clone(),
                         account: account.clone(),
@@ -852,7 +868,12 @@ async fn finalize_success(
     diagnostics.response_body_truncated = response_truncated;
     if is_passthrough {
         let (rewritten, usage) =
-            rewrite_same_protocol_response(&bytes, target.protocol, requested_model);
+            rewrite_same_protocol_response(&bytes, target.protocol, requested_model).map_err(
+                |message| UpstreamFailure::Transport {
+                    message,
+                    timeout: false,
+                },
+            )?;
         record_success(
             RecordContext {
                 state,
@@ -864,7 +885,7 @@ async fn finalize_success(
                 security,
             },
             started,
-            usage.unwrap_or_default(),
+            usage,
             diagnostics,
         )
         .await;
@@ -930,6 +951,7 @@ fn service_unavailable(message: impl Into<String>) -> UpstreamFailure {
         status: StatusCode::SERVICE_UNAVAILABLE,
         body: Bytes::from(body),
         headers: Vec::new(),
+        forward_headers: Vec::new(),
     }
 }
 
@@ -953,9 +975,23 @@ fn failure_to_response(inbound: Protocol, failure: UpstreamFailure) -> Response 
             };
             proxy_error_response(inbound, code, &message)
         }
-        UpstreamFailure::Http { status, body, .. } => {
+        UpstreamFailure::Http {
+            status,
+            body,
+            forward_headers,
+            ..
+        } => {
             let msg = extract_upstream_error_message(&body);
-            proxy_error_response(inbound, status, &msg)
+            let mut response = proxy_error_response(inbound, status, &msg);
+            for entry in forward_headers {
+                if let (Ok(name), Ok(value)) = (
+                    axum::http::HeaderName::from_bytes(entry.name.as_bytes()),
+                    axum::http::HeaderValue::from_str(&entry.value),
+                ) {
+                    response.headers_mut().insert(name, value);
+                }
+            }
+            response
         }
     }
 }

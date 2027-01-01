@@ -209,6 +209,7 @@ pub(crate) fn apply_failure_diagnostics(
             status,
             body,
             headers,
+            ..
         } => {
             diagnostics.response_status = status.as_u16();
             diagnostics.response_headers = headers.clone();
