@@ -142,8 +142,7 @@
   min-width: 0;
 }
 
-.valueRow,
-.modelPick {
+.valueRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -155,8 +154,7 @@
   background: var(--ax-bg-color-page);
 }
 
-.valueRow code,
-.modelPick code {
+.valueRow code {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -164,6 +162,18 @@
   font-family: var(--ax-font-family-mono);
   font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
+}
+
+.modelRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.modelSelect {
+  flex: 1;
+  min-width: 0;
 }
 
 .muted {

@@ -20,7 +20,7 @@ export const VIEWS: Record<ViewId, ViewMeta> = {
   gateway: {
     label: '网关',
     title: '网关',
-    subtitle: '配置客户端接入方式与可用模型，管理网关监听、API Key 与请求超时。',
+    subtitle: '配置客户端接入方式，管理网关监听、API Key 与请求超时。',
   },
   sessions: {
     label: '会话',

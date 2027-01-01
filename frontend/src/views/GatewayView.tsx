@@ -1,14 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
-  Boxes,
-  Check,
-  ChevronDown,
   Eye,
   EyeOff,
   RefreshCw,
-  Search,
   TriangleAlert,
-  X,
 } from 'lucide-react'
 import {
   fetchPluginProviders,
@@ -18,7 +13,7 @@ import {
   type SettingsPayload,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { Button, Input, Tabs, useToast } from '@/ui'
+import { Button, Input, Select, Tabs, useToast } from '@/ui'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
 import type { Protocol } from '@/types'
 import { gatewayRootUrl } from '@/utils/address'
@@ -211,9 +206,7 @@ export function GatewayView({
   const [flavor, setFlavor] = useState<Protocol>('openai')
   const [lang, setLang] = useState<SnippetLang>('curl')
   const [selectedModel, setSelectedModel] = useState('')
-  const [query, setQuery] = useState('')
   const [showApiKey, setShowApiKey] = useState(false)
-  const [expandedModelGroups, setExpandedModelGroups] = useState<Set<string>>(new Set())
   const [pluginProviders, setPluginProviders] = useState<PluginProviderInfo[]>([])
 
   useEffect(() => {
@@ -310,70 +303,15 @@ export function GatewayView({
     }
   }, [models, selectedModel])
 
-  const filteredModels = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
-    if (!keyword) return models
-    return models.filter((item) =>
-      `${item.id} ${item.providerName} ${PROTOCOL_LABELS[item.protocol]}`
-        .toLowerCase()
-        .includes(keyword),
-    )
-  }, [models, query])
-
-  const modelGroups = useMemo(() => {
-    const groups: Array<{
-      key: string
-      providerName: string
-      protocol: Protocol
-      models: ModelEntry[]
-    }> = []
-    const index = new Map<string, (typeof groups)[number]>()
-    for (const item of filteredModels) {
-      let group = index.get(item.providerId)
-      if (!group) {
-        group = {
-          key: item.providerId,
-          providerName: item.providerName,
-          protocol: item.protocol,
-          models: [],
-        }
-        index.set(item.providerId, group)
-        groups.push(group)
-      }
-      group.models.push(item)
-    }
-    return groups
-  }, [filteredModels])
-
-  useEffect(() => {
-    const active = models.find((item) => item.id === selectedModel)
-    if (!active) return
-    setExpandedModelGroups((prev) => {
-      if (prev.has(active.providerId)) return prev
-      const next = new Set(prev)
-      next.add(active.providerId)
-      return next
-    })
-  }, [models, selectedModel])
-
-  const searchingModels = query.trim() !== ''
-  const allGroupsExpanded =
-    modelGroups.length > 0 && modelGroups.every((group) => expandedModelGroups.has(group.key))
-  const toggleModelGroup = (key: string) => {
-    if (searchingModels) return
-    setExpandedModelGroups((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
-  const toggleAllModelGroups = () => {
-    if (searchingModels) return
-    setExpandedModelGroups(
-      allGroupsExpanded ? new Set() : new Set(modelGroups.map((group) => group.key)),
-    )
-  }
+  const modelOptions = useMemo(
+    () =>
+      models.map((item) => ({
+        value: item.id,
+        label: item.id,
+        description: `${item.providerName} · ${PROTOCOL_LABELS[item.protocol]}${item.alias ? ' · 映射' : ''}`,
+      })),
+    [models],
+  )
 
   const snippet = useMemo(
     () =>
@@ -562,15 +500,29 @@ export function GatewayView({
 
           <div className={styles.field}>
             <span className={styles.fieldLabel}>示例模型</span>
-            <div className={styles.modelPick}>
-              {selectedModel ? (
-                <code>{selectedModel}</code>
-              ) : (
+            {selectedModel ? (
+              <div className={styles.modelRow}>
+                <Select
+                  value={selectedModel}
+                  onChange={setSelectedModel}
+                  label="示例模型"
+                  options={modelOptions}
+                  size="md"
+                  width="full"
+                  className={styles.modelSelect}
+                />
+                <CopyButton value={selectedModel} label="复制模型 ID" />
+              </div>
+            ) : (
+              <div className={styles.modelRow}>
                 <span className={styles.muted}>尚未配置可用模型，示例中使用占位 ID</span>
-              )}
-              <CopyButton value={selectedModel || 'provider/model'} label="复制模型 ID" />
-            </div>
-            <p className={styles.fieldHint}>在下方「可用模型」中点击任意模型即可切换示例代码。</p>
+                <Button type="button" variant="link" size="sm" onClick={onGoProviders}>
+                  去配置供应商
+                </Button>
+                <CopyButton value="provider/model" label="复制模型 ID" />
+              </div>
+            )}
+            <p className={styles.fieldHint}>选择任意可用模型即可切换示例代码。</p>
           </div>
 
           <div className={styles.snippet}>
@@ -591,135 +543,6 @@ export function GatewayView({
         </div>
       </section>
 
-      <section className={styles.card} aria-labelledby="gateway-models-title">
-        <div className={styles.cardHead}>
-          <div>
-            <h2 id="gateway-models-title" className={styles.cardTitle}>
-              可用模型
-              <span className={styles.countBadge}>{models.length}</span>
-            </h2>
-            <p className={styles.cardSub}>来自已启用供应商的模型与映射别名，点击即可设为上方示例模型。</p>
-          </div>
-          <div className={styles.headActions}>
-            <Input
-              size="sm"
-              wrapperClassName={styles.searchWrap}
-              prefix={<Search size={14} aria-hidden="true" />}
-              suffix={
-                query ? (
-                  <button
-                    type="button"
-                    className={styles.clearSearch}
-                    onClick={() => setQuery('')}
-                    aria-label="清空搜索"
-                  >
-                    <X size={12} strokeWidth={2} aria-hidden="true" />
-                  </button>
-                ) : undefined
-              }
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索模型或供应商"
-              aria-label="搜索可用模型"
-              spellCheck={false}
-            />
-            {models.length > 0 && modelGroups.length > 1 && !searchingModels ? (
-              <Button type="button"  variant="secondary" size="sm" onClick={toggleAllModelGroups}>
-                {allGroupsExpanded ? '收起全部' : '展开全部'}
-              </Button>
-            ) : null}
-            {models.length > 0 ? (
-              <CopyButton
-                size="sm"
-                value={filteredModels.map((item) => item.id).join('\n')}
-                label={query ? '复制筛选结果' : '复制全部 ID'}
-              />
-            ) : null}
-          </div>
-        </div>
-
-        {models.length === 0 ? (
-          <div className={styles.empty}>
-            <span className={styles.emptyIcon} aria-hidden="true">
-              <Boxes size={20} strokeWidth={1.7} />
-            </span>
-            <strong className={styles.emptyTitle}>还没有暴露的模型</strong>
-            <p className={styles.emptyText}>
-              先添加并启用供应商，配置模型后即可在这里选择并接入客户端。
-            </p>
-            <Button type="button"  variant="secondary" size="md" className={styles.emptyBtn} onClick={onGoProviders}>
-              去配置供应商
-            </Button>
-          </div>
-        ) : filteredModels.length === 0 ? (
-          <div className={styles.noMatch}>
-            没有匹配「{query.trim()}」的模型
-            <Button type="button"  variant="link" size="sm" onClick={() => setQuery('')}>
-              清除搜索
-            </Button>
-          </div>
-        ) : (
-          <div className={styles.modelGroups}>
-            {modelGroups.map((group) => {
-              const open = searchingModels || expandedModelGroups.has(group.key)
-              const selectedInGroup = group.models.some((item) => item.id === selectedModel)
-              return (
-                <div key={group.key} className={styles.modelGroup}>
-                  <button
-                    type="button"
-                    className={styles.modelGroupHead}
-                    aria-expanded={open}
-                    disabled={searchingModels}
-                    onClick={() => toggleModelGroup(group.key)}
-                  >
-                    <ChevronDown
-                      size={14}
-                      strokeWidth={1.9}
-                      className={open ? styles.groupChevronOpen : styles.groupChevron}
-                      aria-hidden="true"
-                    />
-                    <span className={styles.modelGroupName}>{group.providerName}</span>
-                    <span className={styles.modelGroupMeta}>
-                      {PROTOCOL_LABELS[group.protocol]} · {group.models.length} 个模型
-                    </span>
-                    {selectedInGroup ? (
-                      <span className={styles.modelGroupSelected}>
-                        <Check size={11} strokeWidth={2.2} aria-hidden="true" />
-                        当前示例
-                      </span>
-                    ) : null}
-                  </button>
-                  {open ? (
-                    <div className={styles.modelChips}>
-                      {group.models.map((item) => {
-                        const active = item.id === selectedModel
-                        return (
-                          <button
-                            key={`${item.providerId}-${item.id}`}
-                            type="button"
-                            className={
-                              active ? `${styles.modelChip} ${styles.modelChipActive}` : styles.modelChip
-                            }
-                            aria-pressed={active}
-                            title={`${item.providerName} · ${item.id}${item.alias ? ' · 映射别名' : ''}`}
-                            onClick={() => setSelectedModel(item.id)}
-                          >
-                            <span className={styles.modelChipId}>{item.id}</span>
-                            {item.alias ? <em className={styles.modelChipAlias}>映射</em> : null}
-                            {active ? (
-                              <Check size={12} strokeWidth={2.2} aria-hidden="true" />
-                            ) : null}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </section>
 
       <section className={styles.card} aria-labelledby="gateway-settings-title">
         <div className={styles.cardHead}>
