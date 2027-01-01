@@ -77,9 +77,10 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     info.detected = true;
 
     let (entries, _) = read_doc(&models_path(ctx))?;
+    let derived_key = ctx.api_key_for(AgentId::WorkBuddy);
     let ours: Vec<&Value> = entries
         .iter()
-        .filter(|entry| is_ours(entry, &ctx.api_key))
+        .filter(|entry| is_ours(entry, &derived_key) || is_ours(entry, &ctx.api_key))
         .collect();
     let Some(first) = ours.first() else {
         return Ok(info);
@@ -109,7 +110,7 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     info.connected = url
         .as_deref()
         .is_some_and(|value| trim_url(value) == chat_url(ctx))
-        && api_key == Some(ctx.api_key.as_str());
+        && api_key.is_some_and(|value| ctx.owns_api_key(AgentId::WorkBuddy, value));
     info.base_url = url;
     Ok(info)
 }
@@ -147,7 +148,7 @@ fn model_entry(model: &AgentModel, ctx: &AgentContext, url: &str) -> Value {
         "id": model.id,
         "name": model.id,
         "vendor": PROVIDER_VENDOR,
-        "apiKey": ctx.api_key,
+        "apiKey": ctx.api_key_for(AgentId::WorkBuddy),
         "url": url,
         "maxInputTokens": context,
         "maxOutputTokens": output,
@@ -189,8 +190,9 @@ pub(crate) fn apply(
     let mut kept = Vec::new();
     let mut insert_at = None;
     let mut old_ids = Vec::new();
+    let derived_key = ctx.api_key_for(AgentId::WorkBuddy);
     for entry in entries {
-        if is_ours(&entry, &ctx.api_key) {
+        if is_ours(&entry, &derived_key) || is_ours(&entry, &ctx.api_key) {
             if insert_at.is_none() {
                 insert_at = Some(kept.len());
             }

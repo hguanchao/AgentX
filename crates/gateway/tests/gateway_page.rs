@@ -400,7 +400,10 @@ async fn agent_api_connects_switches_and_restores_claude_code_config() {
     assert_eq!(document["theme"], "dark");
     assert_eq!(document["env"]["CUSTOM_FLAG"], "1");
     assert_eq!(document["env"]["ANTHROPIC_BASE_URL"], expected_base);
-    assert_eq!(document["env"]["ANTHROPIC_AUTH_TOKEN"], api_key);
+    assert_eq!(
+        document["env"]["ANTHROPIC_AUTH_TOKEN"],
+        format!("{api_key}-agentx-claude-code")
+    );
     assert_eq!(document["model"], "gpt-4o-mini");
     assert!(dir
         .path()

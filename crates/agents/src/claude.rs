@@ -39,7 +39,9 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     info.connected = base_url
         .as_deref()
         .is_some_and(|value| trim_url(value) == ctx.gateway_base_url)
-        && token.as_deref() == Some(ctx.api_key.as_str());
+        && token
+            .as_deref()
+            .is_some_and(|value| ctx.owns_api_key(AgentId::ClaudeCode, value));
     info.base_url = base_url;
     Ok(info)
 }
@@ -59,12 +61,12 @@ pub(crate) fn apply(
     json_file::set_str(
         &mut object,
         &["env", "ANTHROPIC_AUTH_TOKEN"],
-        ctx.api_key.clone(),
+        ctx.api_key_for(AgentId::ClaudeCode),
     )?;
     json_file::set_str(
         &mut object,
         &["env", "ANTHROPIC_API_KEY"],
-        ctx.api_key.clone(),
+        ctx.api_key_for(AgentId::ClaudeCode),
     )?;
     for key in CLAUDE_MODEL_ENV_KEYS {
         json_file::set_str(&mut object, &["env", key], model.to_string())?;

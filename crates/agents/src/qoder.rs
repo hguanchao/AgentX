@@ -83,7 +83,7 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
         && base_url
             .as_deref()
             .is_some_and(|url| trim_url(url) == expected)
-        && api_key == Some(ctx.api_key.as_str());
+        && api_key.is_some_and(|value| ctx.owns_api_key(AgentId::Qoder, value));
     info.base_url = base_url;
     info.model = model_name.map(|name| {
         name.strip_prefix(&format!("{PROVIDER_ID}/"))
@@ -159,7 +159,7 @@ pub(crate) fn apply(
             "displayName": "AgentX",
             "protocol": "openai",
             "baseUrl": format!("{}/v1", trim_url(&ctx.gateway_base_url)),
-            "apiKey": ctx.api_key,
+            "apiKey": ctx.api_key_for(AgentId::Qoder),
             "model": model,
             "models": model_entries,
             "firstPayloadTimeoutMs": 600000,

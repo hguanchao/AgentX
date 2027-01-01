@@ -133,6 +133,14 @@ pub(super) async fn record_failure(
 
 /// 从请求头识别调用方 Agent，写入请求记录供用量页展示。
 pub(super) fn detect_agent(headers: &HeaderMap) -> Option<String> {
+    if let Some(agent) = headers
+        .get("x-agentx-agent")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return Some(agent.to_string());
+    }
     let ua = headers
         .get(header::USER_AGENT)?
         .to_str()
@@ -201,4 +209,31 @@ pub(super) fn api_key_account_label(
         }
     }
     Some(format!("密钥 #{key_number}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn detect_agent_prefers_authenticated_caller_header() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-agentx-agent", HeaderValue::from_static("Qoder"));
+        headers.insert(
+            header::USER_AGENT,
+            HeaderValue::from_static("codex-cli/1.0"),
+        );
+        assert_eq!(detect_agent(&headers).as_deref(), Some("Qoder"));
+    }
+
+    #[test]
+    fn detect_agent_falls_back_to_user_agent() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::USER_AGENT,
+            HeaderValue::from_static("claude-cli/2.1.0 (external, cli)"),
+        );
+        assert_eq!(detect_agent(&headers).as_deref(), Some("Claude Code"));
+    }
 }

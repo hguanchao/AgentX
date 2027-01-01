@@ -316,6 +316,22 @@ pub fn router(state: AppState) -> Router {
 /// Starts loading the built-in subscription provider host in the background.
 fn spawn_provider_start(state: &AppState) {
     state.inner.plugins.kick_providers(&state.inner.http);
+    // Once the plugin catalog settles, resync connected agents so existing
+    // configs pick up their per-agent gateway key (used for usage attribution).
+    let state = state.clone();
+    tokio::spawn(async move {
+        for _ in 0..60 {
+            let settled =
+                state.inner.plugins.providers().with_catalog(|catalog| {
+                    catalog.state != "starting" && catalog.state != "unloaded"
+                });
+            if settled {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        api::agents::resync_connected_agents(&state).await;
+    });
 }
 
 /// Binds and serves the gateway on `addr` until shutdown is signalled.

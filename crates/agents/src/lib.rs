@@ -137,7 +137,42 @@ pub struct AgentContext {
     pub(crate) api_key: String,
 }
 
+/// Per-agent gateway API key derived from the shared gateway key. Requests
+/// authenticated with it can be attributed to the agent in usage records.
+pub fn agent_api_key(base: &str, id: AgentId) -> String {
+    let base = base.trim();
+    if base.is_empty() {
+        return String::new();
+    }
+    format!("{base}-agentx-{}", id.as_str())
+}
+
+/// Returns the agent whose derived API key matches `presented`.
+pub fn agent_for_api_key(base: &str, presented: &str) -> Option<AgentId> {
+    let base = base.trim();
+    let presented = presented.trim();
+    if base.is_empty() || presented == base {
+        return None;
+    }
+    AgentId::ALL
+        .into_iter()
+        .find(|id| agent_api_key(base, *id) == presented)
+}
+
 impl AgentContext {
+    /// Gateway key written into the given agent's configuration.
+    pub fn api_key_for(&self, id: AgentId) -> String {
+        agent_api_key(&self.api_key, id)
+    }
+
+    /// Whether a configured token belongs to this agent (current derived key
+    /// or the legacy shared gateway key from earlier AgentX versions).
+    pub fn owns_api_key(&self, id: AgentId, presented: &str) -> bool {
+        let base = self.api_key.trim();
+        let presented = presented.trim();
+        !base.is_empty() && (presented == base || presented == self.api_key_for(id))
+    }
+
     /// Fixed layout under `home_dir` (used by tests and explicit-home callers).
     pub fn new(
         home_dir: impl AsRef<Path>,
@@ -579,11 +614,11 @@ mod tests {
         );
         assert_eq!(
             document["env"]["ANTHROPIC_AUTH_TOKEN"],
-            "agentx-test-key-01234567"
+            "agentx-test-key-01234567-agentx-claude-code"
         );
         assert_eq!(
             document["env"]["ANTHROPIC_API_KEY"],
-            "agentx-test-key-01234567"
+            "agentx-test-key-01234567-agentx-claude-code"
         );
         assert_eq!(document["env"]["ANTHROPIC_MODEL"], "gpt-4o-mini");
         assert_eq!(
@@ -700,7 +735,7 @@ mod tests {
         assert_eq!(provider["wire_api"].as_str(), Some("responses"));
         assert_eq!(
             provider["experimental_bearer_token"].as_str(),
-            Some("agentx-test-key-01234567")
+            Some("agentx-test-key-01234567-agentx-codex")
         );
 
         let catalog: serde_json::Value =
@@ -858,7 +893,7 @@ mod tests {
         assert!(env_text.contains("# mine"));
         assert!(env_text.contains("GOOGLE_CLOUD_PROJECT=p"));
         assert!(env_text.contains("GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:3426"));
-        assert!(env_text.contains("GEMINI_API_KEY=agentx-test-key-01234567"));
+        assert!(env_text.contains("GEMINI_API_KEY=agentx-test-key-01234567-agentx-gemini-cli"));
         assert!(!env_text.contains("old-key"));
 
         let restored = disconnect_agent(&ctx, "gemini-cli").unwrap();
@@ -913,7 +948,7 @@ mod tests {
         );
         assert_eq!(
             models_json["providers"]["agentx"]["apiKey"],
-            "agentx-test-key-01234567"
+            "agentx-test-key-01234567-agentx-pi"
         );
         let entries = models_json["providers"]["agentx"]["models"]
             .as_array()
@@ -1014,7 +1049,7 @@ mod tests {
         );
         assert_eq!(
             json["providers"]["agentx"]["apiKey"],
-            "agentx-test-key-01234567"
+            "agentx-test-key-01234567-agentx-qoder"
         );
         assert_eq!(json["providers"]["agentx"]["model"], "alias-model");
         let entries = json["providers"]["agentx"]["models"].as_array().unwrap();
@@ -1396,6 +1431,22 @@ mod tests {
         let info = connect_agent(&ctx, "qoder", "alias-model").unwrap();
         assert!(info.connected);
         assert_eq!(ctx.qoder_dir.join("settings.json"), qoder_settings);
+    }
+
+    #[test]
+    fn derived_agent_keys_are_distinct_and_map_back_to_agent() {
+        let base = "agentx-test-key-01234567";
+        for id in AgentId::ALL {
+            let key = agent_api_key(base, id);
+            assert_ne!(key, base);
+            assert_eq!(agent_for_api_key(base, &key), Some(id));
+        }
+        assert_eq!(agent_for_api_key(base, base), None);
+        assert_eq!(agent_for_api_key(base, "unrelated"), None);
+        let ctx = AgentContext::new(Path::new("."), "backups", "http://127.0.0.1:3426", base);
+        assert!(ctx.owns_api_key(AgentId::Qoder, base));
+        assert!(ctx.owns_api_key(AgentId::Qoder, &agent_api_key(base, AgentId::Qoder)));
+        assert!(!ctx.owns_api_key(AgentId::Qoder, &agent_api_key(base, AgentId::Codex)));
     }
 
     #[test]

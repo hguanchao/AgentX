@@ -15,7 +15,7 @@ use agentx_agents::AgentModel;
 use agentx_config::ModelSettings;
 use agentx_core::Protocol;
 use axum::extract::{DefaultBodyLimit, Request, State};
-use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{Json, Response};
 use axum::routing::{get, patch, post};
@@ -128,10 +128,14 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
+/// Internal header populated by the auth middleware so usage records can
+/// attribute requests made with a per-agent derived gateway key.
+const CALLER_AGENT_HEADER: &str = "x-agentx-agent";
+
 /// Requires the configured gateway API key on inference endpoints.
 async fn require_gateway_key(
     State(state): State<AppState>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     if request.method() == Method::OPTIONS {
@@ -150,10 +154,28 @@ async fn require_gateway_key(
     };
 
     let presented = gateway_key_from_request(request.headers(), request.uri().query());
-    if presented
+    let base_matches = presented
         .as_deref()
-        .is_some_and(|token| keys_equal(token, expected))
-    {
+        .is_some_and(|token| keys_equal(token, expected));
+    let caller_agent = if base_matches {
+        None
+    } else {
+        presented
+            .as_deref()
+            .and_then(|token| agentx_agents::agent_for_api_key(expected, token))
+    };
+    if base_matches || caller_agent.is_some() {
+        // Never trust a client-supplied value; only the middleware may set it.
+        request
+            .headers_mut()
+            .remove(HeaderName::from_static(CALLER_AGENT_HEADER));
+        if let Some(agent) = caller_agent {
+            if let Ok(value) = HeaderValue::from_str(agent.name()) {
+                request
+                    .headers_mut()
+                    .insert(HeaderName::from_static(CALLER_AGENT_HEADER), value);
+            }
+        }
         return next.run(request).await;
     }
 

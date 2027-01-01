@@ -32,7 +32,9 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     info.connected = base_url
         .as_deref()
         .is_some_and(|value| trim_url(value) == ctx.gateway_base_url)
-        && env_key.as_deref() == Some(ctx.api_key.as_str())
+        && env_key
+            .as_deref()
+            .is_some_and(|value| ctx.owns_api_key(AgentId::GeminiCli, value))
         && auth_type.as_deref() == Some("gemini-api-key");
     info.base_url = base_url;
     Ok(info)
@@ -57,7 +59,8 @@ pub(crate) fn apply(ctx: &AgentContext, model: &str) -> Result<(), AgentError> {
         "GOOGLE_GEMINI_BASE_URL",
         &ctx.gateway_base_url,
     );
-    next_env = env_file::set_value(&next_env, "GEMINI_API_KEY", &ctx.api_key);
+    let api_key = ctx.api_key_for(AgentId::GeminiCli);
+    next_env = env_file::set_value(&next_env, "GEMINI_API_KEY", &api_key);
 
     // Address/key go first, then the settings that select them (same ordering as
     // Gemini CLI expects); the backup wrapper restores both if either write fails.

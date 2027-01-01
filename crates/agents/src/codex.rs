@@ -257,7 +257,9 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
         && base_url
             .as_deref()
             .is_some_and(|value| trim_url(value) == expected_base)
-        && token.as_deref() == Some(ctx.api_key.as_str());
+        && token
+            .as_deref()
+            .is_some_and(|value| ctx.owns_api_key(AgentId::Codex, value));
     info.base_url = base_url;
     Ok(info)
 }
@@ -304,7 +306,8 @@ pub(crate) fn apply(
         table["name"] = value(PROVIDER_NAME);
         table["base_url"] = value(format!("{}/v1", ctx.gateway_base_url));
         table["wire_api"] = value("responses");
-        table["experimental_bearer_token"] = value(ctx.api_key.as_str());
+        let token = ctx.api_key_for(AgentId::Codex);
+        table["experimental_bearer_token"] = value(token.as_str());
     }
 
     // An active profile overrides top-level keys in Codex; keep it pointed at AgentX too.

@@ -105,7 +105,7 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
             && base_url
                 .as_deref()
                 .is_some_and(|url| trim_url(url) == expected_base)
-            && api_key == Some(ctx.api_key.as_str());
+            && api_key.is_some_and(|value| ctx.owns_api_key(AgentId::ZCode, value));
         info.base_url = base_url;
         let ids = model_ids(rule_config);
         info.model = selected_model(ctx, &ids);
@@ -128,7 +128,7 @@ pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
             && base_url
                 .as_deref()
                 .is_some_and(|url| trim_url(url) == expected_base)
-            && api_key == Some(ctx.api_key.as_str());
+            && api_key.is_some_and(|value| ctx.owns_api_key(AgentId::ZCode, value));
         info.base_url = base_url;
         let ids: Vec<String> = provider
             .get("models")
@@ -148,7 +148,7 @@ fn provider_config_rule(ctx: &AgentContext, models: &[AgentModel]) -> Value {
         "enabled": true,
         "config": {
             "group": "standard-personal",
-            "access": { "type": "api-key", "apiKey": ctx.api_key },
+            "access": { "type": "api-key", "apiKey": ctx.api_key_for(AgentId::ZCode) },
             "api": {
                 "type": "anthropic-messages",
                 "baseUrl": trim_url(&ctx.gateway_base_url),
@@ -316,7 +316,7 @@ pub(crate) fn apply(
                 "enabled": true,
                 "source": "custom",
                 "options": {
-                    "apiKey": ctx.api_key,
+                    "apiKey": ctx.api_key_for(AgentId::ZCode),
                     "baseURL": trim_url(&ctx.gateway_base_url),
                 },
                 "models": Value::Object(config_models(&ordered)),
