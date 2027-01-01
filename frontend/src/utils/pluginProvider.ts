@@ -2,8 +2,71 @@ import type {
   PluginProviderAccount,
   PluginProviderCheckinRecord,
   PluginProviderInfo,
+  PluginProviderUsage,
   PluginProviderUsageWindow,
 } from '@/api/client'
+
+/** 用量查询的默认缓存时间：新鲜期内重新打开账号弹窗不会再次请求。 */
+export const PLUGIN_USAGE_CACHE_TTL_MS = 5 * 60_000
+/** 读取失败、未读到用量或登录失效时缩短缓存时间，便于尽快重试。 */
+const PLUGIN_USAGE_SHORT_TTL_MS = 30_000
+
+export interface PluginProviderUsageCacheEntry {
+  data: PluginProviderUsage
+  fetchedAt: number
+}
+
+const pluginUsageCache = new Map<string, PluginProviderUsageCacheEntry>()
+
+function pluginUsageCacheKey(providerId: string, accountKey: string): string {
+  return `${providerId}\0${accountKey}`
+}
+
+export function pluginUsageCacheTtl(data: PluginProviderUsage): number {
+  return data.error || data.notRead || data.signIn === 'expired'
+    ? PLUGIN_USAGE_SHORT_TTL_MS
+    : PLUGIN_USAGE_CACHE_TTL_MS
+}
+
+export function getPluginProviderUsageCache(
+  providerId: string,
+  accountKey: string,
+): PluginProviderUsageCacheEntry | null {
+  return pluginUsageCache.get(pluginUsageCacheKey(providerId, accountKey)) ?? null
+}
+
+export function isPluginProviderUsageFresh(
+  entry: PluginProviderUsageCacheEntry,
+  now = Date.now(),
+): boolean {
+  return now - entry.fetchedAt < pluginUsageCacheTtl(entry.data)
+}
+
+export function setPluginProviderUsageCache(
+  providerId: string,
+  accountKey: string,
+  data: PluginProviderUsage,
+): PluginProviderUsageCacheEntry {
+  const entry = { data, fetchedAt: Date.now() }
+  pluginUsageCache.set(pluginUsageCacheKey(providerId, accountKey), entry)
+  return entry
+}
+
+/** 清除某个供应商（或其中某个账号）的用量缓存：登录、退出或账号变化后使用。 */
+export function clearPluginProviderUsageCache(providerId?: string, accountKey?: string): void {
+  if (!providerId) {
+    pluginUsageCache.clear()
+    return
+  }
+  if (accountKey) {
+    pluginUsageCache.delete(pluginUsageCacheKey(providerId, accountKey))
+    return
+  }
+  const prefix = `${providerId}\0`
+  for (const key of pluginUsageCache.keys()) {
+    if (key.startsWith(prefix)) pluginUsageCache.delete(key)
+  }
+}
 
 /** Whether an error message means the provider sign-in has expired. */
 export function signInExpiredError(message?: string | null): boolean {

@@ -84,17 +84,21 @@ import {
 import {
   checkinCopy,
   checkinSummary,
+  clearPluginProviderUsageCache,
   formatContext,
   formatNumber,
   formatRate,
   formatReset,
   formatUntil,
+  getPluginProviderUsageCache,
   isCheckinDone,
+  isPluginProviderUsageFresh,
   localizedUnit,
   localizedWindowName,
   notifyCatalogCheckin,
   providerAccountTitle,
   providerSignInExpired,
+  setPluginProviderUsageCache,
   signInExpiredError,
   usageDisplay,
   usagePercent,
@@ -222,17 +226,31 @@ export function PluginProviderDialog({
   }, [providerId, provider?.autoCheckin])
 
   const loadUsageForAccount = useCallback(
-    async (pid: string, accountKey: string, run: number) => {
+    async (
+      pid: string,
+      accountKey: string,
+      run: number,
+      options?: { force?: boolean },
+    ) => {
+      const cached = getPluginProviderUsageCache(pid, accountKey)
+      if (!options?.force && cached && isPluginProviderUsageFresh(cached)) {
+        setUsage((prev) => ({
+          ...prev,
+          [accountKey]: { loading: false, data: cached.data, error: null },
+        }))
+        return
+      }
       setUsage((prev) => ({
         ...prev,
         [accountKey]: {
           loading: true,
-          data: prev[accountKey]?.data ?? null,
+          data: prev[accountKey]?.data ?? cached?.data ?? null,
           error: null,
         },
       }))
       try {
         const data = await fetchPluginProviderUsage(pid, accountKey)
+        setPluginProviderUsageCache(pid, accountKey, data)
         if (run !== usageRunRef.current) return
         setUsage((prev) => ({
           ...prev,
@@ -244,7 +262,7 @@ export function PluginProviderDialog({
           ...prev,
           [accountKey]: {
             loading: false,
-            data: prev[accountKey]?.data ?? null,
+            data: prev[accountKey]?.data ?? cached?.data ?? null,
             error: errorText(err),
           },
         }))
@@ -261,21 +279,25 @@ export function PluginProviderDialog({
     }
     const accounts = provider.accounts
     if (accounts.length === 0) {
+      clearPluginProviderUsageCache(provider.id)
       setUsage({})
       return
     }
-    setUsage((prev) => {
-      const next: Record<string, UsageState> = {}
-      for (const account of accounts) {
-        next[account.key] = {
-          loading: true,
-          data: prev[account.key]?.data ?? null,
-          error: null,
-        }
-      }
-      return next
-    })
+    const now = Date.now()
+    const initial: Record<string, UsageState> = {}
     for (const account of accounts) {
+      const cached = getPluginProviderUsageCache(provider.id, account.key)
+      const fresh = cached ? isPluginProviderUsageFresh(cached, now) : false
+      initial[account.key] = {
+        loading: !cached || !fresh,
+        data: cached?.data ?? null,
+        error: null,
+      }
+    }
+    setUsage(initial)
+    for (const account of accounts) {
+      const cached = getPluginProviderUsageCache(provider.id, account.key)
+      if (cached && isPluginProviderUsageFresh(cached, now)) continue
       void loadUsageForAccount(provider.id, account.key, run)
     }
     return () => {
@@ -472,7 +494,7 @@ export function PluginProviderDialog({
       }
       if (provider.usage) {
         for (const account of updated?.accounts ?? []) {
-          void loadUsageForAccount(provider.id, account.key, usageRunRef.current)
+          void loadUsageForAccount(provider.id, account.key, usageRunRef.current, { force: true })
         }
       }
     } catch (err) {
@@ -516,6 +538,7 @@ export function PluginProviderDialog({
     setBusy(busyKey)
     try {
       const next = await signOutPluginProvider(provider.id, account.key)
+      clearPluginProviderUsageCache(provider.id, account.key)
       onCatalog(next)
       await onChanged?.()
       showToast('success', `已退出 ${provider.name} 的账号 ${providerAccountTitle(account)}`)
@@ -532,7 +555,7 @@ export function PluginProviderDialog({
     if (busy) return
     setBusy(busyKey)
     try {
-      await loadUsageForAccount(provider.id, accountKey, usageRunRef.current)
+      await loadUsageForAccount(provider.id, accountKey, usageRunRef.current, { force: true })
     } finally {
       setBusy(null)
     }
@@ -550,7 +573,7 @@ export function PluginProviderDialog({
         const account = updated?.accounts.find((item) => item.key === accountKey)
         notifyCatalogCheckin(showToast, provider.name, account?.checkinRecord, true, provider.id)
         if (provider.usage) {
-          void loadUsageForAccount(provider.id, accountKey, usageRunRef.current)
+          void loadUsageForAccount(provider.id, accountKey, usageRunRef.current, { force: true })
         }
       } else {
         const records = (updated?.accounts ?? [])
@@ -577,7 +600,7 @@ export function PluginProviderDialog({
         }
         if (provider.usage) {
           for (const account of updated?.accounts ?? []) {
-            void loadUsageForAccount(provider.id, account.key, usageRunRef.current)
+            void loadUsageForAccount(provider.id, account.key, usageRunRef.current, { force: true })
           }
         }
       }

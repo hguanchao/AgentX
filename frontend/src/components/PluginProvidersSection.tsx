@@ -22,7 +22,7 @@ import { PluginSignInDialog } from '@/components/PluginSignInDialog'
 import { Button, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { pluginSpecPackage, providerIconValue } from '@/utils/pluginIcons'
-import { providerSignInExpired } from '@/utils/pluginProvider'
+import { clearPluginProviderUsageCache, providerSignInExpired } from '@/utils/pluginProvider'
 import styles from './PluginProvidersSection.module.css'
 
 interface PluginProvidersSectionProps {
@@ -168,6 +168,7 @@ export function PluginProvidersSection({
       setSigningOut(busyKey)
       try {
         const next = await signOutPluginProvider(provider.id, accountKey)
+        clearPluginProviderUsageCache(provider.id, accountKey)
         applyCatalog(next)
         if (next.state === 'error') {
           showToast('error', `退出 ${provider.name} 账号失败：${next.error ?? '未知错误'}`)
@@ -194,6 +195,7 @@ export function PluginProvidersSection({
         // The catalog refreshes again when the page is reopened.
       }
       await onChanged?.()
+      clearPluginProviderUsageCache(provider.id)
       setProviderUsageSeed((value) => value + 1)
       showToast('success', `已登录 ${provider.name}，已加入上方供应商列表`)
     },
