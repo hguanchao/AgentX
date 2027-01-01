@@ -22,6 +22,8 @@ export type {
 export { ContextMenu, MenuItem, MenuSeparator } from './Menu'
 export type { ContextMenuProps } from './Menu'
 export { PopoverPanel } from './Popover'
+export { MultiSelect } from './MultiSelect'
+export type { MultiSelectOption, MultiSelectProps } from './MultiSelect'
 export { Select } from './Select'
 export type { SelectGroup, SelectOption, SelectProps } from './Select'
 export { Switch } from './Switch'

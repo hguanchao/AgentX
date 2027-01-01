@@ -303,20 +303,6 @@ export interface SecurityConfig {
   codeMaxBytes: number
 }
 
-export interface SecurityHit {
-  kind: string
-  action: string
-  count: number
-}
-
-export interface SecurityPreviewResult {
-  output: string
-  masked: number
-  warned: number
-  blocked: number
-  hits: SecurityHit[]
-}
-
 export async function fetchSecurityConfig(): Promise<SecurityConfig> {
   return apiFetch<SecurityConfig>('/api/security')
 }
@@ -325,16 +311,6 @@ export async function updateSecurityConfig(input: SecurityConfig): Promise<Secur
   return apiFetch<SecurityConfig>('/api/security', {
     method: 'PUT',
     body: JSON.stringify(input),
-  })
-}
-
-export async function previewSecurity(
-  text: string,
-  config: SecurityConfig,
-): Promise<SecurityPreviewResult> {
-  return apiFetch<SecurityPreviewResult>('/api/security/preview', {
-    method: 'POST',
-    body: JSON.stringify({ text, config }),
   })
 }
 

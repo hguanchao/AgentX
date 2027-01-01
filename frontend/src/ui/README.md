@@ -8,7 +8,7 @@
 2. **所有设计变量统一使用 `--ax-` 前缀**（参考 Element Plus 的 `--el-*` 命名体系），禁止再新增短名变量（如 `--bg`、`--acc`、`--txt`）。
 3. **颜色、字号、圆角、阴影、层级、动效一律读 token**，禁止在业务 CSS 中硬编码 `font-size: 12px`、`border-radius: 8px` 等数值；新增取值先补 token。
 4. **弹窗只用 `Dialog` 家族**：`Dialog` 负责遮罩、面板、圆角、阴影、动效、嵌套层级与关闭行为；业务不再写 `backdrop` / `modal` / `close`。
-5. **交互控件只用 `@/ui`**：下拉 `Select`、开关 `Switch`、分段/Tab `Tabs`、文本输入 `Input`、文本域 `Textarea`、动作按钮 `Button`、右键菜单 `ContextMenu` / `MenuItem` / `MenuSeparator`、浮层外框 `PopoverPanel`、提示 `Tooltip` / `useToast`。原生 `<input>` 仅允许 checkbox / radio / file 类型。
+5. **交互控件只用 `@/ui`**：下拉 `Select` / `MultiSelect`、开关 `Switch`、分段/Tab `Tabs`、文本输入 `Input`、文本域 `Textarea`、动作按钮 `Button`、右键菜单 `ContextMenu` / `MenuItem` / `MenuSeparator`、浮层外框 `PopoverPanel`、提示 `Tooltip` / `useToast`。原生 `<input>` 仅允许 checkbox / radio / file 类型。
 6. **业务 CSS Module 只负责内容布局**（列表、表单栅格、卡片内部、复合控件布局），不得复刻组件外壳样式；选择芯片、列表选择项、导航项等复合控件保留业务实现，但内部不再重复定义输入框/按钮外壳。
 
 以上第 1、3、5 条（含手写 `role="tab"` 控件）以及旧变量名由 `scripts/check-ui-conventions.mjs` 在 `pnpm build` 前强制校验。
@@ -66,11 +66,11 @@
 ## 浮层约定（`ContextMenu` / `PopoverPanel`）
 
 - 右键菜单使用 `ContextMenu` + `MenuItem` + `MenuSeparator`，定位、视口收拢、点击外部关闭、Esc 关闭与层级由组件负责。
-- 选择器/弹出面板使用 `PopoverPanel` 提供统一浮层外框（背景、边框、圆角、阴影、动效、层级），内部列表与搜索布局由业务实现。
+- 选择器/弹出面板使用 `PopoverPanel` 提供统一浮层外框（背景、边框、圆角、阴影、动效、层级），内部列表与搜索布局由业务实现；多选下拉统一使用 `MultiSelect`。
 
 ## 选项列表状态约定（`Select` / 搜索型下拉）
 
-- 选中态与 `Tabs` 激活态一致：主色实底 `--ax-color-primary`、白字、字重 600、`--ax-box-shadow-primary`，勾选图标为白色。
+- 选中态与 `Tabs` 激活态一致：主色实底 `--ax-color-primary`、白字、字重 600、`--ax-box-shadow-primary`，勾选图标为白色；多选组件保留复选框样式，列表保持展开以连续勾选。
 - hover 与键盘高亮只作用于未选中项：`--ax-select-highlight-bg` 浅主色底 + 1px 内描边 `--ax-select-highlight-border`；选中项 hover 不改变样式。
 - 两类下拉的选项行高度统一为 34px，圆角统一 `--ax-border-radius-small`。
 - 下拉内搜索框使用 `Input size="sm"` + `prefix` 搜索图标，置于 `PopoverPanel` 顶部独立区域（6px 内边距 + 底部分隔线），不要用无边框裸输入框贴边。

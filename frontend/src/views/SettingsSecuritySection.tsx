@@ -4,14 +4,12 @@ import {
   fetchPluginProviders,
   fetchProviders,
   fetchSecurityConfig,
-  previewSecurity,
   updateSecurityConfig,
   type SecurityAction,
   type SecurityConfig,
-  type SecurityPreviewResult,
 } from '@/api/client'
 import { Section, Segmented } from '@/components/SettingsControls'
-import { Button, Input, Switch, Textarea, useToast } from '@/ui'
+import { Button, Input, MultiSelect, Switch, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import styles from './SettingsView.module.css'
 
@@ -69,9 +67,6 @@ export function SettingsSecuritySection() {
   )
   const [providers, setProviders] = useState<SkippableProvider[]>([])
   const [providersLoading, setProvidersLoading] = useState(true)
-  const [previewText, setPreviewText] = useState('')
-  const [previewResult, setPreviewResult] = useState<SecurityPreviewResult | null>(null)
-  const [previewBusy, setPreviewBusy] = useState(false)
   const securityRef = useRef<SecurityConfig>(FALLBACK_SECURITY)
   const saveTimerRef = useRef<number | null>(null)
   const savingRef = useRef(false)
@@ -196,22 +191,11 @@ export function SettingsSecuritySection() {
   const applyDraft = (next: SecurityConfig, delay = 0) => {
     securityRef.current = next
     setSecurityDraft(next)
-    setPreviewResult(null)
     scheduleSave(delay)
   }
 
   const patchSecurityDraft = (patch: Partial<SecurityConfig>, delay = 0) => {
     applyDraft({ ...securityRef.current, ...patch }, delay)
-  }
-
-  const toggleSkippedProvider = (id: string) => {
-    const current = securityRef.current
-    const selected = current.skippedProviders.includes(id)
-    patchSecurityDraft({
-      skippedProviders: selected
-        ? current.skippedProviders.filter((item) => item !== id)
-        : [...current.skippedProviders, id],
-    })
   }
 
   const parsedMaxFiles = parseIntegerInRange(maxFilesText, 1, 100000)
@@ -221,7 +205,6 @@ export function SettingsSecuritySection() {
 
   const handleMaxFilesChange = (raw: string) => {
     setMaxFilesText(raw)
-    setPreviewResult(null)
     const parsed = parseIntegerInRange(raw, 1, 100000)
     if (parsed === null) return
     applyDraft({ ...securityRef.current, codeMaxFiles: parsed }, 500)
@@ -229,7 +212,6 @@ export function SettingsSecuritySection() {
 
   const handleMaxBytesChange = (raw: string) => {
     setMaxBytesText(raw)
-    setPreviewResult(null)
     const parsed = parseIntegerInRange(raw, 64, 512 * 1024)
     if (parsed === null) return
     applyDraft({ ...securityRef.current, codeMaxBytes: parsed * 1024 }, 500)
@@ -245,22 +227,6 @@ export function SettingsSecuritySection() {
       return
     }
     flushSave()
-  }
-
-  const handleSecurityPreview = async () => {
-    if (!previewText.trim()) {
-      showToast('error', '安全防护预览失败：请输入测试文本')
-      return
-    }
-    setPreviewBusy(true)
-    try {
-      const result = await previewSecurity(previewText, securityRef.current)
-      setPreviewResult(result)
-    } catch (err) {
-      showToast('error', `安全防护预览失败：${errorText(err)}`)
-    } finally {
-      setPreviewBusy(false)
-    }
   }
 
   const retryLoad = () => {
@@ -280,11 +246,6 @@ export function SettingsSecuritySection() {
       providerChoices.push({ id, name: `${id}（当前配置）` })
     }
   }
-  providerChoices.sort(
-    (left, right) =>
-      Number(securityDraft.skippedProviders.includes(right.id)) -
-      Number(securityDraft.skippedProviders.includes(left.id)),
-  )
 
   return (
     <Section
@@ -461,82 +422,20 @@ export function SettingsSecuritySection() {
           <small>从已配置供应商中选择；本地或局域网模型可勾选，非本地供应商勾选后请求将不会被脱敏</small>
         </div>
         <div className={styles.control}>
-          {providersLoading && providerChoices.length === 0 ? (
-            <span className={styles.providerEmpty}>正在读取供应商列表</span>
-          ) : providerChoices.length === 0 ? (
-            <span className={styles.providerEmpty}>暂无可选供应商</span>
-          ) : (
-            <div className={styles.providerChoices}>
-              {providerChoices.map((provider) => {
-                const checked = securityDraft.skippedProviders.includes(provider.id)
-                return (
-                  <label
-                    key={provider.id}
-                    className={`${styles.providerChoice}${checked ? ` ${styles.providerChoiceChecked}` : ''}`}
-                    title={provider.id === provider.name ? provider.name : `${provider.name} · ${provider.id}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={rulesDisabled}
-                      onChange={() => toggleSkippedProvider(provider.id)}
-                    />
-                    <span>{provider.name}</span>
-                  </label>
-                )
-              })}
-            </div>
-          )}
+          <MultiSelect
+            label="不脱敏的供应商"
+            values={securityDraft.skippedProviders}
+            onChange={(values) => patchSecurityDraft({ skippedProviders: values })}
+            options={providerChoices.map((provider) => ({
+              value: provider.id,
+              label: provider.name,
+            }))}
+            placeholder={providersLoading ? '正在读取供应商列表' : '默认全部脱敏'}
+            emptyText="暂无可选供应商"
+            loading={providersLoading}
+            disabled={rulesDisabled || providersLoading}
+          />
         </div>
-      </div>
-
-      <div className={styles.securityPreviewRow}>
-        <div className={styles.label}>
-          试一试
-          <small>输入一段文本，查看发往供应商前会变成什么；预览内容不会保存</small>
-        </div>
-        <Textarea
-          mono className={styles.securityTextareaWide}
-          rows={3}
-          value={previewText}
-          placeholder="例如：OPENAI_API_KEY=sk-proj-...，邮箱 user@acme.com，手机号 13800138000"
-          spellCheck={false}
-          onChange={(event) => {
-            setPreviewText(event.target.value)
-            setPreviewResult(null)
-          }}
-        />
-        <div className={styles.securityPreviewActions}>
-          <Button
-            type="button"
-            size="sm" variant="secondary"
-            disabled={previewBusy || !previewText.trim()}
-            onClick={() => void handleSecurityPreview()}
-          >
-            {previewBusy ? '检测中…' : '预览结果'}
-          </Button>
-          {previewResult ? (
-            <span className={styles.previewSummary}>
-              命中 {previewResult.hits.length} 类：脱敏 {previewResult.masked} · 提醒{' '}
-              {previewResult.warned} · 拦截 {previewResult.blocked}
-            </span>
-          ) : null}
-        </div>
-        {previewResult ? (
-          <>
-            {previewResult.hits.length > 0 ? (
-              <div className={styles.previewHits}>
-                {previewResult.hits.map((hit) => (
-                  <span key={`${hit.kind}:${hit.action}`} className={styles.previewHit}>
-                    {hit.kind} × {hit.count}（{hit.action}
-                    ）
-                  </span>
-                ))}
-              </div>
-            ) : null}
-            <pre className={styles.securityPreviewOutput}>{previewResult.output}</pre>
-          </>
-        ) : null}
       </div>
     </Section>
   )
