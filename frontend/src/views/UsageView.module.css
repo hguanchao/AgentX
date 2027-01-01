@@ -913,7 +913,11 @@
 }
 
 .colProvider {
-  width: 200px;
+  width: 150px;
+}
+
+.colProtocol {
+  width: 104px;
 }
 
 .colAgent {
@@ -1075,7 +1079,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  max-width: 158px;
+  max-width: 100%;
   overflow: hidden;
   color: var(--ax-text-color-primary);
   font-size: var(--ax-font-size-extra-small);

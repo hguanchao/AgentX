@@ -35,21 +35,6 @@ import {
 } from '@/utils/usageRequest'
 import styles from './UsageView.module.css'
 
-function displayAccount(account: string | null | undefined): string {
-  if (!account) return '未记录账号'
-  const value = account.trim()
-  if (value.includes('@phone.local')) {
-    const local = value.split('@')[0] ?? value
-    return `手机账号 · ${local.slice(-6)}`
-  }
-  if (value.startsWith('iam::')) {
-    const tail = value.split(':').filter(Boolean).pop() ?? value
-    return `IAM · ${tail}`
-  }
-  if (value.length <= 22) return value
-  return `${value.slice(0, 21)}…`
-}
-
 interface UsageViewProps {
   summary: UsageSummary
   providers: PublicProvider[]
@@ -546,6 +531,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                       <col className={styles.colAgent} />
                       <col />
                       <col className={styles.colProvider} />
+                      <col className={styles.colProtocol} />
                       <col className={styles.colTokens} />
                       <col className={styles.colDuration} />
                       <col className={styles.colCost} />
@@ -557,6 +543,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                         <th scope="col">Agent</th>
                         <th scope="col">模型</th>
                         <th scope="col">供应商</th>
+                        <th scope="col">协议</th>
                         <th scope="col" className={styles.num}>
                           Token 输入 / 输出
                         </th>
@@ -650,19 +637,15 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                                       <span className={styles.removed}>已删除</span>
                                     ) : null}
                                   </div>
-                                  <div className={styles.reqProviderSub}>
-                                    {protocol ? (
-                                      <span className={styles.protocolPill}>{protocol}</span>
-                                    ) : null}
-                                    <span
-                                      className={styles.reqAccount}
-                                      title={record.account ?? undefined}
-                                    >
-                                      {displayAccount(record.account)}
-                                    </span>
-                                  </div>
                                 </div>
                               </div>
+                            </td>
+                            <td>
+                              {protocol ? (
+                                <span className={styles.protocolPill}>{protocol}</span>
+                              ) : (
+                                <span className={styles.muted}>—</span>
+                              )}
                             </td>
                             <td
                               className={`${styles.num} ${styles.reqMetricCell}`}
