@@ -900,3 +900,30 @@ fn anthropic_and_openai_finish_and_thinking_edge_cases() {
     assert_eq!(openai.stop_reason, FinishReason::ContentFilter);
     assert_eq!(openai.thinking, vec!["because".to_string()]);
 }
+
+#[test]
+fn gemini_request_preserves_thought_signature() {
+    let decoded = decode_request(
+        Protocol::Gemini,
+        &json!({
+            "contents": [{
+                "role": "model",
+                "parts": [{ "text": "hidden plan", "thought": true, "thoughtSignature": "sig-1" }]
+            }]
+        }),
+        Some("gemini-test"),
+    )
+    .unwrap();
+    assert!(matches!(
+        &decoded.messages[0].blocks[0],
+        ContentBlock::Thinking { text, signature }
+            if text == "hidden plan" && signature.as_deref() == Some("sig-1")
+    ));
+
+    let encoded = encode_request(Protocol::Gemini, &decoded);
+    assert_eq!(
+        encoded["contents"][0]["parts"][0]["thoughtSignature"],
+        "sig-1"
+    );
+    assert_eq!(encoded["contents"][0]["parts"][0]["thought"], true);
+}

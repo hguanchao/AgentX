@@ -55,9 +55,15 @@ pub fn decode_request(body: &Value, model_override: Option<&str>) -> Result<Requ
                             .and_then(Value::as_bool)
                             .unwrap_or(false)
                         {
+                            let signature = part
+                                .get("thoughtSignature")
+                                .or_else(|| part.get("thought_signature"))
+                                .and_then(Value::as_str)
+                                .filter(|sig| !sig.is_empty())
+                                .map(str::to_string);
                             blocks.push(ContentBlock::Thinking {
                                 text: t.to_string(),
-                                signature: None,
+                                signature,
                             });
                         } else if !t.is_empty() {
                             blocks.push(ContentBlock::Text(t.to_string()));
@@ -305,8 +311,12 @@ pub fn encode_request(req: &Request) -> Value {
         for b in &m.blocks {
             match b {
                 ContentBlock::Text(t) if !t.is_empty() => parts.push(json!({ "text": t })),
-                ContentBlock::Thinking { text, .. } if !text.is_empty() => {
-                    parts.push(json!({ "text": text, "thought": true }));
+                ContentBlock::Thinking { text, signature } if !text.is_empty() => {
+                    let mut part = json!({ "text": text, "thought": true });
+                    if let Some(signature) = signature.as_deref().filter(|sig| !sig.is_empty()) {
+                        part["thoughtSignature"] = Value::String(signature.to_string());
+                    }
+                    parts.push(part);
                 }
                 ContentBlock::Image(image) => match &image.source {
                     ImageSource::Base64 { media_type, data } => {
