@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import {
+  fetchPluginProviders,
+  fetchProviders,
   fetchSecurityConfig,
   previewSecurity,
   updateSecurityConfig,
   type SecurityAction,
   type SecurityConfig,
   type SecurityPreviewResult,
-  type SecurityRule,
 } from '@/api/client'
 import { Section, Segmented } from '@/components/SettingsControls'
 import { Button, Input, Switch, Textarea, useToast } from '@/ui'
@@ -43,36 +44,9 @@ const CODE_ACTION_OPTIONS: Array<{ value: SecurityAction; label: string }> = [
   { value: 'block', label: '拦截' },
 ]
 
-function splitSecurityLines(raw: string): string[] {
-  return raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-}
-
-function parseSecurityRules(raw: string): SecurityRule[] {
-  return splitSecurityLines(raw).map((line) => {
-    const eq = line.indexOf('=')
-    const kind = eq > 0 ? line.slice(0, eq).trim() : 'CUSTOM_RULE'
-    const spec = (eq > 0 ? line.slice(eq + 1) : line).trim()
-    if (spec.startsWith('/') && spec.endsWith('/') && spec.length > 2) {
-      return { kind, prefix: '', regex: spec.slice(1, -1) }
-    }
-    return { kind, prefix: spec, regex: '' }
-  })
-}
-
-function formatSecurityRules(rules: SecurityRule[]): string {
-  return rules
-    .map((rule) => `${rule.kind || 'CUSTOM_RULE'}=${rule.regex ? `/${rule.regex}/` : rule.prefix}`)
-    .join('\n')
-}
-
-function parseSkippedProviders(raw: string): string[] {
-  return raw
-    .split(/[,\n]/)
-    .map((item) => item.trim())
-    .filter(Boolean)
+interface SkippableProvider {
+  id: string
+  name: string
 }
 
 /** 「安全防护」设置分区：请求离开本机前的脱敏规则、阈值与预览。 */
@@ -82,10 +56,8 @@ export function SettingsSecuritySection() {
   const [securityDraft, setSecurityDraft] = useState<SecurityConfig>(FALLBACK_SECURITY)
   const [securityError, setSecurityError] = useState<string | null>(null)
   const [securitySaving, setSecuritySaving] = useState(false)
-  const [wordsText, setWordsText] = useState('')
-  const [rulesText, setRulesText] = useState('')
-  const [allowText, setAllowText] = useState('')
-  const [skipText, setSkipText] = useState('')
+  const [providers, setProviders] = useState<SkippableProvider[]>([])
+  const [providersLoading, setProvidersLoading] = useState(true)
   const [previewText, setPreviewText] = useState('')
   const [previewResult, setPreviewResult] = useState<SecurityPreviewResult | null>(null)
   const [previewBusy, setPreviewBusy] = useState(false)
@@ -93,10 +65,6 @@ export function SettingsSecuritySection() {
   const applySecurity = (config: SecurityConfig) => {
     setSecurity(config)
     setSecurityDraft(config)
-    setWordsText(config.customWords.join('\n'))
-    setRulesText(formatSecurityRules(config.customRules))
-    setAllowText(config.allowlist.join('\n'))
-    setSkipText(config.skippedProviders.join(', '))
   }
 
   useEffect(() => {
@@ -115,14 +83,39 @@ export function SettingsSecuritySection() {
     }
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+    Promise.allSettled([fetchProviders(), fetchPluginProviders()])
+      .then(([customProviders, pluginCatalog]) => {
+        if (cancelled) return
+        const options: SkippableProvider[] = []
+        const seen = new Set<string>()
+        const add = (id: string, name: string) => {
+          const trimmed = id.trim()
+          if (!trimmed || seen.has(trimmed)) return
+          seen.add(trimmed)
+          options.push({ id: trimmed, name: name.trim() || trimmed })
+        }
+        if (customProviders.status === 'fulfilled') {
+          for (const provider of customProviders.value) add(provider.id, provider.name)
+        }
+        if (pluginCatalog.status === 'fulfilled') {
+          for (const provider of pluginCatalog.value.providers) add(provider.id, provider.name)
+        }
+        setProviders(options)
+      })
+      .finally(() => {
+        if (!cancelled) setProvidersLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const securityControlsDisabled = security === null || securitySaving || securityError !== null
 
   const draftSecurityConfig = (): SecurityConfig => ({
     ...securityDraft,
-    customWords: splitSecurityLines(wordsText),
-    customRules: parseSecurityRules(rulesText),
-    allowlist: splitSecurityLines(allowText),
-    skippedProviders: parseSkippedProviders(skipText),
     codeMaxFiles: Math.max(1, Math.round(Number(securityDraft.codeMaxFiles) || 1)),
     codeMaxBytes: Math.max(
       64 * 1024,
@@ -133,6 +126,15 @@ export function SettingsSecuritySection() {
   const patchSecurityDraft = (patch: Partial<SecurityConfig>) => {
     setSecurityDraft((prev) => ({ ...prev, ...patch }))
     setPreviewResult(null)
+  }
+
+  const toggleSkippedProvider = (id: string) => {
+    const selected = securityDraft.skippedProviders.includes(id)
+    patchSecurityDraft({
+      skippedProviders: selected
+        ? securityDraft.skippedProviders.filter((item) => item !== id)
+        : [...securityDraft.skippedProviders, id],
+    })
   }
 
   const handleSaveSecurity = async () => {
@@ -180,6 +182,17 @@ export function SettingsSecuritySection() {
   const rulesDisabled = inputsDisabled || !securityDraft.enabled
   const ruleRow = (extra?: string) =>
     rulesDisabled ? `${styles.row} ${styles.rowDisabled}${extra ? ` ${extra}` : ''}` : extra ? `${styles.row} ${extra}` : styles.row
+  const providerChoices: SkippableProvider[] = [...providers]
+  for (const id of securityDraft.skippedProviders) {
+    if (!providerChoices.some((provider) => provider.id === id)) {
+      providerChoices.push({ id, name: `${id}（当前配置）` })
+    }
+  }
+  providerChoices.sort(
+    (left, right) =>
+      Number(securityDraft.skippedProviders.includes(right.id)) -
+      Number(securityDraft.skippedProviders.includes(left.id)),
+  )
 
   return (
     <Section
@@ -337,104 +350,36 @@ export function SettingsSecuritySection() {
 
       <div className={ruleRow()}>
         <div className={styles.label}>
-          自定义脱敏词
-          <small>每行一个，匹配名称、项目代号或内部主机名；大小写和整词匹配按下方开关</small>
-        </div>
-        <div className={styles.control}>
-          <Textarea
-            mono className={styles.securityTextarea}
-            rows={3}
-            value={wordsText}
-            placeholder={'Nightjar\n内部项目代号'}
-            spellCheck={false}
-            disabled={rulesDisabled}
-            onChange={(event) => {
-              setWordsText(event.target.value)
-              setPreviewResult(null)
-            }}
-          />
-          <label className={styles.checkField}>
-            <input
-              type="checkbox"
-              checked={securityDraft.wordsAnyCase}
-              disabled={rulesDisabled}
-              onChange={(event) => patchSecurityDraft({ wordsAnyCase: event.target.checked })}
-            />
-            不区分大小写
-          </label>
-          <label className={styles.checkField}>
-            <input
-              type="checkbox"
-              checked={securityDraft.wordsWhole}
-              disabled={rulesDisabled}
-              onChange={(event) => patchSecurityDraft({ wordsWhole: event.target.checked })}
-            />
-            仅整词匹配
-          </label>
-        </div>
-      </div>
-
-      <div className={ruleRow()}>
-        <div className={styles.label}>
-          自定义脱敏规则
-          <small>每行一条，格式「名称=前缀」或「名称=/正则/」，用于公司内部 Key 等</small>
-        </div>
-        <div className={styles.control}>
-          <Textarea
-            mono className={styles.securityTextarea}
-            rows={3}
-            value={rulesText}
-            placeholder={'内部 Key=oc_sk_\n内部 Token=/ns-[0-9a-f]{12}/'}
-            spellCheck={false}
-            disabled={rulesDisabled}
-            onChange={(event) => {
-              setRulesText(event.target.value)
-              setPreviewResult(null)
-            }}
-          />
-        </div>
-      </div>
-
-      <div className={ruleRow()}>
-        <div className={styles.label}>
-          从不脱敏白名单
-          <small>每行一个完整值，命中后原样发送；适合测试 Key 或必须让模型读取的值</small>
-        </div>
-        <div className={styles.control}>
-          <Textarea
-            mono className={styles.securityTextarea}
-            rows={2}
-            value={allowText}
-            placeholder={'ops@acme.io\nsk-test-example'}
-            spellCheck={false}
-            disabled={rulesDisabled}
-            onChange={(event) => {
-              setAllowText(event.target.value)
-              setPreviewResult(null)
-            }}
-          />
-        </div>
-      </div>
-
-      <div className={ruleRow()}>
-        <div className={styles.label}>
           不脱敏的供应商
-          <small>供应商 ID 逗号分隔，适合本地或局域网模型；非本地供应商开启后请求将不会被脱敏</small>
+          <small>从已配置供应商中选择；本地或局域网模型可勾选，非本地供应商勾选后请求将不会被脱敏</small>
         </div>
         <div className={styles.control}>
-          <Input
-            type="text"
-            size="sm"
-            mono className={styles.proxyInput}
-            value={skipText}
-            placeholder="ollama, lmstudio"
-            spellCheck={false}
-            disabled={rulesDisabled}
-            onChange={(event) => {
-              setSkipText(event.target.value)
-              setPreviewResult(null)
-            }}
-          />
+          {providersLoading && providerChoices.length === 0 ? (
+            <span className={styles.providerEmpty}>正在读取供应商列表</span>
+          ) : providerChoices.length === 0 ? (
+            <span className={styles.providerEmpty}>暂无可选供应商</span>
+          ) : (
+            <div className={styles.providerChoices}>
+              {providerChoices.map((provider) => {
+                const checked = securityDraft.skippedProviders.includes(provider.id)
+                return (
+                  <label
+                    key={provider.id}
+                    className={`${styles.providerChoice}${checked ? ` ${styles.providerChoiceChecked}` : ''}`}
+                    title={provider.id === provider.name ? provider.name : `${provider.name} · ${provider.id}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={rulesDisabled}
+                      onChange={() => toggleSkippedProvider(provider.id)}
+                    />
+                    <span>{provider.name}</span>
+                  </label>
+                )
+              })}
+            </div>
+          )}
         </div>
       </div>
 
