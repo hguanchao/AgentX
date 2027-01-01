@@ -36,6 +36,220 @@ fn ensure_openai_media_provider(provider: &ProviderConfig) -> Result<(), CapErro
     }
 }
 
+fn is_workbuddy_virtual(provider: &ProviderConfig) -> bool {
+    crate::plugin_bridge::is_workbuddy_virtual(provider)
+}
+
+fn workbuddy_error_message(bytes: &[u8]) -> String {
+    if let Ok(value) = serde_json::from_slice::<Value>(bytes) {
+        if let Some(code) = value.get("code") {
+            let normalized = match code {
+                Value::String(text) => text.trim().to_string(),
+                Value::Number(number) => number.to_string(),
+                Value::Null => String::new(),
+                other => other.to_string(),
+            };
+            if !normalized.is_empty() && normalized != "0" && normalized != "null" {
+                let message = value
+                    .get("msg")
+                    .or_else(|| value.get("message"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("error");
+                return format!("{message}（code {normalized}）");
+            }
+        }
+        if let Some(message) = value
+            .pointer("/error/message")
+            .or_else(|| value.get("msg"))
+            .or_else(|| value.get("message"))
+            .and_then(Value::as_str)
+        {
+            if !message.trim().is_empty() {
+                return message.trim().to_string();
+            }
+        }
+    }
+    agentx_core::codec::extract_upstream_error_message(bytes)
+}
+
+fn parse_workbuddy_value(bytes: &[u8], provider_name: &str) -> Result<Value, String> {
+    let value: Value = serde_json::from_slice(bytes)
+        .map_err(|err| format!("解析 {provider_name} 响应失败：{err}"))?;
+    if let Some(code) = value.get("code") {
+        let normalized = match code {
+            Value::String(text) => text.trim().to_string(),
+            Value::Number(number) => number.to_string(),
+            Value::Null => String::new(),
+            other => other.to_string(),
+        };
+        if !normalized.is_empty() && normalized != "0" && normalized != "null" {
+            let message = value
+                .get("msg")
+                .or_else(|| value.get("message"))
+                .and_then(Value::as_str)
+                .unwrap_or("error");
+            return Err(format!(
+                "{provider_name} 返回错误：{message}（code {normalized}）"
+            ));
+        }
+    }
+    Ok(value)
+}
+
+fn parse_generated_images(raw: &Value) -> Vec<GeneratedImage> {
+    let mut images = Vec::new();
+    if let Some(items) = raw.get("data").and_then(Value::as_array) {
+        for item in items {
+            let b64 = item
+                .get("b64_json")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let url = item.get("url").and_then(Value::as_str).map(str::to_string);
+            if b64.is_some() || url.is_some() {
+                images.push(GeneratedImage {
+                    b64,
+                    url,
+                    mime: item
+                        .get("mime_type")
+                        .or_else(|| item.get("mimeType"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                });
+            }
+        }
+    }
+    images
+}
+
+fn workbuddy_image_body(
+    upstream: &str,
+    prompt: &str,
+    size: Option<&str>,
+    n: Option<u32>,
+    response_format: Option<&str>,
+) -> Value {
+    let gpt = upstream.to_ascii_lowercase().contains("gpt-image");
+    let mut body = json!({
+        "model": upstream,
+        "prompt": prompt,
+        "n": n.unwrap_or(1).clamp(1, 8),
+    });
+    if let Some(size) = size {
+        if gpt || !size.eq_ignore_ascii_case("auto") {
+            body["size"] = Value::String(size.to_string());
+        }
+    }
+    if gpt {
+        if let Some(format) = response_format
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            body["response_format"] = Value::String(format.to_string());
+        }
+    }
+    body
+}
+
+fn workbuddy_resolution(size: Option<&str>) -> String {
+    let raw = size.map(str::trim).unwrap_or("").to_ascii_lowercase();
+    if raw.contains("2160") || raw.contains("4k") {
+        return "4K".to_string();
+    }
+    if raw.contains("1440") || raw.contains("2k") || raw.contains("1080") {
+        return "1080P".to_string();
+    }
+    if raw.contains("720") {
+        return "720P".to_string();
+    }
+    if let Some((width, height)) = raw
+        .split_once('x')
+        .and_then(|(w, h)| w.parse::<f64>().ok().zip(h.parse::<f64>().ok()))
+    {
+        if width.min(height) >= 1080.0 {
+            return "1080P".to_string();
+        }
+    }
+    "720P".to_string()
+}
+
+fn workbuddy_aspect_ratio(size: Option<&str>) -> String {
+    let raw = size.map(str::trim).unwrap_or("").to_ascii_lowercase();
+    if let Some((width, height)) = raw
+        .split_once('x')
+        .and_then(|(w, h)| w.parse::<f64>().ok().zip(h.parse::<f64>().ok()))
+    {
+        if width > 0.0 && height > 0.0 {
+            let ratio = width / height;
+            if (ratio - 1.0).abs() < 0.08 {
+                return "1:1".to_string();
+            }
+            if ratio > 1.0 {
+                return "16:9".to_string();
+            }
+            return "9:16".to_string();
+        }
+    }
+    "16:9".to_string()
+}
+
+fn workbuddy_video_body(
+    upstream: &str,
+    prompt: &str,
+    size: Option<&str>,
+    seconds: Option<u32>,
+) -> Value {
+    json!({
+        "prompt": prompt,
+        "model": upstream,
+        "seconds": seconds.unwrap_or(5).clamp(1, 60),
+        "negative_prompt": "",
+        "watermark": true,
+        "extra_parameters": {
+            "resolution": workbuddy_resolution(size),
+            "enable_audio": true,
+            "aspect_ratio": workbuddy_aspect_ratio(size),
+        },
+    })
+}
+
+fn build_multipart_body(
+    boundary: &str,
+    fields: &[(String, String)],
+    model: &str,
+    filename: &str,
+    content_type: &str,
+    file_bytes: &[u8],
+) -> Vec<u8> {
+    fn escape(value: &str) -> String {
+        value.replace(['"', '\r', '\n'], "'")
+    }
+    let mut out = Vec::new();
+    let push_text = |out: &mut Vec<u8>, name: &str, value: &str| {
+        out.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"\r\n\r\n{value}\r\n",
+                escape(name)
+            )
+            .as_bytes(),
+        );
+    };
+    push_text(&mut out, "model", model);
+    for (name, value) in fields {
+        push_text(&mut out, name, value);
+    }
+    out.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{}\"\r\nContent-Type: {}\r\n\r\n",
+            escape(filename),
+            content_type
+        )
+        .as_bytes(),
+    );
+    out.extend_from_slice(file_bytes);
+    out.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    out
+}
+
 fn resolve_requested_target(
     providers: &[ProviderConfig],
     requested: Option<&str>,
@@ -58,11 +272,20 @@ fn resolve_requested_target(
             return Some(CapabilityTarget::Model(capability_value(provider, raw)));
         }
     }
-    for provider in providers.iter().filter(|provider| {
-        provider.enabled && provider.auth_mode != agentx_config::AuthMode::Subscription
-    }) {
+    for provider in providers.iter().filter(|provider| provider.enabled) {
         if provider.available_models.iter().any(|model| model == raw) {
             return Some(CapabilityTarget::Model(capability_value(provider, raw)));
+        }
+    }
+    for provider in providers.iter().filter(|provider| provider.enabled) {
+        if let Some((qualified, _)) = provider
+            .model_map
+            .iter()
+            .find(|(_, value)| !value.trim().is_empty() && value.as_str() == raw)
+        {
+            if provider.models.iter().any(|model| model == qualified) {
+                return Some(CapabilityTarget::Model(qualified.clone()));
+            }
         }
     }
     Some(CapabilityTarget::Model(raw.to_string()))
@@ -227,8 +450,6 @@ pub(crate) async fn generate_image(
         "生图模型",
     )
     .await?;
-    let base = provider_media_base(&resolved.provider)?;
-    let url = openai_media_url(base, "/images/generations");
     let size_value = size
         .map(str::trim)
         .filter(|value| !value.is_empty())
@@ -238,6 +459,20 @@ pub(crate) async fn generate_image(
             (!configured.is_empty() && !configured.eq_ignore_ascii_case("auto"))
                 .then(|| configured.to_string())
         });
+    if is_workbuddy_virtual(&resolved.provider) {
+        return generate_image_workbuddy(
+            state,
+            cfg,
+            resolved,
+            prompt,
+            size_value.as_deref(),
+            n,
+            response_format,
+        )
+        .await;
+    }
+    let base = provider_media_base(&resolved.provider)?;
+    let url = openai_media_url(base, "/images/generations");
     let mut body = json!({
         "model": resolved.target.upstream_model,
         "prompt": prompt,
@@ -303,27 +538,94 @@ pub(crate) async fn generate_image(
     .await;
     let raw: Value = serde_json::from_slice(&bytes)
         .map_err(|err| CapError::bad_gateway(format!("解析生图响应失败：{err}")))?;
-    let mut images = Vec::new();
-    if let Some(items) = raw.get("data").and_then(Value::as_array) {
-        for item in items {
-            let b64 = item
-                .get("b64_json")
-                .and_then(Value::as_str)
-                .map(str::to_string);
-            let url = item.get("url").and_then(Value::as_str).map(str::to_string);
-            if b64.is_some() || url.is_some() {
-                images.push(GeneratedImage {
-                    b64,
-                    url,
-                    mime: item
-                        .get("mime_type")
-                        .or_else(|| item.get("mimeType"))
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                });
-            }
-        }
+    let images = parse_generated_images(&raw);
+    if images.is_empty() {
+        return Err(CapError::bad_gateway("上游生图响应中没有图片"));
     }
+    Ok(ImageGeneration {
+        model: resolved.value,
+        images,
+        raw,
+    })
+}
+
+async fn generate_image_workbuddy(
+    state: &AppState,
+    cfg: &AppConfig,
+    resolved: ResolvedModel,
+    prompt: &str,
+    size: Option<&str>,
+    n: Option<u32>,
+    response_format: Option<&str>,
+) -> Result<ImageGeneration, CapError> {
+    let provider = resolved.provider.clone();
+    let upstream = resolved.target.upstream_model.clone();
+    let mut body = workbuddy_image_body(&upstream, prompt, size, n, response_format);
+    agentx_core::codec::apply_extra_body(&mut body, &provider.extra_body);
+    let _ = inspect_outbound(state, cfg, &provider.id, &mut body)?;
+    let payload = serde_json::to_vec(&body)
+        .map_err(|err| CapError::bad_request(format!("序列化生图请求失败：{err}")))?;
+    let started = std::time::Instant::now();
+    let response = crate::plugin_bridge::plugin_fetch(
+        state,
+        &provider,
+        &upstream,
+        "POST",
+        "images/generations",
+        Some("application/json"),
+        Some(payload),
+    )
+    .await
+    .map_err(CapError::bad_gateway)?;
+    if !response.status.is_success() {
+        let message = workbuddy_error_message(&response.body);
+        record_capability_usage(
+            state,
+            "image",
+            &provider.id,
+            &resolved.value,
+            started,
+            response.status.as_u16(),
+            Some(&message),
+        )
+        .await;
+        return Err(CapError::bad_gateway(format!(
+            "上游生图失败 HTTP {}：{message}",
+            response.status
+        )));
+    }
+    let value = match parse_workbuddy_value(&response.body, &provider.name) {
+        Ok(value) => value,
+        Err(message) => {
+            record_capability_usage(
+                state,
+                "image",
+                &provider.id,
+                &resolved.value,
+                started,
+                502,
+                Some(&message),
+            )
+            .await;
+            return Err(CapError::bad_gateway(message));
+        }
+    };
+    record_capability_usage(
+        state,
+        "image",
+        &provider.id,
+        &resolved.value,
+        started,
+        response.status.as_u16(),
+        None,
+    )
+    .await;
+    let raw = if value.get("data").is_some_and(Value::is_object) {
+        value.get("data").cloned().unwrap_or(Value::Null)
+    } else {
+        value
+    };
+    let images = parse_generated_images(&raw);
     if images.is_empty() {
         return Err(CapError::bad_gateway("上游生图响应中没有图片"));
     }
@@ -478,6 +780,8 @@ pub(crate) struct VideoJob {
     pub error: Option<String>,
     #[serde(default)]
     pub file_name: Option<String>,
+    #[serde(default)]
+    pub download_url: Option<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
     #[serde(default)]
@@ -584,6 +888,9 @@ pub(crate) async fn create_video_job(
         "视频生成模型",
     )
     .await?;
+    if is_workbuddy_virtual(&resolved.provider) {
+        return create_workbuddy_video_job(state, resolved, prompt, size, seconds).await;
+    }
     let base = provider_media_base(&resolved.provider)?;
     let url = openai_media_url(base, "/videos");
     let mut body = json!({
@@ -659,10 +966,15 @@ pub(crate) async fn create_video_job(
         progress,
         error,
         file_name: None,
+        download_url: None,
         created_at_ms: now,
         updated_at_ms: now,
         prompt: prompt.to_string(),
     };
+    store_video_job(state, job).await
+}
+
+async fn store_video_job(state: &AppState, job: VideoJob) -> Result<VideoJob, CapError> {
     let _guard = state.inner.capabilities.media_lock.lock().await;
     let mut jobs = load_jobs(state);
     jobs.push(job.clone());
@@ -670,8 +982,115 @@ pub(crate) async fn create_video_job(
     Ok(job)
 }
 
-fn find_provider<'a>(cfg: &'a AppConfig, id: &str) -> Option<&'a ProviderConfig> {
-    cfg.providers.iter().find(|provider| provider.id == id)
+async fn create_workbuddy_video_job(
+    state: &AppState,
+    resolved: ResolvedModel,
+    prompt: &str,
+    size: Option<&str>,
+    seconds: Option<u32>,
+) -> Result<VideoJob, CapError> {
+    let provider = resolved.provider.clone();
+    let upstream = resolved.target.upstream_model.clone();
+    let body = workbuddy_video_body(&upstream, prompt, size, seconds);
+    let payload = serde_json::to_vec(&body)
+        .map_err(|err| CapError::bad_request(format!("序列化视频请求失败：{err}")))?;
+    let started = std::time::Instant::now();
+    let response = crate::plugin_bridge::plugin_fetch(
+        state,
+        &provider,
+        &upstream,
+        "POST",
+        "videos/generations",
+        Some("application/json"),
+        Some(payload),
+    )
+    .await
+    .map_err(|err| CapError::bad_gateway(format!("调用视频上游失败：{err}")))?;
+    if !response.status.is_success() {
+        let message = workbuddy_error_message(&response.body);
+        record_capability_usage(
+            state,
+            "video",
+            &provider.id,
+            &resolved.value,
+            started,
+            response.status.as_u16(),
+            Some(&message),
+        )
+        .await;
+        return Err(CapError::bad_gateway(format!(
+            "上游视频生成失败 HTTP {}：{message}",
+            response.status
+        )));
+    }
+    let value = match parse_workbuddy_value(&response.body, &provider.name) {
+        Ok(value) => value,
+        Err(message) => {
+            record_capability_usage(
+                state,
+                "video",
+                &provider.id,
+                &resolved.value,
+                started,
+                502,
+                Some(&message),
+            )
+            .await;
+            return Err(CapError::bad_gateway(message));
+        }
+    };
+    record_capability_usage(
+        state,
+        "video",
+        &provider.id,
+        &resolved.value,
+        started,
+        response.status.as_u16(),
+        None,
+    )
+    .await;
+    let data = value
+        .get("data")
+        .filter(|data| data.is_object())
+        .ok_or_else(|| CapError::bad_gateway("视频上游响应缺少 data"))?;
+    let id = data
+        .get("id")
+        .and_then(|id| match id {
+            Value::String(text) => Some(text.clone()),
+            Value::Number(number) => Some(number.to_string()),
+            _ => None,
+        })
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| CapError::bad_gateway("视频上游响应缺少任务 ID"))?;
+    let now = crate::now_ms();
+    let job = VideoJob {
+        id: format!("video-{}", &uuid::Uuid::new_v4().simple().to_string()[..12]),
+        provider_id: provider.id.clone(),
+        model: resolved.value.clone(),
+        upstream_id: id,
+        status: "queued".to_string(),
+        progress: None,
+        error: None,
+        file_name: None,
+        download_url: None,
+        created_at_ms: now,
+        updated_at_ms: now,
+        prompt: prompt.to_string(),
+    };
+    store_video_job(state, job).await
+}
+
+async fn find_provider_for_job<'a>(
+    state: &AppState,
+    cfg: &'a AppConfig,
+    provider_id: &str,
+) -> Result<ProviderConfig, CapError> {
+    let providers = all_providers(state, cfg).await;
+    providers
+        .into_iter()
+        .find(|provider| provider.id == provider_id)
+        .ok_or_else(|| CapError::unavailable("视频任务对应的供应商已不存在"))
 }
 
 async fn poll_video_job(state: &AppState, cfg: &AppConfig, id: &str) -> Result<VideoJob, CapError> {
@@ -685,11 +1104,13 @@ async fn poll_video_job(state: &AppState, cfg: &AppConfig, id: &str) -> Result<V
     if job.status == "completed" || job.status == "failed" {
         return Ok(job);
     }
-    let provider = find_provider(cfg, &job.provider_id)
-        .ok_or_else(|| CapError::unavailable("视频任务对应的供应商已不存在"))?;
-    let base = provider_media_base(provider)?;
+    let provider = find_provider_for_job(state, cfg, &job.provider_id).await?;
+    if is_workbuddy_virtual(&provider) {
+        return poll_workbuddy_video_job(state, &job, &provider).await;
+    }
+    let base = provider_media_base(&provider)?;
     let url = openai_media_url(base, &format!("/videos/{}", job.upstream_id));
-    let headers = provider_auth_headers(state, provider);
+    let headers = provider_auth_headers(state, &provider);
     let response = state
         .inner
         .http
@@ -726,6 +1147,89 @@ async fn poll_video_job(state: &AppState, cfg: &AppConfig, id: &str) -> Result<V
     Ok(updated)
 }
 
+async fn poll_workbuddy_video_job(
+    state: &AppState,
+    job: &VideoJob,
+    provider: &ProviderConfig,
+) -> Result<VideoJob, CapError> {
+    let payload = serde_json::to_vec(&json!({ "task_id": job.upstream_id }))
+        .map_err(|err| CapError::bad_request(format!("序列化视频任务查询失败：{err}")))?;
+    let response = crate::plugin_bridge::plugin_fetch(
+        state,
+        provider,
+        &job.model,
+        "POST",
+        "videos/tasks",
+        Some("application/json"),
+        Some(payload),
+    )
+    .await
+    .map_err(|err| CapError::bad_gateway(format!("查询视频任务失败：{err}")))?;
+    if !response.status.is_success() {
+        let message = workbuddy_error_message(&response.body);
+        return Err(CapError::bad_gateway(format!(
+            "查询视频任务失败 HTTP {}：{message}",
+            response.status
+        )));
+    }
+    let value =
+        parse_workbuddy_value(&response.body, &provider.name).map_err(CapError::bad_gateway)?;
+    let data = value
+        .get("data")
+        .filter(|data| data.is_object())
+        .ok_or_else(|| CapError::bad_gateway("解析视频状态失败：缺少 data"))?;
+    let raw_status = data
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or("queued");
+    let job_status = match raw_status.trim().to_ascii_lowercase().as_str() {
+        "completed" | "succeeded" | "success" | "done" => "completed".to_string(),
+        "failed" | "error" | "cancelled" | "canceled" => "failed".to_string(),
+        "processing" | "running" | "in_progress" | "in-progress" => "in_progress".to_string(),
+        _ => "queued".to_string(),
+    };
+    let error = data
+        .get("error")
+        .and_then(|err| {
+            err.as_str().map(str::to_string).or_else(|| {
+                err.get("message")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
+        })
+        .or_else(|| {
+            data.get("message")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .filter(|message| !message.trim().is_empty())
+        });
+    let download_url = data
+        .get("data")
+        .and_then(Value::as_array)
+        .and_then(|items| items.first())
+        .and_then(|item| item.get("url"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .filter(|url| !url.trim().is_empty());
+    let mut updated = job.clone();
+    updated.status = job_status;
+    if let Some(progress) = data.get("progress").and_then(Value::as_f64) {
+        updated.progress = Some(progress);
+    }
+    updated.error = error;
+    if download_url.is_some() {
+        updated.download_url = download_url;
+    }
+    updated.updated_at_ms = crate::now_ms();
+    let _guard = state.inner.capabilities.media_lock.lock().await;
+    let mut jobs = load_jobs(state);
+    if let Some(slot) = jobs.iter_mut().find(|item| item.id == job.id) {
+        *slot = updated.clone();
+    }
+    save_jobs(state, &jobs)?;
+    Ok(updated)
+}
+
 async fn ensure_video_downloaded(
     state: &AppState,
     cfg: &AppConfig,
@@ -742,11 +1246,13 @@ async fn ensure_video_downloaded(
             job.status
         )));
     }
-    let provider = find_provider(cfg, &job.provider_id)
-        .ok_or_else(|| CapError::unavailable("视频任务对应的供应商已不存在"))?;
-    let base = provider_media_base(provider)?;
+    let provider = find_provider_for_job(state, cfg, &job.provider_id).await?;
+    if is_workbuddy_virtual(&provider) {
+        return download_workbuddy_video(state, job).await;
+    }
+    let base = provider_media_base(&provider)?;
     let url = openai_media_url(base, &format!("/videos/{}/content", job.upstream_id));
-    let headers = provider_auth_headers(state, provider);
+    let headers = provider_auth_headers(state, &provider);
     let response = state
         .inner
         .http
@@ -810,6 +1316,52 @@ async fn ensure_video_downloaded(
             }
         }
     }
+    let rel = save_media_bytes(state, "videos", &bytes, ext)?;
+    update_job_file(state, &job.id, rel, job.clone()).await
+}
+
+async fn download_workbuddy_video(
+    state: &AppState,
+    job: &VideoJob,
+) -> Result<(VideoJob, String), CapError> {
+    let url = job
+        .download_url
+        .clone()
+        .filter(|url| !url.trim().is_empty())
+        .ok_or_else(|| CapError::bad_gateway("WorkBuddy 视频任务没有返回下载地址"))?;
+    let response = state
+        .inner
+        .http
+        .get(&url)
+        .timeout(Duration::from_secs(600))
+        .send()
+        .await
+        .map_err(|err| CapError::bad_gateway(format!("下载视频失败：{err}")))?;
+    let status = response.status();
+    if !status.is_success() {
+        let bytes = response.bytes().await.unwrap_or_default();
+        let message = agentx_core::codec::extract_upstream_error_message(&bytes);
+        return Err(CapError::bad_gateway(format!(
+            "下载视频失败 HTTP {status}：{message}"
+        )));
+    }
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let bytes = read_limited_bytes(response, MAX_VIDEO_BYTES)
+        .await
+        .map_err(CapError::bad_gateway)?;
+    let lower_url = url.to_ascii_lowercase();
+    let ext = if content_type.contains("webm") || lower_url.contains(".webm") {
+        "webm"
+    } else if content_type.contains("quicktime") || lower_url.contains(".mov") {
+        "mov"
+    } else {
+        "mp4"
+    };
     let rel = save_media_bytes(state, "videos", &bytes, ext)?;
     update_job_file(state, &job.id, rel, job.clone()).await
 }
@@ -1036,6 +1588,59 @@ pub async fn audio_transcriptions(
         "语音转文字模型",
     )
     .await?;
+    let started = std::time::Instant::now();
+    if is_workbuddy_virtual(&resolved.provider) {
+        let boundary = format!("----agentx{}", uuid::Uuid::new_v4().simple());
+        let body = build_multipart_body(
+            &boundary,
+            &fields,
+            &resolved.target.upstream_model,
+            &filename,
+            &content_type,
+            &bytes,
+        );
+        let content_type_header = format!("multipart/form-data; boundary={boundary}");
+        let response = crate::plugin_bridge::plugin_fetch(
+            &state,
+            &resolved.provider,
+            &resolved.target.upstream_model,
+            "POST",
+            "audio/transcriptions",
+            Some(&content_type_header),
+            Some(body),
+        )
+        .await
+        .map_err(|err| CapError::bad_gateway(format!("请求语音转文字上游失败：{err}")))?;
+        let status = response.status;
+        let response_type = response
+            .content_type
+            .clone()
+            .unwrap_or_else(|| "application/json".to_string());
+        let bytes = response.body;
+        record_capability_usage(
+            &state,
+            "speech",
+            &resolved.provider.id,
+            &resolved.value,
+            started,
+            status.as_u16(),
+            (!status.is_success())
+                .then(|| agentx_core::codec::extract_upstream_error_message(&bytes))
+                .as_deref(),
+        )
+        .await;
+        if !status.is_success() {
+            let message = workbuddy_error_message(&bytes);
+            return Err(CapError::bad_gateway(format!(
+                "上游语音转文字失败 HTTP {status}：{message}"
+            )));
+        }
+        return Ok(Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, response_type)
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()));
+    }
     let base = provider_media_base(&resolved.provider)?;
     let url = openai_media_url(base, "/audio/transcriptions");
     let headers = provider_auth_headers(&state, &resolved.provider);
@@ -1051,7 +1656,6 @@ pub async fn audio_transcriptions(
     for (name, value) in fields {
         form = form.text(name, value);
     }
-    let started = std::time::Instant::now();
     let response = state
         .inner
         .http
@@ -1117,8 +1721,6 @@ pub async fn audio_speech(
         "文字转语音模型",
     )
     .await?;
-    let base = provider_media_base(&resolved.provider)?;
-    let url = openai_media_url(base, "/audio/speech");
     let mut upstream = body.clone();
     if let Some(obj) = upstream.as_object_mut() {
         obj.insert(
@@ -1128,8 +1730,54 @@ pub async fn audio_speech(
     }
     agentx_core::codec::apply_extra_body(&mut upstream, &resolved.provider.extra_body);
     inspect_outbound(&state, &cfg, &resolved.provider.id, &mut upstream)?;
-    let headers = provider_auth_headers(&state, &resolved.provider);
     let started = std::time::Instant::now();
+    if is_workbuddy_virtual(&resolved.provider) {
+        let payload = serde_json::to_vec(&upstream)
+            .map_err(|err| CapError::bad_request(format!("序列化语音合成请求失败：{err}")))?;
+        let response = crate::plugin_bridge::plugin_fetch(
+            &state,
+            &resolved.provider,
+            &resolved.target.upstream_model,
+            "POST",
+            "audio/speech",
+            Some("application/json"),
+            Some(payload),
+        )
+        .await
+        .map_err(|err| CapError::bad_gateway(format!("请求语音合成上游失败：{err}")))?;
+        let status = response.status;
+        let content_type = response
+            .content_type
+            .clone()
+            .unwrap_or_else(|| "audio/wav".to_string());
+        let bytes = response.body;
+        record_capability_usage(
+            &state,
+            "speech",
+            &resolved.provider.id,
+            &resolved.value,
+            started,
+            status.as_u16(),
+            (!status.is_success())
+                .then(|| agentx_core::codec::extract_upstream_error_message(&bytes))
+                .as_deref(),
+        )
+        .await;
+        if !status.is_success() {
+            let message = workbuddy_error_message(&bytes);
+            return Err(CapError::bad_gateway(format!(
+                "上游语音合成失败 HTTP {status}：{message}"
+            )));
+        }
+        return Ok(Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, content_type)
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()));
+    }
+    let base = provider_media_base(&resolved.provider)?;
+    let url = openai_media_url(base, "/audio/speech");
+    let headers = provider_auth_headers(&state, &resolved.provider);
     let response = state
         .inner
         .http
@@ -1212,4 +1860,72 @@ fn serve_media_file(state: &AppState, name: &str) -> Result<Response, CapError> 
         .header(header::CACHE_CONTROL, "private, max-age=3600")
         .body(Body::from(bytes))
         .map_err(|err| CapError::bad_gateway(format!("读取媒体文件失败：{err}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workbuddy_image_body_matches_magpie_shape() {
+        let hunyuan = workbuddy_image_body("hy-image-3.5", "一只猫", Some("auto"), Some(2), None);
+        assert_eq!(hunyuan["model"], "hy-image-3.5");
+        assert_eq!(hunyuan["n"], 2);
+        assert!(hunyuan.get("size").is_none());
+
+        let gpt = workbuddy_image_body(
+            "gpt-image-2.5",
+            "一只猫",
+            Some("1024x1024"),
+            None,
+            Some("b64_json"),
+        );
+        assert_eq!(gpt["size"], "1024x1024");
+        assert_eq!(gpt["response_format"], "b64_json");
+    }
+
+    #[test]
+    fn workbuddy_video_body_uses_supported_extras() {
+        let body = workbuddy_video_body("kling-video-v3", "海边日落", Some("1280x720"), Some(5));
+        assert_eq!(body["model"], "kling-video-v3");
+        assert_eq!(body["seconds"], 5);
+        assert_eq!(body["watermark"], true);
+        assert_eq!(body["extra_parameters"]["resolution"], "720P");
+        assert_eq!(body["extra_parameters"]["aspect_ratio"], "16:9");
+        assert_eq!(body["extra_parameters"]["enable_audio"], true);
+
+        let portrait = workbuddy_video_body("kling-video-v3", "海边日落", Some("720x1280"), None);
+        assert_eq!(portrait["extra_parameters"]["aspect_ratio"], "9:16");
+        assert_eq!(portrait["seconds"], 5);
+    }
+
+    #[test]
+    fn workbuddy_multipart_body_keeps_file_and_fields() {
+        let body = build_multipart_body(
+            "----test",
+            &[("response_format".into(), "json".into())],
+            "workbuddy-transcribe",
+            "clip.wav",
+            "audio/wav",
+            b"RIFF1234",
+        );
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("name=\"model\""));
+        assert!(text.contains("workbuddy-transcribe"));
+        assert!(text.contains("name=\"file\"; filename=\"clip.wav\""));
+        assert!(text.contains("Content-Type: audio/wav"));
+        assert!(text.contains("RIFF1234"));
+        assert!(text.ends_with("------test--\r\n"));
+    }
+
+    #[test]
+    fn workbuddy_envelope_errors_are_surfaced() {
+        let ok = parse_workbuddy_value(br#"{"code":0,"msg":"ok","data":{"id":"t1"}}"#, "WorkBuddy")
+            .expect("code 0 succeeds");
+        assert_eq!(ok["data"]["id"], "t1");
+        let err = parse_workbuddy_value(br#"{"code":"11133","msg":"bad model"}"#, "WorkBuddy")
+            .unwrap_err();
+        assert!(err.contains("bad model"));
+        assert!(err.contains("11133"));
+    }
 }

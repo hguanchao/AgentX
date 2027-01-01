@@ -265,7 +265,9 @@ pub(crate) fn capability_candidates(
     let mut heuristics = Vec::new();
     let include_available = MEDIA_CAPABILITIES.contains(&capability);
     for provider in providers.iter().filter(|provider| provider.enabled) {
-        if is_virtual_provider(provider) && capability != "vision" {
+        let virtual_media =
+            is_virtual_provider(provider) && crate::plugin_bridge::is_workbuddy_virtual(provider);
+        if is_virtual_provider(provider) && capability != "vision" && !virtual_media {
             continue;
         }
         if provider.auth_mode == AuthMode::Subscription && capability != "vision" {
@@ -333,7 +335,10 @@ pub(crate) async fn resolve_model(
                 .find(|provider| provider.id == target.provider.id)
                 .cloned()
                 .ok_or_else(|| CapError::bad_request(format!("{label}的供应商未配置")))?;
-            if is_virtual_provider(&provider) && capability != "vision" {
+            if is_virtual_provider(&provider)
+                && capability != "vision"
+                && !crate::plugin_bridge::is_workbuddy_virtual(&provider)
+            {
                 return Err(CapError::bad_request(format!(
                     "{label}暂不支持内置订阅供应商的媒体接口，请在能力设置中选择自定义 API 供应商模型"
                 )));

@@ -99,10 +99,63 @@ fn virtual_provider_id(provider_id: &str, proto: PluginProtocol) -> String {
     format!("plugin-{provider_id}-{}", proto.as_str())
 }
 
+fn workbuddy_media_capability(provider_id: &str, model_id: &str) -> Option<&'static str> {
+    if !matches!(provider_id, "workbuddy" | "workbuddy-ai") {
+        return None;
+    }
+    let id = model_id.trim().to_ascii_lowercase();
+    let short = id.rsplit('/').next().unwrap_or(&id);
+    const VIDEO: [&str; 10] = [
+        "video", "kling", "sora", "veo", "seedance", "hailuo", "runway", "pika", "cogvideo", "vidu",
+    ];
+    const IMAGE: [&str; 17] = [
+        "image",
+        "imagen",
+        "imagine",
+        "dall-e",
+        "dalle",
+        "flux",
+        "seedream",
+        "cogview",
+        "stable-diffusion",
+        "sdxl",
+        "wanx",
+        "kolors",
+        "hidream",
+        "banana",
+        "sensenova-u1",
+        "midjourney",
+        "h3-image",
+    ];
+    if short.contains("transcribe")
+        || short.contains("whisper")
+        || short.contains("asr")
+        || short.contains("speech-to-text")
+    {
+        return Some("speech_to_text");
+    }
+    if short.contains("tts")
+        || short.contains("text-to-speech")
+        || short.contains("speech")
+        || short.contains("voice")
+        || short.contains("cosyvoice")
+    {
+        return Some("text_to_speech");
+    }
+    if VIDEO.iter().any(|marker| short.contains(marker)) {
+        return Some("video_generation");
+    }
+    if IMAGE.iter().any(|marker| short.contains(marker)) {
+        return Some("image_generation");
+    }
+    None
+}
+
 /// Builds the model metadata a plugin provider's model exposes to agents and
 /// routing: the plugin catalog's context/output/input/reasoning fields answer
 /// when the user has not saved their own override for that model.
 fn plugin_model_settings(
+    provider_id: &str,
     model: &ProviderModelView,
     override_settings: Option<&ProviderModelSettings>,
 ) -> ModelSettings {
@@ -113,7 +166,9 @@ fn plugin_model_settings(
     } else {
         vec!["text".to_string()]
     };
-    let capabilities = if model.reasoning {
+    let capabilities = if let Some(media) = workbuddy_media_capability(provider_id, &model.id) {
+        vec![media.to_string()]
+    } else if model.reasoning {
         vec!["tools".to_string(), "reasoning".to_string()]
     } else {
         vec!["tools".to_string()]
@@ -232,7 +287,11 @@ fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<Provide
                     model_names.push(agentx_name.clone());
                 }
                 model_map.insert(agentx_name.clone(), upstream);
-                let settings = plugin_model_settings(model, provider.model_settings.get(&model.id));
+                let settings = plugin_model_settings(
+                    &provider.id,
+                    model,
+                    provider.model_settings.get(&model.id),
+                );
                 model_settings.insert(agentx_name, settings);
             }
             if model_names.is_empty() {
@@ -330,6 +389,179 @@ fn bridge_error(status: StatusCode, message: impl AsRef<str>) -> Response {
         })),
     )
         .into_response()
+}
+
+/// Parses the plugin provider id and protocol from a virtual provider id such
+/// as `plugin-workbuddy-ai-chat`.
+pub(crate) fn virtual_plugin_parts(provider_id: &str) -> Option<(String, PluginProtocol)> {
+    let rest = provider_id.strip_prefix("plugin-")?;
+    for (suffix, proto) in [
+        ("-anthropic", PluginProtocol::Anthropic),
+        ("-responses", PluginProtocol::Responses),
+        ("-chat", PluginProtocol::Chat),
+    ] {
+        if let Some(id) = rest.strip_suffix(suffix) {
+            if !id.is_empty() {
+                return Some((id.to_string(), proto));
+            }
+        }
+    }
+    None
+}
+
+/// WorkBuddy's plugin host natively signs chat, speech, image and video
+/// requests, so its virtual providers are allowed in media capabilities.
+pub(crate) fn is_workbuddy_virtual(provider: &ProviderConfig) -> bool {
+    virtual_plugin_parts(&provider.id)
+        .is_some_and(|(id, _)| matches!(id.as_str(), "workbuddy" | "workbuddy-ai"))
+}
+
+pub(crate) struct PluginFetchResponse {
+    pub status: StatusCode,
+    pub content_type: Option<String>,
+    pub body: Bytes,
+}
+
+/// Sends an arbitrary signed request through the plugin host for a virtual
+/// provider. Unlike the HTTP bridge this supports non-JSON bodies such as
+/// multipart audio uploads and backend-side polling requests.
+pub(crate) async fn plugin_fetch(
+    state: &AppState,
+    provider: &ProviderConfig,
+    model_ref: &str,
+    method: &str,
+    tail: &str,
+    content_type: Option<&str>,
+    body: Option<Vec<u8>>,
+) -> Result<PluginFetchResponse, String> {
+    let Some((plugin_id, proto)) = virtual_plugin_parts(&provider.id) else {
+        return Err("不是插件虚拟供应商".into());
+    };
+    let manager = state.inner.plugins.providers();
+    let view = manager
+        .provider(&plugin_id)
+        .ok_or_else(|| format!("未找到插件供应商：{plugin_id}"))?;
+    let stripped = model_ref
+        .strip_prefix(&format!("{}/", provider.id))
+        .unwrap_or(model_ref);
+    let model_name = provider
+        .model_map
+        .get(model_ref)
+        .or_else(|| provider.model_map.get(stripped))
+        .cloned()
+        .unwrap_or_else(|| {
+            stripped
+                .strip_prefix(&format!("{plugin_id}/"))
+                .unwrap_or(stripped)
+                .to_string()
+        });
+    let model = view
+        .models
+        .iter()
+        .find(|item| {
+            item.api_id == model_name
+                || item.id == model_name
+                || item.api_id == model_ref
+                || item.id == model_ref
+        })
+        .cloned()
+        .unwrap_or_else(|| ProviderModelView {
+            id: model_name.clone(),
+            name: model_name.clone(),
+            npm: view.npm.clone(),
+            api_id: model_name.clone(),
+            ..Default::default()
+        });
+    let keys: Vec<&String> = provider
+        .api_keys
+        .iter()
+        .filter(|key| !key.trim().is_empty())
+        .collect();
+    if keys.is_empty() {
+        return Err(format!("{} 没有可用账号", view.name));
+    }
+    let start = state.next_key_start(&provider.id, keys.len());
+    let account = keys[start % keys.len()].trim().to_string();
+    let host = manager
+        .host()
+        .await
+        .map_err(|err| format!("插件宿主不可用：{err}"))?;
+    let loaded = manager
+        .load_account(&plugin_id, &account)
+        .await
+        .map_err(|err| format!("读取 {} 的账号配置失败：{err}", view.name))?;
+    let loader_base = loaded
+        .get("baseURL")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let model_npm = if model.npm.trim().is_empty() {
+        view.npm.as_str()
+    } else {
+        model.npm.as_str()
+    };
+    let base = plugin_request_base(loader_base, &model.url, &view.api, model_npm, proto);
+    if base.is_empty() {
+        return Err(format!("{} 的插件未提供接口地址", view.name));
+    }
+    let url = format!(
+        "{}/{}",
+        base.trim_end_matches('/'),
+        tail.trim_start_matches('/')
+    );
+    let mut headers = serde_json::Map::new();
+    if let Some(content_type) = content_type {
+        headers.insert("content-type".into(), json!(content_type));
+    }
+    headers.insert("accept".into(), json!("*/*"));
+    let api_id = if model.api_id.trim().is_empty() {
+        model.id.clone()
+    } else {
+        model.api_id.clone()
+    };
+    let params = json!({
+        "provider": plugin_id,
+        "account": account,
+        "model": api_id,
+        "npm": model_npm,
+        "url": url,
+        "method": method,
+        "headers": Value::Object(headers),
+        "body": body
+            .as_ref()
+            .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes)),
+    });
+    let (_stream_id, mut rx) = host
+        .fetch(params)
+        .await
+        .map_err(|err| format!("调用 {} 的插件失败：{err}", view.name))?;
+    let mut status = None;
+    let mut response_type = None;
+    let mut out = Vec::new();
+    loop {
+        match rx.recv().await {
+            Some(HostMessage::Head {
+                status: code,
+                headers,
+            }) => {
+                status = Some(code);
+                response_type = headers
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case("content-type"))
+                    .map(|(_, value)| value.clone());
+            }
+            Some(HostMessage::Chunk(chunk)) => out.extend_from_slice(&chunk),
+            Some(HostMessage::Done) | None => break,
+            Some(HostMessage::Error(message)) => {
+                return Err(format!("{} 请求失败：{message}", view.name))
+            }
+        }
+    }
+    let status = StatusCode::from_u16(status.unwrap_or(502)).unwrap_or(StatusCode::BAD_GATEWAY);
+    Ok(PluginFetchResponse {
+        status,
+        content_type: response_type,
+        body: Bytes::from(out),
+    })
 }
 
 /// Entry for `POST /__plugin_bridge/{*rest}`.
@@ -639,6 +871,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn workbuddy_media_models_get_expected_capabilities() {
+        assert_eq!(
+            workbuddy_media_capability("workbuddy-ai", "hy-image-3.5"),
+            Some("image_generation")
+        );
+        assert_eq!(
+            workbuddy_media_capability("workbuddy-ai", "kling-video-v3"),
+            Some("video_generation")
+        );
+        assert_eq!(
+            workbuddy_media_capability("workbuddy-ai", "workbuddy-tts"),
+            Some("text_to_speech")
+        );
+        assert_eq!(
+            workbuddy_media_capability("workbuddy-ai", "workbuddy-transcribe"),
+            Some("speech_to_text")
+        );
+        assert_eq!(
+            workbuddy_media_capability("qwenwork", "workbuddy-tts"),
+            None
+        );
+        // Chat models are left untouched.
+        assert_eq!(
+            workbuddy_media_capability("workbuddy-ai", "gpt-6.2-sol"),
+            None
+        );
+    }
+
+    #[test]
     fn request_base_follows_magpie_rules() {
         // Loader base wins, trailing slashes dropped.
         assert_eq!(
@@ -744,7 +1005,7 @@ mod tests {
             variants: vec!["none".into(), "low".into(), "high".into(), "extra".into()],
             ..Default::default()
         };
-        let settings = plugin_model_settings(&model, None);
+        let settings = plugin_model_settings("qwenwork", &model, None);
         assert_eq!(settings.context_window, Some(1_048_576));
         assert_eq!(settings.max_output, Some(384_000));
         assert_eq!(settings.input_types, vec!["text", "image"]);
@@ -757,7 +1018,7 @@ mod tests {
             reasoning_efforts: vec!["medium".into()],
             ..Default::default()
         };
-        let merged = plugin_model_settings(&model, Some(&over));
+        let merged = plugin_model_settings("qwenwork", &model, Some(&over));
         assert_eq!(merged.context_window, Some(200_000));
         assert_eq!(merged.max_output, Some(384_000));
         assert_eq!(merged.reasoning_efforts, vec!["medium"]);
@@ -770,7 +1031,7 @@ mod tests {
             reasoning: false,
             ..Default::default()
         };
-        let settings = plugin_model_settings(&plain, None);
+        let settings = plugin_model_settings("qwenwork", &plain, None);
         assert_eq!(settings.context_window, Some(128_000));
         assert_eq!(settings.input_types, vec!["text"]);
         assert_eq!(settings.capabilities, vec!["tools"]);

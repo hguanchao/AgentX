@@ -203,6 +203,65 @@ async fn capabilities_api_includes_unticked_catalog_media_models_for_custom_prov
 }
 
 #[tokio::test]
+async fn capabilities_api_keeps_workbuddy_plugin_media_models() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut cfg = AppConfig::default();
+    let mut wb = provider(
+        "plugin-workbuddy-ai-chat",
+        "http://127.0.0.1:9/__plugin_bridge/token/workbuddy-ai/chat/v1",
+        vec![
+            "workbuddy-ai/kling-video-v3",
+            "workbuddy-ai/workbuddy-tts",
+            "workbuddy-ai/workbuddy-transcribe",
+        ],
+    );
+    wb.model_map.insert(
+        "workbuddy-ai/kling-video-v3".into(),
+        "kling-video-v3".into(),
+    );
+    wb.model_settings.insert(
+        "workbuddy-ai/kling-video-v3".into(),
+        ModelSettings {
+            capabilities: vec!["video_generation".into()],
+            ..Default::default()
+        },
+    );
+    wb.model_settings.insert(
+        "workbuddy-ai/workbuddy-tts".into(),
+        ModelSettings {
+            capabilities: vec!["text_to_speech".into()],
+            ..Default::default()
+        },
+    );
+    wb.model_settings.insert(
+        "workbuddy-ai/workbuddy-transcribe".into(),
+        ModelSettings {
+            capabilities: vec!["speech_to_text".into()],
+            ..Default::default()
+        },
+    );
+    cfg.providers.push(wb);
+    let state = write_state(temp.path(), cfg).await;
+    let (status, body) = call_json(&state, Method::GET, "/api/capabilities", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let models = body["models"].as_array().unwrap();
+    let caps = |value: &str| -> Vec<String> {
+        models
+            .iter()
+            .find(|item| item["value"] == value)
+            .unwrap_or_else(|| panic!("missing model {value}: {models:?}"))["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_string))
+            .collect()
+    };
+    assert!(caps("workbuddy-ai/kling-video-v3").contains(&"video_generation".into()));
+    assert!(caps("workbuddy-ai/workbuddy-tts").contains(&"text_to_speech".into()));
+    assert!(caps("workbuddy-ai/workbuddy-transcribe").contains(&"speech_to_text".into()));
+}
+
+#[tokio::test]
 async fn capabilities_api_masks_and_preserves_search_keys() {
     let temp = tempfile::tempdir().unwrap();
     let mut cfg = AppConfig::default();
