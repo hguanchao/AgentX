@@ -156,6 +156,53 @@ async fn capabilities_api_exposes_effective_metadata_in_provider_order() {
 }
 
 #[tokio::test]
+async fn capabilities_api_includes_unticked_catalog_media_models_for_custom_providers() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut cfg = AppConfig::default();
+    let mut custom = provider("custom", "http://127.0.0.1:9/v1", vec!["gpt-6.2-sol"]);
+    custom.available_models = vec![
+        "gpt-6.2-sol".into(),
+        "gpt-image-1".into(),
+        "deepseek-v4.1-flash".into(),
+    ];
+    cfg.providers.push(custom);
+
+    let mut subscription = provider("sub", "http://127.0.0.1:9/v1", vec!["hy-image-3.5"]);
+    subscription.auth_mode = AuthMode::Subscription;
+    subscription.subscription_kind = Some(Default::default());
+    subscription.available_models = vec!["hy-image-3.5".into(), "gpt-image-1".into()];
+    cfg.providers.push(subscription);
+
+    let state = write_state(temp.path(), cfg).await;
+    let (status, body) = call_json(&state, Method::GET, "/api/capabilities", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let models = body["models"].as_array().unwrap();
+    let find = |value: &str| models.iter().find(|item| item["value"] == value);
+
+    let unticked = find("custom/gpt-image-1")
+        .unwrap_or_else(|| panic!("missing unticked image model: {models:?}"));
+    assert_eq!(unticked["providerId"], "custom");
+    assert!(unticked["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "image_generation"));
+    assert!(unticked["inputTypes"].as_array().unwrap().is_empty());
+
+    // Unticked catalog models without media capabilities stay out of capability options.
+    assert!(find("custom/deepseek-v4.1-flash").is_none());
+
+    // Subscription providers never expose or fall back to media capabilities.
+    let sub_model = find("sub/hy-image-3.5").unwrap();
+    assert!(!sub_model["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "image_generation"));
+    assert!(find("sub/gpt-image-1").is_none());
+}
+
+#[tokio::test]
 async fn capabilities_api_masks_and_preserves_search_keys() {
     let temp = tempfile::tempdir().unwrap();
     let mut cfg = AppConfig::default();
@@ -277,6 +324,40 @@ async fn mock_speech() -> Vec<u8> {
 
 async fn mock_transcriptions() -> Json<Value> {
     Json(json!({ "text": "你好世界" }))
+}
+
+#[tokio::test]
+async fn image_generation_uses_unticked_catalog_model() {
+    let temp = tempfile::tempdir().unwrap();
+    let mock = MediaMock::default();
+    let router = Router::new()
+        .route("/v1/images/generations", post(mock_image))
+        .with_state(mock.clone());
+    let base = spawn_mock(router).await;
+
+    let mut cfg = AppConfig::default();
+    let mut p = provider("p", &format!("{base}/v1"), vec!["text-model"]);
+    p.available_models = vec!["text-model".into(), "gpt-image-1".into()];
+    cfg.providers.push(p);
+    cfg.capabilities = CapabilitiesConfig {
+        image: CapabilityTarget::Model("p/gpt-image-1".into()),
+        image_resolution: "auto".into(),
+        image_timeout_secs: 30,
+        ..Default::default()
+    };
+    let state = write_state(temp.path(), cfg).await;
+
+    let (status, body) = call_json(
+        &state,
+        Method::POST,
+        "/v1/images/generations",
+        json!({ "prompt": "一只橘猫" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let requests = mock.requests.lock().await;
+    let sent: Value = serde_json::from_str(&requests[0]).unwrap();
+    assert_eq!(sent["model"], "gpt-image-1");
 }
 
 #[tokio::test]

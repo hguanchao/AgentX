@@ -35,78 +35,14 @@ interface PickerRow {
   reset?: boolean
 }
 
-function shortModelId(model: string): string {
-  const trimmed = model.trim().toLowerCase()
-  const slash = trimmed.lastIndexOf('/')
-  return slash >= 0 ? trimmed.slice(slash + 1) : trimmed
-}
-
-function hasWord(id: string, word: string): boolean {
-  return id.split(/[^a-z0-9]+/).some((part) => part === word)
-}
-
-function fallbackCapabilityMatch(model: string, capability: CapabilityModelKind): boolean {
-  const id = shortModelId(model)
-  if (capability === 'vision') return false
-  if (capability === 'image_generation') {
-    if (hasWord(id, 'video') || hasWord(id, 't2v') || hasWord(id, 'i2v')) return false
-    return [
-      'image',
-      'imagen',
-      'imagine',
-      'dall-e',
-      'dalle',
-      'flux',
-      'seedream',
-      'cogview',
-      'stable-diffusion',
-      'sdxl',
-      'wanx',
-      'kolors',
-      'hidream',
-      'banana',
-      'sensenova-u1',
-      'midjourney',
-    ].some((marker) => id.includes(marker))
-  }
-  if (capability === 'video_generation') {
-    return (
-      hasWord(id, 'video') ||
-      hasWord(id, 't2v') ||
-      hasWord(id, 'i2v') ||
-      ['sora', 'veo', 'kling', 'seedance', 'cogvideo', 'hailuo', 'runway', 'pika', 'vidu'].some(
-        (marker) => id.includes(marker),
-      )
-    )
-  }
-  if (capability === 'speech_to_text') {
-    if (id.startsWith('gpt-live-') || id.startsWith('gpt-realtime-')) return false
-    return ['whisper', 'transcribe', 'transcription', 'asr', 'sensevoice'].some((marker) =>
-      id.includes(marker),
-    )
-  }
-  return (
-    id.startsWith('tts-') ||
-    id.includes('-tts') ||
-    id.includes('text-to-speech') ||
-    id.includes('cosyvoice')
-  )
-}
-
 export function modelSupportsCapability(
   option: CapabilityModelOption,
   capability: CapabilityModelKind,
 ): boolean {
-  const meta = lookupModelsDev(option.model)
   if (capability === 'vision') {
-    const inputs = option.inputTypes.length > 0 ? option.inputTypes : (meta?.inputTypes ?? [])
-    return inputs.some((value) => value.toLowerCase() === 'image')
+    return option.inputTypes.some((value) => value.toLowerCase() === 'image')
   }
-  if (option.capabilities.some((value) => value === capability)) return true
-  if (meta?.capabilities?.some((value) => value === capability)) return true
-  if (capability === 'image_generation' && meta?.kind === 'image') return true
-  if (capability === 'video_generation' && meta?.kind === 'video') return true
-  return fallbackCapabilityMatch(option.model, capability)
+  return option.capabilities.some((value) => value === capability)
 }
 
 function modelDisplayName(option: CapabilityModelOption): string {

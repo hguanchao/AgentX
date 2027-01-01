@@ -58,6 +58,13 @@ fn resolve_requested_target(
             return Some(CapabilityTarget::Model(capability_value(provider, raw)));
         }
     }
+    for provider in providers.iter().filter(|provider| {
+        provider.enabled && provider.auth_mode != agentx_config::AuthMode::Subscription
+    }) {
+        if provider.available_models.iter().any(|model| model == raw) {
+            return Some(CapabilityTarget::Model(capability_value(provider, raw)));
+        }
+    }
     Some(CapabilityTarget::Model(raw.to_string()))
 }
 

@@ -108,32 +108,39 @@ async fn available_models(state: &AppState) -> Vec<CapabilityModelView> {
     let mut out = Vec::new();
     for provider in providers.into_iter().filter(|provider| provider.enabled) {
         let is_virtual = provider.base_url.contains("/__plugin_bridge/");
-        for model in &provider.models {
+        let restricted = is_virtual || provider.auth_mode == AuthMode::Subscription;
+        for (model, chat_enabled) in crate::capabilities::provider_model_candidates(&provider) {
+            let (mut input_types, mut capabilities) =
+                crate::capabilities::effective_model_meta(&provider, &model);
+            // Media and speech adapters only route custom API-key providers;
+            // subscription/plugin models stay selectable for vision only.
+            if restricted {
+                capabilities
+                    .retain(|cap| !crate::capabilities::MEDIA_CAPABILITIES.contains(&cap.as_str()));
+            }
+            if !chat_enabled {
+                // Unticked catalog models are offered only for media/speech
+                // capabilities; they stay out of chat/vision/search pickers.
+                if restricted {
+                    continue;
+                }
+                capabilities
+                    .retain(|cap| crate::capabilities::MEDIA_CAPABILITIES.contains(&cap.as_str()));
+                if capabilities.is_empty() {
+                    continue;
+                }
+                input_types.clear();
+            }
             let qualified = if is_virtual && model.contains('/') {
                 model.clone()
             } else {
                 format!("{}/{}", provider.id, model)
             };
-            let (input_types, mut capabilities) =
-                crate::capabilities::effective_model_meta(&provider, model);
-            // Media and speech adapters only route custom API-key providers;
-            // subscription/plugin models stay selectable for vision only.
-            if is_virtual || provider.auth_mode == AuthMode::Subscription {
-                capabilities.retain(|cap| {
-                    !matches!(
-                        cap.as_str(),
-                        "image_generation"
-                            | "video_generation"
-                            | "speech_to_text"
-                            | "text_to_speech"
-                    )
-                });
-            }
             out.push(CapabilityModelView {
                 value: qualified,
                 provider_id: provider.id.clone(),
                 provider_name: provider.name.clone(),
-                model: model.clone(),
+                model,
                 input_types,
                 capabilities,
                 accent: provider.accent.clone(),

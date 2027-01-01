@@ -139,12 +139,30 @@ fn model_accepts_image(provider: &ProviderConfig, model: &str) -> bool {
         .any(|value| value == "image")
 }
 
-const MEDIA_CAPABILITIES: [&str; 4] = [
+pub(crate) const MEDIA_CAPABILITIES: [&str; 4] = [
     "image_generation",
     "video_generation",
     "speech_to_text",
     "text_to_speech",
 ];
+
+/// Candidate models for a provider: enabled chat models first, then models
+/// from the fetched catalog that were not ticked in the provider editor.
+/// The boolean marks whether the model is enabled for chat routing.
+pub(crate) fn provider_model_candidates(provider: &ProviderConfig) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = provider
+        .models
+        .iter()
+        .cloned()
+        .map(|model| (model, true))
+        .collect();
+    for model in &provider.available_models {
+        if !provider.models.iter().any(|item| item == model) {
+            out.push((model.clone(), false));
+        }
+    }
+    out
+}
 
 fn catalog_media_capabilities(provider: &ProviderConfig, model: &str) -> Vec<String> {
     let short = model_short(provider, model);
@@ -245,6 +263,7 @@ pub(crate) fn capability_candidates(
 ) -> Vec<(String, String)> {
     let mut tagged = Vec::new();
     let mut heuristics = Vec::new();
+    let include_available = MEDIA_CAPABILITIES.contains(&capability);
     for provider in providers.iter().filter(|provider| provider.enabled) {
         if is_virtual_provider(provider) && capability != "vision" {
             continue;
@@ -252,7 +271,18 @@ pub(crate) fn capability_candidates(
         if provider.auth_mode == AuthMode::Subscription && capability != "vision" {
             continue;
         }
-        for model in &provider.models {
+        let candidates: Vec<(String, bool)> = if include_available {
+            provider_model_candidates(provider)
+        } else {
+            provider
+                .models
+                .iter()
+                .cloned()
+                .map(|model| (model, true))
+                .collect()
+        };
+        for (model_owned, _) in candidates {
+            let model = model_owned.as_str();
             if capability == "vision" {
                 if model_accepts_image(provider, model) {
                     tagged.push((capability_value(provider, model), provider.name.clone()));
@@ -361,13 +391,16 @@ fn select_exact_model(providers: &[ProviderConfig], value: &str) -> Option<Provi
             target
         });
     }
-    // Then a qualified `provider/model` reference whose model is listed or mapped.
+    // Then a qualified `provider/model` reference whose model is listed,
+    // available in the fetched catalog (media models need not be ticked for
+    // chat), or mapped.
     let (provider_id, model) = value.split_once('/')?;
     let provider = providers
         .iter()
         .find(|provider| provider.enabled && provider.id == provider_id)?;
-    let listed =
-        provider.models.iter().any(|item| item == model) || provider.model_map.contains_key(model);
+    let listed = provider.models.iter().any(|item| item == model)
+        || provider.available_models.iter().any(|item| item == model)
+        || provider.model_map.contains_key(model);
     if !listed {
         return None;
     }
