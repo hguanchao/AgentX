@@ -120,43 +120,109 @@ export function usageDisplay(window: PluginProviderUsageWindow): string {
   return ''
 }
 
+export interface CheckinCopy {
+  /** 开关/设置项名称。 */
+  auto: string
+  /** 单账号立即操作按钮。 */
+  action: string
+  /** 失败后的重试按钮。 */
+  retry: string
+  /** 批量操作按钮。 */
+  all: string
+  /** 今日已完成的状态文案。 */
+  todayDone: string
+  /** 今日尚未操作的状态文案。 */
+  pending: string
+  /** 动作动词：签到 / 领取。 */
+  verb: string
+}
+
+/**
+ * ZCode（智谱）没有传统每日签到；其插件 checkin 实际是领取 ZCode 限时赠送计划，
+ * 界面按实际动作展示，避免把赠送计划领取误标成签到。
+ */
+export function checkinCopy(providerId?: string): CheckinCopy {
+  if (providerId === 'zcode') {
+    return {
+      auto: '每日自动领取赠送计划',
+      action: '领取赠送计划',
+      retry: '重试领取',
+      all: '全部领取',
+      todayDone: '今日已领取赠送计划',
+      pending: '今日尚未领取赠送计划',
+      verb: '领取',
+    }
+  }
+  return {
+    auto: '每日自动签到',
+    action: '签到',
+    retry: '重试签到',
+    all: '全部签到',
+    todayDone: '今日已签到',
+    pending: '今日尚未签到',
+    verb: '签到',
+  }
+}
+
 export function isCheckinDone(record: PluginProviderCheckinRecord | null | undefined): boolean {
   return record?.outcome === 'claimed' || record?.outcome === 'done'
 }
 
-export function checkinSummary(record: PluginProviderCheckinRecord): {
+export function checkinSummary(
+  record: PluginProviderCheckinRecord,
+  providerId?: string,
+): {
   label: string
   tone: 'ok' | 'warn' | 'error'
 } {
   const message = record.message.trim()
+  const copy = checkinCopy(providerId)
+  const giftClaim = providerId === 'zcode'
   switch (record.outcome) {
     case 'claimed':
     case 'done': {
       const credit = record.credit > 0 ? ` +${formatNumber(record.credit)}` : ''
       const streak = record.streak > 0 ? ` · 连续 ${record.streak} 天` : ''
-      return { label: `今日已签到${credit}${streak}`, tone: 'ok' }
+      return { label: `${copy.todayDone}${credit}${streak}`, tone: 'ok' }
     }
     case 'ineligible':
-      return { label: message ? `当前不可签到：${message}` : '当前不可签到', tone: 'warn' }
-    case 'inactive':
       return {
-        label: message
-          ? `当前无签到活动：${message === 'no ZCode gift plan to claim' ? '当前没有可领取的 ZCode 赠送计划' : message}`
-          : '当前无签到活动',
+        label: message ? `当前不可${copy.verb}：${message}` : `当前不可${copy.verb}`,
         tone: 'warn',
       }
+    case 'inactive': {
+      if (giftClaim) {
+        return {
+          label:
+            !message || message === 'no ZCode gift plan to claim'
+              ? '当前没有可领取的 ZCode 赠送计划'
+              : `当前无可领取的赠送计划：${message}`,
+          tone: 'warn',
+        }
+      }
+      return {
+        label: message ? `当前无签到活动：${message}` : '当前无签到活动',
+        tone: 'warn',
+      }
+    }
     case 'captcha':
       return {
-        label: message ? `需要验证码：${message}` : '需要验证码，请在供应商页面签到',
+        label: message
+          ? `需要验证码：${message}`
+          : `需要验证码，请${giftClaim ? '在 ZCode 客户端' : '在供应商页面'}${copy.verb}`,
         tone: 'warn',
       }
     case 'action_required':
       return {
-        label: message ? `需在供应商页面完成：${message}` : '需在供应商页面完成签到',
+        label: message
+          ? `${giftClaim ? '需在 ZCode 客户端领取' : '需在供应商页面完成'}：${message}`
+          : giftClaim
+            ? '需在 ZCode 客户端完成领取'
+            : '需在供应商页面完成签到',
         tone: 'warn',
       }
     default:
-      return { label: message ? `签到失败：${message}` : '签到失败', tone: 'error' }
+      return { label: message ? `${copy.verb}失败：${message}` : `${copy.verb}失败`, tone: 'error' }
   }
 }
 
@@ -165,11 +231,14 @@ export function notifyCatalogCheckin(
   providerName: string,
   record: PluginProviderCheckinRecord | null | undefined,
   single: boolean,
+  providerId?: string,
 ) {
+  const copy = checkinCopy(providerId)
+  const giftClaim = providerId === 'zcode'
   if (!record) {
     showToast(
       single ? 'info' : 'success',
-      single ? `${providerName} 已提交签到` : `${providerName} 签到完成`,
+      single ? `${providerName} 已提交${copy.verb}` : `${providerName} ${copy.verb}完成`,
     )
     return
   }
@@ -177,36 +246,52 @@ export function notifyCatalogCheckin(
     case 'claimed': {
       const credit = record.credit > 0 ? ` +${formatNumber(record.credit)}` : ''
       const streak = record.streak > 0 ? `，连续 ${record.streak} 天` : ''
-      showToast('success', `签到成功${credit}${streak}`)
+      showToast('success', `${copy.verb}成功${credit}${streak}`)
       return
     }
     case 'done': {
       const credit = record.credit > 0 ? ` +${formatNumber(record.credit)}` : ''
-      showToast('info', `今日已签到${credit}`)
+      showToast('info', `今日已${copy.verb}${credit}`)
       return
     }
     case 'ineligible':
-      showToast('info', record.message ? `当前不可签到：${record.message}` : '当前不可签到')
+      showToast(
+        'info',
+        record.message ? `当前不可${copy.verb}：${record.message}` : `当前不可${copy.verb}`,
+      )
       return
     case 'inactive':
+      if (giftClaim) {
+        showToast(
+          'info',
+          !record.message || record.message === 'no ZCode gift plan to claim'
+            ? '当前没有可领取的 ZCode 赠送计划'
+            : `当前无可领取的赠送计划：${record.message}`,
+        )
+        return
+      }
       showToast('info', record.message ? `当前无签到活动：${record.message}` : '当前无签到活动')
       return
     case 'captcha':
       showToast(
         'warn',
-        record.message ? `签到需要验证码：${record.message}` : '签到需要验证码，请在供应商页面完成签到',
+        record.message
+          ? `${copy.verb}需要验证码：${record.message}`
+          : `${copy.verb}需要验证码，请在供应商页面完成${copy.verb}`,
       )
       return
     case 'action_required':
       showToast(
         'warn',
         record.message
-          ? `签到需在供应商页面完成：${record.message}`
-          : '签到需在供应商页面完成',
+          ? `${giftClaim ? '需在 ZCode 客户端领取' : `需在供应商页面完成${copy.verb}`}：${record.message}`
+          : giftClaim
+            ? '需在 ZCode 客户端完成领取'
+            : `需在供应商页面完成${copy.verb}`,
       )
       return
     default:
-      showToast('error', record.message ? `签到失败：${record.message}` : '签到失败')
+      showToast('error', record.message ? `${copy.verb}失败：${record.message}` : `${copy.verb}失败`)
   }
 }
 

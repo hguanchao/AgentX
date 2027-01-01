@@ -82,6 +82,7 @@ import {
   type ModelSettingsNumberField,
 } from '@/utils/modelSettings'
 import {
+  checkinCopy,
   checkinSummary,
   formatContext,
   formatNumber,
@@ -312,6 +313,7 @@ export function PluginProviderDialog({
     return `${model.name}\n${model.id}\n${model.tag}`.toLowerCase().includes(keyword)
   })
   const modelSections = groupModelsByKindAndMaker(filteredModels)
+  const checkinText = checkinCopy(provider.id)
 
   const openModelMenu = (event: ReactMouseEvent<HTMLButtonElement>, modelId: string) => {
     event.preventDefault()
@@ -425,13 +427,13 @@ export function PluginProviderDialog({
       setBusy(null)
       showToast(
         'error',
-        `${nextValue ? '开启' : '关闭'} ${provider.name} 每日自动签到失败：${errorText(err)}`,
+        `${nextValue ? '开启' : '关闭'} ${provider.name} ${checkinText.auto}失败：${errorText(err)}`,
       )
       return
     }
     if (!nextValue) {
       setBusy(null)
-      showToast('success', `已关闭并保存 ${provider.name} 每日自动签到`)
+      showToast('success', `已关闭并保存 ${provider.name} ${checkinText.auto}`)
       return
     }
     if (pendingCheckinCount === 0) {
@@ -439,8 +441,8 @@ export function PluginProviderDialog({
       showToast(
         'success',
         provider.accounts.length > 0
-          ? `已开启并保存 ${provider.name} 每日自动签到，今日已签到`
-          : `已开启并保存 ${provider.name} 每日自动签到`,
+          ? `已开启并保存 ${provider.name} ${checkinText.auto}，${checkinText.todayDone}`
+          : `已开启并保存 ${provider.name} ${checkinText.auto}`,
       )
       return
     }
@@ -460,12 +462,12 @@ export function PluginProviderDialog({
       if (failed > 0) {
         showToast(
           'error',
-          `已开启并保存 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${extras}，${failed} 个失败`,
+          `已开启并保存 ${provider.name} ${checkinText.auto}，今日${checkinText.verb}：${claimed} 个成功，${done} 个已${checkinText.verb}${extras}，${failed} 个失败`,
         )
       } else {
         showToast(
           'success',
-          `已开启并保存 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${extras}`,
+          `已开启并保存 ${provider.name} ${checkinText.auto}，今日${checkinText.verb}：${claimed} 个成功，${done} 个已${checkinText.verb}${extras}`,
         )
       }
       if (provider.usage) {
@@ -476,7 +478,7 @@ export function PluginProviderDialog({
     } catch (err) {
       showToast(
         'error',
-        `已开启并保存 ${provider.name} 每日自动签到，但今日签到失败：${errorText(err)}`,
+        `已开启并保存 ${provider.name} ${checkinText.auto}，但今日${checkinText.verb}失败：${errorText(err)}`,
       )
     } finally {
       setBusy(null)
@@ -546,7 +548,7 @@ export function PluginProviderDialog({
       const updated = next.providers.find((item) => item.id === provider.id)
       if (accountKey) {
         const account = updated?.accounts.find((item) => item.key === accountKey)
-        notifyCatalogCheckin(showToast, provider.name, account?.checkinRecord, true)
+        notifyCatalogCheckin(showToast, provider.name, account?.checkinRecord, true, provider.id)
         if (provider.usage) {
           void loadUsageForAccount(provider.id, accountKey, usageRunRef.current)
         }
@@ -561,16 +563,16 @@ export function PluginProviderDialog({
         const other = records.length - failed - claimed - done - inactive
         const extras = `${inactive > 0 ? `，${inactive} 个无可领取活动` : ''}${other > 0 ? `，${other} 个需处理` : ''}`
         if (records.length === 0) {
-          showToast('info', `${provider.name} 未返回签到结果`)
+          showToast('info', `${provider.name} 未返回${checkinText.verb}结果`)
         } else if (failed > 0) {
           showToast(
             'error',
-            `签到完成：${claimed} 个成功，${done} 个已签到${extras}，${failed} 个失败`,
+            `${checkinText.action}完成：${claimed} 个成功，${done} 个已${checkinText.verb}${extras}，${failed} 个失败`,
           )
         } else {
           showToast(
             'success',
-            `签到完成：${claimed} 个成功，${done} 个已签到${extras}`,
+            `${checkinText.action}完成：${claimed} 个成功，${done} 个已${checkinText.verb}${extras}`,
           )
         }
         if (provider.usage) {
@@ -580,7 +582,7 @@ export function PluginProviderDialog({
         }
       }
     } catch (err) {
-      showToast('error', `签到失败：${errorText(err)}`)
+      showToast('error', `${checkinText.action}失败：${errorText(err)}`)
     } finally {
       setBusy(null)
     }
@@ -714,12 +716,12 @@ export function PluginProviderDialog({
                   <span className={styles.sectionTitle}>账号</span>
                   {provider.checkin ? (
                     <span className={styles.autoCheckin}>
-                      <span>每日自动签到</span>
+                      <span>{checkinText.auto}</span>
                       <Switch
                         checked={autoCheckin}
                         disabled={busy !== null}
                         onChange={() => void handleAutoCheckinChange()}
-                        label="每日自动签到"
+                        label={checkinText.auto}
                       />
                     </span>
                   ) : null}
@@ -737,7 +739,7 @@ export function PluginProviderDialog({
                       ) : (
                         <CheckCircle2 size={12} strokeWidth={1.9} aria-hidden="true" />
                       )}
-                      全部签到
+                      {checkinText.all}
                     </Button>
                   ) : null}
                   {provider.methods.length > 0 ? (
@@ -763,7 +765,7 @@ export function PluginProviderDialog({
                   {provider.accounts.map((account) => {
                     const usageState = usage[account.key]
                     const record = account.checkinRecord
-                    const summary = record ? checkinSummary(record) : null
+                    const summary = record ? checkinSummary(record, provider.id) : null
                     const checkinDone = isCheckinDone(record)
                     const checkinBusy = busy === `checkin:${account.key}`
                     const usageSignIn = usageState?.data?.signIn
@@ -809,7 +811,7 @@ export function PluginProviderDialog({
                                 ) : (
                                   <CheckCircle2 size={12} strokeWidth={1.9} aria-hidden="true" />
                                 )}
-                                {summary?.tone === 'error' ? '重试签到' : '签到'}
+                                {summary?.tone === 'error' ? checkinText.retry : checkinText.action}
                               </Button>
                             ) : null}
                             {signInExpired && provider.methods.length > 0 ? (
@@ -961,7 +963,7 @@ export function PluginProviderDialog({
                         ) : provider.checkin ? (
                           <div className={styles.checkinLine} data-tone="muted">
                             <CheckCircle2 size={12} strokeWidth={1.9} aria-hidden="true" />
-                            <span>今日尚未签到</span>
+                            <span>{checkinText.pending}</span>
                           </div>
                         ) : null}
                       </article>
@@ -1150,7 +1152,7 @@ export function PluginProviderDialog({
           <DialogFooter>
             <span className={styles.footerHint}>
               {autoCheckin
-                ? '每日自动签到已自动保存；模型与高级设置修改后需点击保存'
+                ? `${checkinText.auto}已自动保存；模型与高级设置修改后需点击保存`
                 : advancedDirty && !modelsDirty
                   ? '高级设置保存后生效'
                   : models.length > 0
@@ -1166,7 +1168,7 @@ export function PluginProviderDialog({
                 disabled={busy !== null || !dirty}
                 title={
                   busy === null && !dirty
-                    ? '没有未保存的修改；每日自动签到切换后会自动保存'
+                    ? `没有未保存的修改；${checkinText.auto}切换后会自动保存`
                     : undefined
                 }
                 onClick={() => void handleSave()}
