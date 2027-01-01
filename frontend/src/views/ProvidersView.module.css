@@ -50,7 +50,7 @@
 }
 
 .listPanel[data-dragging='true'] > article {
-  opacity: 0.55;
+  opacity: 0.72;
 }
 
 .listPanel[data-dragging='true'] > article[data-dragging='true'] {
@@ -58,7 +58,7 @@
 }
 
 .listPanel[data-dragging='true'] > article[data-drop-edge] {
-  opacity: 0.78;
+  opacity: 0.88;
 }
 
 /* 被拖起的浮层：跟随指针，1.03x 放大 + 分层阴影 */
