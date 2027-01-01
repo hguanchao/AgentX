@@ -15,7 +15,7 @@ import {
   type SearchProviderChoice,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { Section, Segmented } from '@/components/SettingsControls'
+import { Section, Segmented, SettingsSelect } from '@/components/SettingsControls'
 import { Toggle } from '@/components/Toggle'
 import { useToast } from '@/components/Toast'
 import { errorText } from '@/utils/errors'
@@ -156,26 +156,29 @@ function ModelPicker({
         <small>{hint}</small>
       </div>
       <div className={viewStyles.control}>
-        <select
-          className={styles.select}
+        <SettingsSelect
+          label={label}
           value={targetToSelect(value)}
-          aria-label={label}
-          onChange={(event) => onChange(selectToTarget(event.target.value))}
-        >
-          <option value="auto">自动</option>
-          <option value="off">关闭</option>
-          {!known ? <option value={`model:${selected}`}>已失效 · {selected}</option> : null}
-          {providers.map(([providerId, entry]) => (
-            <optgroup key={providerId} label={entry.name}>
-              {entry.options.map((option) => (
-                <option key={option.value} value={`model:${option.value}`}>
-                  {option.model}
-                  {option.value !== option.model ? `（${option.value}）` : ''}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+          onChange={(next) => onChange(selectToTarget(next))}
+          groups={[
+            {
+              options: [
+                { value: 'auto', label: '自动' },
+                { value: 'off', label: '关闭' },
+                ...(!known
+                  ? [{ value: `model:${selected}`, label: `已失效 · ${selected}` }]
+                  : []),
+              ],
+            },
+            ...providers.map(([, entry]) => ({
+              label: entry.name,
+              options: entry.options.map((option) => ({
+                value: `model:${option.value}`,
+                label: `${option.model}${option.value !== option.model ? `（${option.value}）` : ''}`,
+              })),
+            })),
+          ]}
+        />
       </div>
     </div>
   )
@@ -386,21 +389,25 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               <small>Agent 未指定尺寸时使用；自动表示不额外传 size</small>
             </div>
             <div className={viewStyles.control}>
-              <select
-                className={styles.selectCompact}
+              <SettingsSelect
+                label="生图分辨率"
+                size="compact"
                 value={draft.imageResolution}
-                aria-label="生图分辨率"
-                onChange={(event) => patchDraft({ imageResolution: event.target.value })}
-              >
-                {!RESOLUTION_OPTIONS.includes(draft.imageResolution) ? (
-                  <option value={draft.imageResolution}>{draft.imageResolution}</option>
-                ) : null}
-                {RESOLUTION_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option === 'auto' ? '自动' : option}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => patchDraft({ imageResolution: value })}
+                groups={[
+                  {
+                    options: [
+                      ...(!RESOLUTION_OPTIONS.includes(draft.imageResolution)
+                        ? [{ value: draft.imageResolution, label: draft.imageResolution }]
+                        : []),
+                      ...RESOLUTION_OPTIONS.map((option) => ({
+                        value: option,
+                        label: option === 'auto' ? '自动' : option,
+                      })),
+                    ],
+                  },
+                ]}
+              />
             </div>
           </div>
           <div className={viewStyles.row}>
@@ -409,23 +416,32 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               <small>单次生图请求的最长等待时间</small>
             </div>
             <div className={viewStyles.control}>
-              <select
-                className={styles.selectCompact}
-                value={draft.imageTimeoutSecs}
-                aria-label="生图超时"
-                onChange={(event) =>
-                  patchDraft({ imageTimeoutSecs: Number(event.target.value) })
-                }
-              >
-                {!TIMEOUT_OPTIONS.some((option) => option.value === draft.imageTimeoutSecs) ? (
-                  <option value={draft.imageTimeoutSecs}>{draft.imageTimeoutSecs} 秒</option>
-                ) : null}
-                {TIMEOUT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+              <SettingsSelect
+                label="生图超时"
+                size="compact"
+                value={String(draft.imageTimeoutSecs)}
+                onChange={(value) => patchDraft({ imageTimeoutSecs: Number(value) })}
+                groups={[
+                  {
+                    options: [
+                      ...(!TIMEOUT_OPTIONS.some(
+                        (option) => option.value === draft.imageTimeoutSecs,
+                      )
+                        ? [
+                            {
+                              value: String(draft.imageTimeoutSecs),
+                              label: `${draft.imageTimeoutSecs} 秒`,
+                            },
+                          ]
+                        : []),
+                      ...TIMEOUT_OPTIONS.map((option) => ({
+                        value: String(option.value),
+                        label: option.label,
+                      })),
+                    ],
+                  },
+                ]}
+              />
             </div>
           </div>
 
@@ -467,28 +483,34 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               <small>选择带 web_search 能力模型的自定义供应商，由它替不能搜索的模型执行搜索</small>
             </div>
             <div className={viewStyles.control}>
-              <select
-                className={styles.select}
+              <SettingsSelect
+                label="代搜供应商"
                 value={providerChoiceToSelect(draft.search.provider)}
-                aria-label="代搜供应商"
-                onChange={(event) =>
-                  patchSearch({ provider: selectToProviderChoice(event.target.value) })
+                onChange={(value) =>
+                  patchSearch({ provider: selectToProviderChoice(value) })
                 }
-              >
-                <option value="auto">自动</option>
-                <option value="off">关闭</option>
-                {selectedSearchProvider &&
-                !providerOptions.some(([id]) => id === selectedSearchProvider) ? (
-                  <option value={`provider:${selectedSearchProvider}`}>
-                    已失效 · {selectedSearchProvider}
-                  </option>
-                ) : null}
-                {providerOptions.map(([id, name]) => (
-                  <option key={id} value={`provider:${id}`}>
-                    {name}（{id}）
-                  </option>
-                ))}
-              </select>
+                groups={[
+                  {
+                    options: [
+                      { value: 'auto', label: '自动' },
+                      { value: 'off', label: '关闭' },
+                      ...(selectedSearchProvider &&
+                      !providerOptions.some(([id]) => id === selectedSearchProvider)
+                        ? [
+                            {
+                              value: `provider:${selectedSearchProvider}`,
+                              label: `已失效 · ${selectedSearchProvider}`,
+                            },
+                          ]
+                        : []),
+                      ...providerOptions.map(([id, name]) => ({
+                        value: `provider:${id}`,
+                        label: `${name}（${id}）`,
+                      })),
+                    ],
+                  },
+                ]}
+              />
             </div>
           </div>
           <div className={viewStyles.row}>
@@ -557,14 +579,14 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                     </div>
                   </div>
                   <div className={styles.apiFields}>
-                    <label className={styles.field}>
+                    <div className={styles.field}>
                       <span className={styles.fieldLabel}>类型</span>
-                      <select
-                        className={styles.select}
+                      <SettingsSelect
+                        label="搜索 API 类型"
+                        size="full"
                         value={api.kind}
-                        aria-label="搜索 API 类型"
-                        onChange={(event) => {
-                          const kind = event.target.value as SearchApiKind
+                        onChange={(value) => {
+                          const kind = value as SearchApiKind
                           const info = API_KINDS.find((item) => item.value === kind)
                           updateApi(index, {
                             kind,
@@ -574,14 +596,16 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                                 : api.name,
                           })
                         }}
-                      >
-                        {API_KINDS.map((item) => (
-                          <option key={item.value} value={item.value}>
-                            {item.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        groups={[
+                          {
+                            options: API_KINDS.map((item) => ({
+                              value: item.value,
+                              label: item.label,
+                            })),
+                          },
+                        ]}
+                      />
+                    </div>
                     <label className={styles.field}>
                       <span className={styles.fieldLabel}>名称</span>
                       <input
@@ -673,20 +697,30 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               <small>客户端未指定条数时使用，范围 1–20</small>
             </div>
             <div className={viewStyles.control}>
-              <select
-                className={styles.selectCompact}
-                value={draft.search.resultCount}
-                aria-label="每次搜索结果条数"
-                onChange={(event) =>
-                  patchSearch({ resultCount: Number(event.target.value) })
-                }
-              >
-                {RESULT_COUNT_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
+              <SettingsSelect
+                label="每次搜索结果条数"
+                size="compact"
+                value={String(draft.search.resultCount)}
+                onChange={(value) => patchSearch({ resultCount: Number(value) })}
+                groups={[
+                  {
+                    options: [
+                      ...(!RESULT_COUNT_OPTIONS.includes(draft.search.resultCount)
+                        ? [
+                            {
+                              value: String(draft.search.resultCount),
+                              label: String(draft.search.resultCount),
+                            },
+                          ]
+                        : []),
+                      ...RESULT_COUNT_OPTIONS.map((option) => ({
+                        value: String(option),
+                        label: String(option),
+                      })),
+                    ],
+                  },
+                ]}
+              />
             </div>
           </div>
 
