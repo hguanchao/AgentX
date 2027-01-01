@@ -115,8 +115,9 @@ export function PluginProvidersSection({
   }, [state, load])
 
   const providers = catalog?.providers ?? []
-  const accountCount = useMemo(
-    () => providers.reduce((sum, provider) => sum + provider.accounts.length, 0),
+  // 已登录的订阅供应商统一在上方供应商列表中管理账号、模型与启停，这里只保留尚未登录的登录入口。
+  const pendingProviders = useMemo(
+    () => providers.filter((provider) => !provider.signedIn || provider.accounts.length === 0),
     [providers],
   )
   const activeProviderId = openProviderId ?? dialogProviderId
@@ -214,23 +215,25 @@ export function PluginProvidersSection({
     [applyCatalog, onChanged, showToast],
   )
 
+  if (state === 'ready' && providers.length > 0 && pendingProviders.length === 0) {
+    return null
+  }
+
   return (
     <section className={styles.section}>
       <div className={styles.head}>
         <div className={styles.headText}>
           <div className={styles.titleRow}>
             <Plug size={15} strokeWidth={1.9} aria-hidden="true" />
-            <h2 className={styles.title}>订阅供应商</h2>
+            <h2 className={styles.title}>登录订阅供应商</h2>
           </div>
           <p className={styles.sub}>
-            内置 WorkBuddy AI、WorkBuddy、QwenWork、QwenWork Intl、华为云码、商汤小浣熊、商汤日日新订阅账号登录与模型发现；登录后供应商显示在上方供应商列表，模型以「供应商ID/模型ID」加入对话可选列表。
+            内置 WorkBuddy AI、WorkBuddy、QwenWork、QwenWork Intl、华为云码、商汤小浣熊、商汤日日新；这里只展示尚未登录的供应商，登录后会加入上方供应商列表，账号、模型与启停统一在上方卡片中管理。
           </p>
         </div>
         <div className={styles.headRight}>
-          {providers.length > 0 ? (
-            <span className={styles.headStats}>
-              {providers.length} 个供应商 · {accountCount} 个账号
-            </span>
+          {pendingProviders.length > 0 ? (
+            <span className={styles.headStats}>{pendingProviders.length} 个待登录</span>
           ) : null}
           <button
             type="button"
@@ -318,7 +321,7 @@ export function PluginProvidersSection({
             </div>
           ) : (
             <div className={styles.list}>
-              {providers.map((provider) => (
+              {pendingProviders.map((provider) => (
                 <article
                   key={provider.id}
                   className={styles.card}

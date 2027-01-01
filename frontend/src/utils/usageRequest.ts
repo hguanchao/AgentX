@@ -119,6 +119,11 @@ export function formatRequestTime(timestampMs: number): string {
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
 }
 
+export function formatRequestShortDate(timestampMs: number): string {
+  const date = new Date(timestampMs)
+  return `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+}
+
 export function formatRequestDateTime(timestampMs: number): string {
   const date = new Date(timestampMs)
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(

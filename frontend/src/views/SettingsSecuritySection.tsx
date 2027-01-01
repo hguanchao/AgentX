@@ -178,9 +178,17 @@ export function SettingsSecuritySection() {
   }
 
   const inputsDisabled = security === null || securityError !== null
+  const rulesDisabled = inputsDisabled || !securityDraft.enabled
+  const ruleRow = (extra?: string) =>
+    rulesDisabled ? `${styles.row} ${styles.rowDisabled}${extra ? ` ${extra}` : ''}` : extra ? `${styles.row} ${extra}` : styles.row
 
   return (
-    <Section id="security" title="安全防护" hint="发往模型的请求在离开本机前检测脱敏，响应自动还原">
+    <Section
+      id="security"
+      title="安全防护"
+      hint="发往模型的请求在离开本机前检测脱敏，响应自动还原"
+      badge="需保存"
+    >
       {securityError ? (
         <div className={styles.row}>
           <div className={styles.label}>
@@ -214,7 +222,13 @@ export function SettingsSecuritySection() {
         </div>
       </div>
 
-      <div className={styles.row}>
+      {!securityDraft.enabled ? (
+        <div className={styles.securityOffNotice} role="status">
+          安全防护总开关已关闭，以下规则暂不生效；开启总开关后可继续配置。
+        </div>
+      ) : null}
+
+      <div className={ruleRow()}>
         <div className={styles.label}>
           密钥脱敏
           <small>API Key、私钥、JWT、URL 密码、password/secret/token 等字段值</small>
@@ -224,19 +238,19 @@ export function SettingsSecuritySection() {
             checked={securityDraft.maskSecrets}
             onChange={() => patchSecurityDraft({ maskSecrets: !securityDraft.maskSecrets })}
             label="密钥脱敏"
-            disabled={inputsDisabled}
+            disabled={rulesDisabled}
           />
           <Segmented
             value={securityDraft.secretsAction}
             options={SECRET_ACTION_OPTIONS}
             onChange={(value) => patchSecurityDraft({ secretsAction: value })}
             label="密钥命中动作"
-            disabled={inputsDisabled || !securityDraft.maskSecrets}
+            disabled={rulesDisabled || !securityDraft.maskSecrets}
           />
         </div>
       </div>
 
-      <div className={styles.row}>
+      <div className={ruleRow()}>
         <div className={styles.label}>
           个人信息脱敏
           <small>邮箱、中国大陆手机号、身份证号、银行卡号（带校验位检查）</small>
@@ -246,19 +260,19 @@ export function SettingsSecuritySection() {
             checked={securityDraft.maskPersonal}
             onChange={() => patchSecurityDraft({ maskPersonal: !securityDraft.maskPersonal })}
             label="个人信息脱敏"
-            disabled={inputsDisabled}
+            disabled={rulesDisabled}
           />
           <Segmented
             value={securityDraft.personalAction}
             options={SECRET_ACTION_OPTIONS}
             onChange={(value) => patchSecurityDraft({ personalAction: value })}
             label="个人信息命中动作"
-            disabled={inputsDisabled || !securityDraft.maskPersonal}
+            disabled={rulesDisabled || !securityDraft.maskPersonal}
           />
         </div>
       </div>
 
-      <div className={styles.row}>
+      <div className={ruleRow()}>
         <div className={styles.label}>
           代码批量外发检测
           <small>检测请求体积、Git diff 文件数量和 .git 结构，疑似整仓上传时提醒或拦截</small>
@@ -268,19 +282,19 @@ export function SettingsSecuritySection() {
             checked={securityDraft.maskCode}
             onChange={() => patchSecurityDraft({ maskCode: !securityDraft.maskCode })}
             label="代码批量外发检测"
-            disabled={inputsDisabled}
+            disabled={rulesDisabled}
           />
           <Segmented
             value={securityDraft.codeAction === 'block' ? 'block' : 'warn'}
             options={CODE_ACTION_OPTIONS}
             onChange={(value) => patchSecurityDraft({ codeAction: value })}
             label="代码外发命中动作"
-            disabled={inputsDisabled || !securityDraft.maskCode}
+            disabled={rulesDisabled || !securityDraft.maskCode}
           />
         </div>
       </div>
 
-      <div className={styles.row}>
+      <div className={ruleRow()}>
         <div className={styles.label}>
           代码外发阈值
           <small>文件数或请求体大小任一超过阈值即命中，最小请求体阈值 64 KB</small>
@@ -294,7 +308,7 @@ export function SettingsSecuritySection() {
               max={100000}
               className={styles.numberInput}
               value={securityDraft.codeMaxFiles}
-              disabled={inputsDisabled}
+              disabled={rulesDisabled}
               onChange={(event) =>
                 patchSecurityDraft({ codeMaxFiles: Number(event.target.value) || 0 })
               }
@@ -308,7 +322,7 @@ export function SettingsSecuritySection() {
               max={512 * 1024}
               className={styles.numberInput}
               value={Math.round(securityDraft.codeMaxBytes / 1024)}
-              disabled={inputsDisabled}
+              disabled={rulesDisabled}
               onChange={(event) =>
                 patchSecurityDraft({
                   codeMaxBytes: Math.max(64, Number(event.target.value) || 0) * 1024,
@@ -320,7 +334,7 @@ export function SettingsSecuritySection() {
         </div>
       </div>
 
-      <div className={styles.row}>
+      <div className={ruleRow()}>
         <div className={styles.label}>
           自定义脱敏词
           <small>每行一个，匹配名称、项目代号或内部主机名；大小写和整词匹配按下方开关</small>
@@ -332,7 +346,7 @@ export function SettingsSecuritySection() {
             value={wordsText}
             placeholder={'Nightjar\n内部项目代号'}
             spellCheck={false}
-            disabled={inputsDisabled}
+            disabled={rulesDisabled}
             onChange={(event) => {
               setWordsText(event.target.value)
               setPreviewResult(null)
@@ -342,7 +356,7 @@ export function SettingsSecuritySection() {
             <input
               type="checkbox"
               checked={securityDraft.wordsAnyCase}
-              disabled={inputsDisabled}
+              disabled={rulesDisabled}
               onChange={(event) => patchSecurityDraft({ wordsAnyCase: event.target.checked })}
             />
             不区分大小写
@@ -351,7 +365,7 @@ export function SettingsSecuritySection() {
             <input
               type="checkbox"
               checked={securityDraft.wordsWhole}
-              disabled={inputsDisabled}
+              disabled={rulesDisabled}
               onChange={(event) => patchSecurityDraft({ wordsWhole: event.target.checked })}
             />
             仅整词匹配
@@ -359,7 +373,7 @@ export function SettingsSecuritySection() {
         </div>
       </div>
 
-      <div className={styles.row}>
+      <div className={ruleRow()}>
         <div className={styles.label}>
           自定义脱敏规则
           <small>每行一条，格式「名称=前缀」或「名称=/正则/」，用于公司内部 Key 等</small>
@@ -371,7 +385,7 @@ export function SettingsSecuritySection() {
             value={rulesText}
             placeholder={'内部 Key=oc_sk_\n内部 Token=/ns-[0-9a-f]{12}/'}
             spellCheck={false}
-            disabled={inputsDisabled}
+            disabled={rulesDisabled}
             onChange={(event) => {
               setRulesText(event.target.value)
               setPreviewResult(null)
@@ -380,7 +394,7 @@ export function SettingsSecuritySection() {
         </div>
       </div>
 
-      <div className={styles.row}>
+      <div className={ruleRow()}>
         <div className={styles.label}>
           从不脱敏白名单
           <small>每行一个完整值，命中后原样发送；适合测试 Key 或必须让模型读取的值</small>
@@ -392,7 +406,7 @@ export function SettingsSecuritySection() {
             value={allowText}
             placeholder={'ops@acme.io\nsk-test-example'}
             spellCheck={false}
-            disabled={inputsDisabled}
+            disabled={rulesDisabled}
             onChange={(event) => {
               setAllowText(event.target.value)
               setPreviewResult(null)
@@ -401,7 +415,7 @@ export function SettingsSecuritySection() {
         </div>
       </div>
 
-      <div className={styles.row}>
+      <div className={ruleRow()}>
         <div className={styles.label}>
           不脱敏的供应商
           <small>供应商 ID 逗号分隔，适合本地或局域网模型；非本地供应商开启后请求将不会被脱敏</small>
@@ -413,7 +427,7 @@ export function SettingsSecuritySection() {
             value={skipText}
             placeholder="ollama, lmstudio"
             spellCheck={false}
-            disabled={inputsDisabled}
+            disabled={rulesDisabled}
             onChange={(event) => {
               setSkipText(event.target.value)
               setPreviewResult(null)

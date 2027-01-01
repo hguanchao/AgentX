@@ -474,8 +474,8 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
                 {hasFilter ? '筛选结果' : '全部会话'} <b>{formatInteger(filteredSessions.length)}</b>
               </span>
               <span className={styles.metaDivider} aria-hidden="true" />
-              <span>
-                合计 <b>{formatTokenCount(visibleTotalTokens)}</b> Token
+              <span title="仅统计输入（不含缓存）与输出，缓存 Token 单独展示">
+                合计（不含缓存） <b>{formatTokenCount(visibleTotalTokens)}</b> Token
               </span>
             </div>
             <span className={styles.dataHint} title="会话数据来自本机 Agent 会话文件，不会上传">
@@ -569,7 +569,7 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
                             </span>
                             {named ? (
                               <span className={styles.rowIdInline} title={session.id}>
-                                {session.id}
+                                {session.id.slice(0, 8)}
                               </span>
                             ) : null}
                             {session.archived ? (
@@ -597,13 +597,19 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
                         </div>
 
                         <div className={styles.rowTokens}>
-                          <strong className={styles.tokenTotal} title={`${formatInteger(session.usage.totalTokens)} Token`}>
+                          <strong
+                            className={styles.tokenTotal}
+                            title={`输入（不含缓存）+ 输出：${formatInteger(session.usage.totalTokens)} Token`}
+                          >
                             {formatTokenCount(session.usage.totalTokens)}
                           </strong>
-                          <span className={styles.tokenBreak} title="输入、输出与缓存 Token 分别统计">
+                          <span
+                            className={styles.tokenBreak}
+                            title="主数值为输入（不含缓存）+ 输出；缓存读取与缓存写入单独统计，不计入主数值"
+                          >
                             输入 {formatTokenCount(session.usage.promptTokens)} · 输出{' '}
                             {formatTokenCount(session.usage.completionTokens)} · 缓存{' '}
-                            {formatTokenCount(cacheTotal)}
+                            {formatTokenCount(cacheTotal)}（不计入）
                           </span>
                         </div>
 

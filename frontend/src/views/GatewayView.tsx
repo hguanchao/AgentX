@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   Boxes,
   Check,
+  ChevronDown,
+  Eye,
+  EyeOff,
   RefreshCw,
   Search,
   TriangleAlert,
@@ -177,6 +180,14 @@ function isLoopbackBind(value: string): boolean {
   })
 }
 
+function maskSecret(value: string): string {
+  const prefix = value.startsWith('agentx-') ? 'agentx-' : value.startsWith('antx-') ? 'antx-' : ''
+  const rest = prefix ? value.slice(prefix.length) : value
+  if (rest.length <= 6) return `${prefix}••••••`
+  const tail = rest.slice(-4)
+  return `${prefix}${'•'.repeat(Math.max(6, Math.min(20, rest.length - 4)))}${tail}`
+}
+
 function generateGatewayApiKey(): string {
   const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
@@ -201,6 +212,8 @@ export function GatewayView({
   const [lang, setLang] = useState<SnippetLang>('curl')
   const [selectedModel, setSelectedModel] = useState('')
   const [query, setQuery] = useState('')
+  const [showApiKey, setShowApiKey] = useState(false)
+  const [expandedModelGroups, setExpandedModelGroups] = useState<Set<string>>(new Set())
   const [pluginProviders, setPluginProviders] = useState<PluginProviderInfo[]>([])
 
   useEffect(() => {
@@ -307,6 +320,61 @@ export function GatewayView({
     )
   }, [models, query])
 
+  const modelGroups = useMemo(() => {
+    const groups: Array<{
+      key: string
+      providerName: string
+      protocol: Protocol
+      models: ModelEntry[]
+    }> = []
+    const index = new Map<string, (typeof groups)[number]>()
+    for (const item of filteredModels) {
+      let group = index.get(item.providerId)
+      if (!group) {
+        group = {
+          key: item.providerId,
+          providerName: item.providerName,
+          protocol: item.protocol,
+          models: [],
+        }
+        index.set(item.providerId, group)
+        groups.push(group)
+      }
+      group.models.push(item)
+    }
+    return groups
+  }, [filteredModels])
+
+  useEffect(() => {
+    const active = models.find((item) => item.id === selectedModel)
+    if (!active) return
+    setExpandedModelGroups((prev) => {
+      if (prev.has(active.providerId)) return prev
+      const next = new Set(prev)
+      next.add(active.providerId)
+      return next
+    })
+  }, [models, selectedModel])
+
+  const searchingModels = query.trim() !== ''
+  const allGroupsExpanded =
+    modelGroups.length > 0 && modelGroups.every((group) => expandedModelGroups.has(group.key))
+  const toggleModelGroup = (key: string) => {
+    if (searchingModels) return
+    setExpandedModelGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+  const toggleAllModelGroups = () => {
+    if (searchingModels) return
+    setExpandedModelGroups(
+      allGroupsExpanded ? new Set() : new Set(modelGroups.map((group) => group.key)),
+    )
+  }
+
   const snippet = useMemo(
     () =>
       buildSnippet(flavor, lang, {
@@ -317,6 +385,11 @@ export function GatewayView({
       }),
     [flavor, lang, runtimeRoot, endpoint, selectedModel, apiKey],
   )
+  // 示例代码默认按密钥显示开关脱敏，避免明文密钥直接出现在首屏；「复制示例」仍复制可直接运行的完整示例。
+  const displaySnippet = useMemo(() => {
+    if (!apiKey || showApiKey) return snippet
+    return snippet.split(apiKey).join(maskSecret(apiKey))
+  }, [snippet, apiKey, showApiKey])
 
   const syncBind = settings?.bind
   const syncPort = settings?.port
@@ -471,7 +544,24 @@ export function GatewayView({
             <div className={styles.valueField}>
               <span className={styles.fieldLabel}>API Key</span>
               <div className={styles.valueRow}>
-                <code>{apiKey || '正在读取…'}</code>
+                <code title={showApiKey ? undefined : '点击右侧按钮显示完整密钥'}>
+                  {apiKey ? (showApiKey ? apiKey : maskSecret(apiKey)) : '正在读取…'}
+                </code>
+                {apiKey ? (
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    aria-label={showApiKey ? '隐藏密钥' : '显示密钥'}
+                    title={showApiKey ? '隐藏密钥' : '显示密钥'}
+                    onClick={() => setShowApiKey((value) => !value)}
+                  >
+                    {showApiKey ? (
+                      <EyeOff size={14} strokeWidth={1.8} aria-hidden="true" />
+                    ) : (
+                      <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
+                    )}
+                  </button>
+                ) : null}
                 {apiKey ? <CopyButton value={apiKey} label="复制" /> : null}
               </div>
               <p className={styles.fieldHint}>
@@ -517,7 +607,7 @@ export function GatewayView({
               <CopyButton value={snippet} label="复制示例" />
             </div>
             <pre className={styles.snippetPre}>
-              <code>{snippet}</code>
+              <code>{displaySnippet}</code>
             </pre>
           </div>
         </div>
@@ -554,6 +644,11 @@ export function GatewayView({
                 </button>
               ) : null}
             </div>
+            {models.length > 0 && modelGroups.length > 1 && !searchingModels ? (
+              <button type="button" className={styles.secondaryBtn} onClick={toggleAllModelGroups}>
+                {allGroupsExpanded ? '收起全部' : '展开全部'}
+              </button>
+            ) : null}
             {models.length > 0 ? (
               <CopyButton
                 value={filteredModels.map((item) => item.id).join('\n')}
@@ -584,26 +679,62 @@ export function GatewayView({
             </button>
           </div>
         ) : (
-          <div className={styles.modelGrid}>
-            {filteredModels.map((item) => {
-              const active = item.id === selectedModel
+          <div className={styles.modelGroups}>
+            {modelGroups.map((group) => {
+              const open = searchingModels || expandedModelGroups.has(group.key)
+              const selectedInGroup = group.models.some((item) => item.id === selectedModel)
               return (
-                <button
-                  key={`${item.providerId}-${item.id}`}
-                  type="button"
-                  className={active ? `${styles.modelItem} ${styles.modelActive}` : styles.modelItem}
-                  aria-pressed={active}
-                  onClick={() => setSelectedModel(item.id)}
-                >
-                  <span className={styles.modelTop}>
-                    <code>{item.id}</code>
-                    {active ? <Check size={14} strokeWidth={2} aria-hidden="true" /> : null}
-                  </span>
-                  <span className={styles.modelMeta}>
-                    {item.providerName} · {PROTOCOL_LABELS[item.protocol]}
-                    {item.alias ? ' · 映射' : ''}
-                  </span>
-                </button>
+                <div key={group.key} className={styles.modelGroup}>
+                  <button
+                    type="button"
+                    className={styles.modelGroupHead}
+                    aria-expanded={open}
+                    disabled={searchingModels}
+                    onClick={() => toggleModelGroup(group.key)}
+                  >
+                    <ChevronDown
+                      size={14}
+                      strokeWidth={1.9}
+                      className={open ? styles.groupChevronOpen : styles.groupChevron}
+                      aria-hidden="true"
+                    />
+                    <span className={styles.modelGroupName}>{group.providerName}</span>
+                    <span className={styles.modelGroupMeta}>
+                      {PROTOCOL_LABELS[group.protocol]} · {group.models.length} 个模型
+                    </span>
+                    {selectedInGroup ? (
+                      <span className={styles.modelGroupSelected}>
+                        <Check size={11} strokeWidth={2.2} aria-hidden="true" />
+                        当前示例
+                      </span>
+                    ) : null}
+                  </button>
+                  {open ? (
+                    <div className={styles.modelChips}>
+                      {group.models.map((item) => {
+                        const active = item.id === selectedModel
+                        return (
+                          <button
+                            key={`${item.providerId}-${item.id}`}
+                            type="button"
+                            className={
+                              active ? `${styles.modelChip} ${styles.modelChipActive}` : styles.modelChip
+                            }
+                            aria-pressed={active}
+                            title={`${item.providerName} · ${item.id}${item.alias ? ' · 映射别名' : ''}`}
+                            onClick={() => setSelectedModel(item.id)}
+                          >
+                            <span className={styles.modelChipId}>{item.id}</span>
+                            {item.alias ? <em className={styles.modelChipAlias}>映射</em> : null}
+                            {active ? (
+                              <Check size={12} strokeWidth={2.2} aria-hidden="true" />
+                            ) : null}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ) : null}
+                </div>
               )
             })}
           </div>
@@ -691,7 +822,28 @@ export function GatewayView({
               </div>
             </div>
             <div className={styles.apiKeyValue}>
-              <code>{apiKeyDraft || apiKey || '正在读取…'}</code>
+              <code title={showApiKey ? undefined : '点击右侧按钮显示完整密钥'}>
+                {apiKeyDraft || apiKey
+                  ? showApiKey
+                    ? apiKeyDraft || apiKey
+                    : maskSecret(apiKeyDraft || apiKey)
+                  : '正在读取…'}
+              </code>
+              {apiKeyDraft || apiKey ? (
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  aria-label={showApiKey ? '隐藏密钥' : '显示密钥'}
+                  title={showApiKey ? '隐藏密钥' : '显示密钥'}
+                  onClick={() => setShowApiKey((value) => !value)}
+                >
+                  {showApiKey ? (
+                    <EyeOff size={14} strokeWidth={1.8} aria-hidden="true" />
+                  ) : (
+                    <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
+                  )}
+                </button>
+              ) : null}
             </div>
           </div>
 

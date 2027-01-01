@@ -465,6 +465,7 @@ fn parse_codex_summary(path: &Path, archived: bool) -> Option<SessionInfo> {
     let mut cwd: Option<String> = None;
     let mut models = Vec::new();
     let mut usage = SessionUsage::default();
+    let mut first_title: Option<String> = None;
 
     let mut reader = BufReader::new(file);
     let mut buf = Vec::new();
@@ -486,12 +487,24 @@ fn parse_codex_summary(path: &Path, archived: bool) -> Option<SessionInfo> {
         let is_meta = kind == Some("session_meta") || head.contains("\"type\":\"session_meta\"");
         let is_turn = kind == Some("turn_context") || head.contains("\"type\":\"turn_context\"");
         let is_token = head.contains("\"token_count\"");
-        if !is_meta && !is_turn && !is_token {
+        let is_first_user_message = first_title.is_none()
+            && head.contains("\"response_item\"")
+            && head.contains("\"message\"")
+            && head.contains("\"user\"");
+        if !is_meta && !is_turn && !is_token && !is_first_user_message {
             continue;
         }
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             continue;
         };
+        if is_first_user_message {
+            if let Some((role, text)) = codex_message_from_value(&value) {
+                if role == "user" {
+                    let cleaned = clean_display_text("user", &text);
+                    first_title = session_title_from_text(&cleaned);
+                }
+            }
+        }
         let Some(payload) = value.get("payload") else {
             continue;
         };
@@ -532,7 +545,16 @@ fn parse_codex_summary(path: &Path, archived: bool) -> Option<SessionInfo> {
     if id.is_empty() {
         return None;
     }
-    let title = id.clone();
+    let title = first_title
+        .or_else(|| {
+            cwd.as_deref()
+                .and_then(|path| Path::new(path).file_name())
+                .and_then(|name| name.to_str())
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| id.clone());
     Some(SessionInfo {
         id,
         agent: "codex".to_string(),
@@ -721,8 +743,143 @@ fn truncate_text(text: &str) -> String {
     out
 }
 
+fn remove_xml_blocks(input: &str, tag: &str, drop_content: bool) -> String {
+    let open_prefix = format!("<{tag}");
+    let close_tag = format!("</{tag}>");
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(rel) = rest.find(&open_prefix) {
+        let after = &rest[rel + open_prefix.len()..];
+        let boundary_ok = after
+            .chars()
+            .next()
+            .is_none_or(|ch| ch.is_whitespace() || ch == '>' || ch == '/');
+        if !boundary_ok {
+            let cut = rel + open_prefix.len();
+            out.push_str(&rest[..cut]);
+            rest = &rest[cut..];
+            continue;
+        }
+        out.push_str(&rest[..rel]);
+        let Some(gt) = rest[rel..].find('>') else {
+            rest = &rest[rel..];
+            break;
+        };
+        let open_end = rel + gt + 1;
+        let self_closing = rest[rel..open_end]
+            .trim_end_matches('>')
+            .trim_end()
+            .ends_with('/');
+        if self_closing || !drop_content {
+            rest = &rest[open_end..];
+            if let Some(close) = rest.find(&close_tag) {
+                if !drop_content {
+                    out.push_str(&rest[..close]);
+                }
+                rest = &rest[close + close_tag.len()..];
+                if let Some(tail) = rest.strip_prefix('\n') {
+                    rest = tail;
+                }
+            }
+            continue;
+        }
+        if let Some(close_rel) = rest[open_end..].find(&close_tag) {
+            let after_close = open_end + close_rel + close_tag.len();
+            rest = &rest[after_close..];
+            if let Some(tail) = rest.strip_prefix('\n') {
+                rest = tail;
+            }
+        } else {
+            rest = rest[open_end..]
+                .split_once('\n')
+                .map(|(_, tail)| tail)
+                .unwrap_or("");
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn clean_display_text(role: &str, text: &str) -> String {
+    let trimmed_start = text.trim_start();
+    if trimmed_start.starts_with("::browser-") {
+        return String::new();
+    }
+    let mut body = text.to_string();
+    if role == "user" {
+        for marker in ["## My request for Codex:", "## My request:"] {
+            if let Some(pos) = body.find(marker) {
+                body = body[pos + marker.len()..].to_string();
+                break;
+            }
+        }
+        for tag in [
+            "environment_context",
+            "system-reminder",
+            "permissions instructions",
+            "collaboration_mode",
+            "user_instructions",
+            "INSTRUCTIONS",
+        ] {
+            body = remove_xml_blocks(&body, tag, true);
+        }
+        body = remove_xml_blocks(&body, "image", false);
+        let mut lines = Vec::new();
+        let mut skip_path_line = false;
+        for line in body.lines() {
+            let trimmed = line.trim();
+            if trimmed == "# Files mentioned by the user:" {
+                continue;
+            }
+            if trimmed.starts_with("## codex-clipboard-") {
+                skip_path_line = true;
+                continue;
+            }
+            if skip_path_line {
+                skip_path_line = false;
+                let looks_like_path = trimmed.len() > 2
+                    && trimmed.as_bytes().get(1) == Some(&b':')
+                    && (trimmed.contains('\\') || trimmed.contains('/'));
+                if looks_like_path {
+                    continue;
+                }
+            }
+            if trimmed.starts_with("Image attachment:") || trimmed.starts_with("## My request") {
+                continue;
+            }
+            lines.push(line.trim_end());
+        }
+        body = lines.join("\n");
+    }
+    while body.contains("\n\n\n") {
+        body = body.replace("\n\n\n", "\n\n");
+    }
+    body.trim().to_string()
+}
+
+fn session_title_from_text(text: &str) -> Option<String> {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
+    let cleaned = line
+        .trim_start_matches(|ch: char| ch == '#' || ch == '-' || ch == '*' || ch.is_whitespace())
+        .trim();
+    if cleaned.is_empty()
+        || matches!(
+            cleaned.to_ascii_lowercase().as_str(),
+            "继续" | "继续吧" | "好" | "好的" | "ok" | "hi" | "hello" | "你好"
+        )
+    {
+        return None;
+    }
+    let mut title: String = cleaned.chars().take(48).collect();
+    if cleaned.chars().count() > 48 {
+        title.push('…');
+    }
+    Some(title)
+}
+
 fn push_message(messages: &mut Vec<SessionMessage>, role: &str, text: &str) {
-    let text = text.trim();
+    let cleaned = clean_display_text(role, text);
+    let text = cleaned.trim();
     if text.is_empty() {
         return;
     }
@@ -789,32 +946,17 @@ fn read_claude_reader(mut reader: BufReader<File>) -> Vec<SessionMessage> {
     messages
 }
 
-fn push_codex_message_line(line: &str, messages: &mut Vec<SessionMessage>) {
-    let trimmed = line.trim_start();
-    if !trimmed.starts_with('{') {
-        return;
-    }
-    let head = head_slice(trimmed, 260);
-    if !head.contains("\"response_item\"") || !head.contains("\"message\"") {
-        return;
-    }
-    let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
-        return;
-    };
-    let Some(payload) = value.get("payload") else {
-        return;
-    };
+fn codex_message_from_value(value: &Value) -> Option<(&'static str, String)> {
+    let payload = value.get("payload")?;
     if payload.get("type").and_then(Value::as_str) != Some("message") {
-        return;
+        return None;
     }
     let role = match payload.get("role").and_then(Value::as_str) {
         Some("user") => "user",
         Some("assistant") => "assistant",
-        _ => return,
+        _ => return None,
     };
-    let Some(blocks) = payload.get("content").and_then(Value::as_array) else {
-        return;
-    };
+    let blocks = payload.get("content").and_then(Value::as_array)?;
     let mut text = String::new();
     for block in blocks {
         let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
@@ -836,9 +978,26 @@ fn push_codex_message_line(line: &str, messages: &mut Vec<SessionMessage>) {
         || trimmed_text.starts_with("<turn_aborted>")
         || trimmed_text.starts_with("# AGENTS.md instructions")
     {
+        return None;
+    }
+    Some((role, trimmed_text.to_string()))
+}
+
+fn push_codex_message_line(line: &str, messages: &mut Vec<SessionMessage>) {
+    let trimmed = line.trim_start();
+    if !trimmed.starts_with('{') {
         return;
     }
-    push_message(messages, role, trimmed_text);
+    let head = head_slice(trimmed, 260);
+    if !head.contains("\"response_item\"") || !head.contains("\"message\"") {
+        return;
+    }
+    let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
+        return;
+    };
+    if let Some((role, text)) = codex_message_from_value(&value) {
+        push_message(messages, role, &text);
+    }
 }
 
 fn read_codex_messages(path: &Path) -> (Vec<SessionMessage>, bool) {
@@ -1051,5 +1210,32 @@ mod tests {
         assert_eq!(messages.len(), MAX_DETAIL_MESSAGES);
         assert_eq!(messages.last().unwrap().text, "latest");
         assert_eq!(messages.last().unwrap().role, "assistant");
+    }
+
+    #[test]
+    fn codex_wrappers_and_internal_messages_are_cleaned_for_display() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("rollout-2026-12-29T22-18-05-01a2c207-f6ad-7a53-8cf4-2ddd24b5d8f3.jsonl");
+        write_file(
+            &path,
+            &[
+                r#"{"type":"session_meta","payload":{"id":"01a2c207-f6ad-7a53-8cf4-2ddd24b5d8f3","cwd":"E:\\Projects\\Demo"}}"#,
+                r##"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# Files mentioned by the user:\n## codex-clipboard-4f25.png: C:/Users/Chao/AppData/Local/Temp/codex-clipboard-4f25.png\nImage attachment: true\n\n## My request:\n这种场景建模怎么做出来的\n<image name=\"[Image #1]\" path=\"C:\\Temp\\x.png\"></image>"}]}}"##,
+                r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"::browser-complete{title=\"检查了网页\"}"}]}}"#,
+                r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"可以这样做"}]}}"#,
+            ],
+        );
+        let summary = parse_codex_summary(&path, false).unwrap();
+        assert_eq!(summary.title, "这种场景建模怎么做出来的");
+        let (messages, _) = read_codex_messages(&path);
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].text, "这种场景建模怎么做出来的");
+        assert_eq!(messages[1].text, "可以这样做");
+        assert!(!messages
+            .iter()
+            .any(|message| message.text.contains("C:/Users/")
+                || message.text.contains("Image attachment")));
     }
 }

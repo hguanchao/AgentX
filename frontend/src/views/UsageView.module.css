@@ -903,7 +903,33 @@
   }
 }
 .reqTable {
-  min-width: 1080px;
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.colTime {
+  width: 86px;
+}
+
+.colProvider {
+  width: 200px;
+}
+
+.colTokens {
+  width: 118px;
+}
+
+.colDuration {
+  width: 98px;
+}
+
+.colCost {
+  width: 78px;
+}
+
+.colStatus {
+  width: 96px;
 }
 
 .reqTable th {
@@ -913,6 +939,7 @@
 
 .reqTable td {
   padding: 9px 6px;
+  overflow: hidden;
   font-size: 12px;
 }
 
@@ -944,25 +971,107 @@
   white-space: nowrap;
 }
 
+.reqTimeMain,
+.reqDate {
+  display: block;
+  line-height: 1.4;
+}
+
+.reqTimeMain {
+  color: var(--txt);
+  font-size: 11.5px;
+}
+
+.reqDate {
+  margin-top: 1px;
+  color: var(--txt-3);
+  font-size: 10px;
+}
+
+.reqModelCell {
+  min-width: 0;
+}
+
 .reqModel {
-  max-width: 128px;
+  display: block;
+  max-width: 100%;
   overflow: hidden;
-  color: var(--txt-2) !important;
+  color: var(--txt) !important;
   font-family: var(--font-mono);
-  font-size: 10.5px !important;
+  font-size: 11px !important;
+  font-weight: 500;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reqModelSub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin-top: 3px;
+  overflow: hidden;
+}
+
+.reqUpstream {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--txt-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reqMetricCell {
+  vertical-align: top;
+}
+
+.reqTokenPair {
+  display: block;
+  color: var(--txt);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.reqTokenPair em {
+  margin: 0 3px;
+  color: var(--txt-3);
+  font-style: normal;
+}
+
+.reqDuration {
+  display: block;
+  color: var(--txt);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.reqSubValue {
+  display: block;
+  margin-top: 1px;
+  overflow: hidden;
+  color: var(--txt-3);
+  font-size: 10px;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .reqProviderMeta {
   min-width: 0;
+  overflow: hidden;
 }
 
 .reqProviderName {
   display: flex;
   align-items: center;
   gap: 5px;
-  max-width: 138px;
+  max-width: 158px;
   overflow: hidden;
   color: var(--txt);
   font-size: 12px;
@@ -986,7 +1095,7 @@
 }
 
 .reqAccount {
-  max-width: 92px;
+  max-width: 122px;
   overflow: hidden;
   color: var(--txt-3);
   font-size: 11px;

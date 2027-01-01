@@ -61,14 +61,14 @@ const UI_SCALE_OPTIONS: Array<{ value: number; label: string }> = [
 
 const REDUCE_MOTION_OPTIONS: Array<{ value: ReduceMotionMode; label: string }> = [
   { value: 'system', label: '跟随系统' },
-  { value: 'on', label: '减少动效' },
-  { value: 'off', label: '关闭' },
+  { value: 'on', label: '始终减少' },
+  { value: 'off', label: '不减少' },
 ]
 
 const REDUCE_MOTION_LABELS: Record<ReduceMotionMode, string> = {
   system: '跟随系统',
-  on: '减少动效',
-  off: '关闭',
+  on: '始终减少',
+  off: '不减少',
 }
 
 const PROXY_MODE_OPTIONS: Array<{ value: ProxyMode; label: string }> = [
@@ -81,6 +81,16 @@ const TOAST_DURATION_OPTIONS: Array<{ value: number; label: string }> = [
   { value: 2800, label: '短' },
   { value: 4800, label: '标准' },
   { value: 7000, label: '长' },
+]
+
+const SETTINGS_SECTIONS: Array<{ id: string; label: string }> = [
+  { id: 'appearance', label: '外观' },
+  { id: 'desktop', label: '启动与托盘' },
+  { id: 'data', label: '数据与隐私' },
+  { id: 'security', label: '安全防护' },
+  { id: 'network', label: '网络' },
+  { id: 'notifications', label: '通知与提示' },
+  { id: 'about', label: '关于与维护' },
 ]
 
 const SESSION_SOURCES: Array<{
@@ -157,10 +167,36 @@ export function SettingsView({
     null,
   )
   const [importingBackup, setImportingBackup] = useState(false)
+  const [activeSection, setActiveSection] = useState('appearance')
   const importInputRef = useRef<HTMLInputElement>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
   const prefs = preferences ?? FALLBACK_PREFERENCES
   const controlsDisabled = preferences === null || savingKey !== null
   const disabledSources = new Set(prefs.disabledSessionSources)
+
+  useEffect(() => {
+    const scroller = pageRef.current?.closest('main')
+    if (!scroller) return
+    const updateActive = () => {
+      let current = SETTINGS_SECTIONS[0]?.id ?? 'appearance'
+      for (const section of SETTINGS_SECTIONS) {
+        const element = document.getElementById(`settings-${section.id}`)
+        if (element && element.getBoundingClientRect().top <= 150) current = section.id
+      }
+      setActiveSection(current)
+    }
+    updateActive()
+    scroller.addEventListener('scroll', updateActive, { passive: true })
+    return () => scroller.removeEventListener('scroll', updateActive)
+  }, [])
+
+  const jumpToSection = (id: string) => {
+    setActiveSection(id)
+    document.getElementById(`settings-${id}`)?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    })
+  }
 
   useEffect(() => {
     setProxyModeDraft(prefs.proxyMode)
@@ -375,8 +411,26 @@ export function SettingsView({
   }
 
   return (
-    <div className={`anim ${styles.page}`}>
-      <Section id="appearance" title="外观" hint="界面主题、缩放与动效">
+    <div ref={pageRef} className={`anim ${styles.page}`}>
+      <nav className={styles.sectionNav} aria-label="设置分组">
+        {SETTINGS_SECTIONS.map((section) => (
+          <button
+            key={section.id}
+            type="button"
+            className={
+              activeSection === section.id
+                ? `${styles.sectionNavBtn} ${styles.sectionNavBtnActive}`
+                : styles.sectionNavBtn
+            }
+            aria-current={activeSection === section.id ? 'true' : undefined}
+            onClick={() => jumpToSection(section.id)}
+          >
+            {section.label}
+          </button>
+        ))}
+      </nav>
+
+      <Section id="appearance" title="外观" hint="界面主题、缩放与动效" badge="即时生效">
         <div className={styles.row}>
           <div className={styles.label}>
             主题
@@ -418,7 +472,7 @@ export function SettingsView({
         </div>
       </Section>
 
-      <Section id="desktop" title="启动与托盘" hint="启动行为和关闭窗口方式">
+      <Section id="desktop" title="启动与托盘" hint="启动行为和关闭窗口方式" badge="即时生效">
         <div className={styles.row}>
           <div className={styles.label}>
             关闭窗口时
@@ -457,7 +511,7 @@ export function SettingsView({
         </div>
       </Section>
 
-      <Section id="data" title="数据与隐私" hint="本机数据读取范围和存储清理">
+      <Section id="data" title="数据与隐私" hint="本机数据读取范围和存储清理" badge="即时生效">
         {SESSION_SOURCES.map((source) => {
           const enabled = !disabledSources.has(source.id)
           return (
@@ -525,7 +579,7 @@ export function SettingsView({
 
             <SettingsSecuritySection />
 
-<Section id="network" title="网络" hint="访问上游供应商时的出站代理">
+<Section id="network" title="网络" hint="访问上游供应商时的出站代理" badge="即时生效">
         <div className={styles.row}>
           <div className={styles.label}>
             出站网络
@@ -571,7 +625,7 @@ export function SettingsView({
         )}
       </Section>
 
-      <Section id="notifications" title="通知与提示" hint="顶部消息提示的显示方式">
+      <Section id="notifications" title="通知与提示" hint="顶部消息提示的显示方式" badge="即时生效">
         <div className={styles.row}>
           <div className={styles.label}>
             消息提示停留时长
@@ -603,7 +657,7 @@ export function SettingsView({
         </div>
       </Section>
 
-      <Section id="about" title="关于与维护" hint="版本信息、本地目录和诊断">
+      <Section id="about" title="关于与维护" hint="版本信息、本地目录和诊断" badge="手动操作">
         <div className={styles.row}>
           <div className={styles.label}>
             AgentX

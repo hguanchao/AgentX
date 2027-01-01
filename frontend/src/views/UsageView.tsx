@@ -25,6 +25,7 @@ import {
   formatCost,
   formatRequestDateTime,
   formatRequestDuration,
+  formatRequestShortDate,
   formatRequestSpeed,
   formatRequestTime,
   protocolLabel,
@@ -32,6 +33,21 @@ import {
   requestProviderMeta,
 } from '@/utils/usageRequest'
 import styles from './UsageView.module.css'
+
+function displayAccount(account: string | null | undefined): string {
+  if (!account) return '未记录账号'
+  const value = account.trim()
+  if (value.includes('@phone.local')) {
+    const local = value.split('@')[0] ?? value
+    return `手机账号 · ${local.slice(-6)}`
+  }
+  if (value.startsWith('iam::')) {
+    const tail = value.split(':').filter(Boolean).pop() ?? value
+    return `IAM · ${tail}`
+  }
+  if (value.length <= 22) return value
+  return `${value.slice(0, 21)}…`
+}
 
 interface UsageViewProps {
   summary: UsageSummary
@@ -514,33 +530,28 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
               <>
                 <div className={styles.tableScroll}>
                   <table className={`${styles.table} ${styles.reqTable}`}>
+                    <colgroup>
+                      <col className={styles.colTime} />
+                      <col />
+                      <col className={styles.colProvider} />
+                      <col className={styles.colTokens} />
+                      <col className={styles.colDuration} />
+                      <col className={styles.colCost} />
+                      <col className={styles.colStatus} />
+                    </colgroup>
                     <thead>
                       <tr>
                         <th scope="col">时间</th>
-                        <th scope="col">Agent</th>
-                        <th scope="col">请求模型</th>
-                        <th scope="col">供应商 · 账号</th>
-                        <th scope="col">实际模型</th>
+                        <th scope="col">模型</th>
+                        <th scope="col">供应商</th>
                         <th scope="col" className={styles.num}>
-                          输入（含缓存）
-                        </th>
-                        <th scope="col" className={styles.num}>
-                          输出
-                        </th>
-                        <th scope="col" className={styles.num}>
-                          缓存命中率
-                        </th>
-                        <th scope="col" className={styles.num}>
-                          费用
-                        </th>
-                        <th scope="col" className={styles.num}>
-                          首字耗时
+                          Token 输入 / 输出
                         </th>
                         <th scope="col" className={styles.num}>
                           耗时
                         </th>
                         <th scope="col" className={styles.num}>
-                          速度
+                          费用
                         </th>
                         <th scope="col">状态</th>
                       </tr>
@@ -574,17 +585,31 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                               className={styles.reqTime}
                               title={formatRequestDateTime(record.timestampMs)}
                             >
-                              {formatRequestTime(record.timestampMs)}
+                              <span className={styles.reqTimeMain}>
+                                {formatRequestTime(record.timestampMs)}
+                              </span>
+                              <span className={styles.reqDate}>
+                                {formatRequestShortDate(record.timestampMs)}
+                              </span>
                             </td>
-                            <td>
-                              {record.agent ? (
-                                <span className={styles.agentTag}>{record.agent}</span>
-                              ) : (
-                                <span className={styles.muted}>—</span>
-                              )}
-                            </td>
-                            <td className={styles.reqModel} title={record.model}>
-                              {record.model}
+                            <td className={styles.reqModelCell}>
+                              <span className={styles.reqModel} title={record.model}>
+                                {record.model}
+                              </span>
+                              <span className={styles.reqModelSub}>
+                                {record.agent ? (
+                                  <span className={styles.agentTag}>{record.agent}</span>
+                                ) : null}
+                                {record.upstreamModel &&
+                                record.upstreamModel !== record.model ? (
+                                  <span
+                                    className={styles.reqUpstream}
+                                    title={`实际模型：${record.upstreamModel}`}
+                                  >
+                                    → {record.upstreamModel}
+                                  </span>
+                                ) : null}
+                              </span>
                             </td>
                             <td>
                               <div className={styles.providerCell}>
@@ -608,33 +633,49 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                                       className={styles.reqAccount}
                                       title={record.account ?? undefined}
                                     >
-                                      {record.account ?? '未记录账号'}
+                                      {displayAccount(record.account)}
                                     </span>
                                   </div>
                                 </div>
                               </div>
                             </td>
-                            <td className={styles.reqModel} title={record.upstreamModel}>
-                              {record.upstreamModel || '—'}
+                            <td
+                              className={`${styles.num} ${styles.reqMetricCell}`}
+                              title={`输入 ${formatInteger(record.promptTokens)} Token · 输出 ${formatInteger(record.completionTokens)} Token${
+                                cacheRate == null
+                                  ? ''
+                                  : ` · 缓存命中率 ${formatShare(cacheRate)}`
+                              }`}
+                            >
+                              <span className={styles.reqTokenPair}>
+                                {formatCompact(record.promptTokens)}
+                                <em>/</em>
+                                {formatCompact(record.completionTokens)}
+                              </span>
+                              {cacheRate != null ? (
+                                <span className={styles.reqSubValue}>
+                                  缓存 {formatShare(cacheRate)}
+                                </span>
+                              ) : null}
                             </td>
                             <td
-                              className={styles.num}
-                              title={`${formatInteger(record.promptTokens)} Token`}
+                              className={`${styles.num} ${styles.reqMetricCell}`}
+                              title={`总耗时 ${formatRequestDuration(record.durationMs)}${
+                                record.firstTokenMs != null
+                                  ? ` · 首字 ${formatRequestDuration(record.firstTokenMs)}`
+                                  : ''
+                              } · 速度 ${formatRequestSpeed(record.completionTokens, record.durationMs)}`}
                             >
-                              {formatCompact(record.promptTokens)}
-                            </td>
-                            <td
-                              className={styles.num}
-                              title={`${formatInteger(record.completionTokens)} Token`}
-                            >
-                              {formatCompact(record.completionTokens)}
-                            </td>
-                            <td className={styles.num}>
-                              {cacheRate == null ? (
-                                <span className={styles.muted}>—</span>
-                              ) : (
-                                formatShare(cacheRate)
-                              )}
+                              <span className={styles.reqDuration}>
+                                {formatRequestDuration(record.durationMs)}
+                              </span>
+                              {record.firstTokenMs != null ? (
+                                <span className={styles.reqSubValue}>
+                                  首字 {formatRequestDuration(record.firstTokenMs)}
+                                </span>
+                              ) : record.stream ? (
+                                <span className={styles.reqSubValue}>首字未记录</span>
+                              ) : null}
                             </td>
                             <td
                               className={styles.num}
@@ -645,21 +686,6 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                               ) : (
                                 <span className={styles.muted}>—</span>
                               )}
-                            </td>
-                            <td className={styles.num}>
-                              {record.firstTokenMs != null ? (
-                                formatRequestDuration(record.firstTokenMs)
-                              ) : (
-                                <span className={styles.muted}>
-                                  {record.stream ? '未记录' : '—'}
-                                </span>
-                              )}
-                            </td>
-                            <td className={styles.num}>
-                              {formatRequestDuration(record.durationMs)}
-                            </td>
-                            <td className={styles.num}>
-                              {formatRequestSpeed(record.completionTokens, record.durationMs)}
                             </td>
                             <td>
                               <div className={styles.statusCell}>

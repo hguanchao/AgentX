@@ -48,19 +48,24 @@ export function Section({
   id,
   title,
   hint,
+  badge,
   children,
 }: {
   id: string
   title: string
   hint: string
+  badge?: string
   children: ReactNode
 }) {
   return (
-    <section className={styles.section} aria-labelledby={`settings-${id}`}>
+    <section id={`settings-${id}`} className={styles.section} aria-labelledby={`settings-${id}-title`}>
       <div className={styles.sectionHead}>
-        <h2 id={`settings-${id}`} className={styles.sectionTitle}>
-          {title}
-        </h2>
+        <div className={styles.sectionTitleRow}>
+          <h2 id={`settings-${id}-title`} className={styles.sectionTitle}>
+            {title}
+          </h2>
+          {badge ? <span className={styles.sectionBadge}>{badge}</span> : null}
+        </div>
         <p className={styles.sectionHint}>{hint}</p>
       </div>
       <div className={styles.card}>{children}</div>

@@ -53,6 +53,7 @@ export default function App() {
   const [providerDialogOpen, setProviderDialogOpen] = useState(false)
   const [editingProvider, setEditingProvider] = useState<PublicProvider | null>(null)
   const [providersViewHasAny, setProvidersViewHasAny] = useState(false)
+  const [pluginProviderCount, setPluginProviderCount] = useState(0)
   const [maximized, setMaximized] = useState(false)
   const { mode: themeMode, setMode: setThemeMode } = useThemeMode()
   const { configure: configureToast } = useToast()
@@ -320,7 +321,7 @@ export default function App() {
         onNavigate={setActiveView}
         online={online}
         address={address}
-        providerCount={providers.length}
+        providerCount={providers.length + pluginProviderCount}
       />
 
       <section className={styles.stage}>
@@ -372,6 +373,7 @@ export default function App() {
               onAdd={openAddProvider}
               onChanged={refreshAll}
               onHasProvidersChange={setProvidersViewHasAny}
+              onPluginProviderCountChange={setPluginProviderCount}
             />
           )}
 

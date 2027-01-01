@@ -35,6 +35,8 @@ interface ProvidersViewProps {
   onChanged: () => Promise<void> | void
   /** 供应商列表是否非空（含已登录的插件供应商），用于标题栏「添加供应商」按钮。 */
   onHasProvidersChange?: (hasAny: boolean) => void
+  /** 已登录插件供应商数量同步给侧栏角标，避免角标只统计自定义供应商。 */
+  onPluginProviderCountChange?: (count: number) => void
 }
 
 export function ProvidersView({
@@ -44,6 +46,7 @@ export function ProvidersView({
   onAdd,
   onChanged,
   onHasProvidersChange,
+  onPluginProviderCountChange,
 }: ProvidersViewProps) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
@@ -267,6 +270,10 @@ export function ProvidersView({
   useEffect(() => {
     onHasProvidersChange?.(hasProviders)
   }, [hasProviders, onHasProvidersChange])
+
+  useEffect(() => {
+    onPluginProviderCountChange?.(pluginProviders.length)
+  }, [pluginProviders.length, onPluginProviderCountChange])
 
   return (
     <div className={styles.wrap}>

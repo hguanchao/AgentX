@@ -1693,3 +1693,59 @@
   font-size: 11px;
   line-height: 1.5;
 }
+
+.confirmBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(12, 15, 22, 0.42);
+  backdrop-filter: blur(2px);
+}
+
+.confirmCard {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 91;
+  width: min(360px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+  transform: translate(-50%, -50%);
+}
+
+.confirmTitle {
+  margin: 0 0 6px;
+  color: var(--txt);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.confirmText {
+  margin: 0 0 16px;
+  color: var(--txt-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btnDanger {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--rose);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.btnDanger:hover {
+  background: color-mix(in srgb, var(--rose) 88%, #000000);
+}

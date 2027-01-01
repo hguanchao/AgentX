@@ -323,9 +323,12 @@ export function ProviderDialog({
   const [deleting, setDeleting] = useState(false)
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [invalidField, setInvalidField] = useState<InvalidField>(null)
+  const [confirmClose, setConfirmClose] = useState(false)
 
   const nextRowKey = useRef(0)
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const idInputRef = useRef<HTMLInputElement>(null)
+  const initialSnapshotRef = useRef<string | null>(null)
   const urlInputRef = useRef<HTMLInputElement>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
   const modelSheetRef = useRef<HTMLDivElement>(null)
@@ -339,8 +342,32 @@ export function ProviderDialog({
     trimmedProviderId !== '' &&
     existingIds.some((id) => id === trimmedProviderId && id !== provider?.id)
 
+  const dirtySnapshot = JSON.stringify({
+    providerId,
+    name,
+    protocol,
+    baseUrls,
+    enabled,
+    selectedModels,
+    fetchedModels,
+    extraModels,
+    newKeys: newKeys.map((item) => item.value),
+    removedKeyIndexes,
+    headersRows: headersRows.map((row) => [row.name, row.value]),
+    extraBodyText,
+    clientIdentity,
+    mappings: mappings.map((row) => [row.alias, row.target]),
+    modelConfigs,
+  })
+  const latestSnapshotRef = useRef(dirtySnapshot)
+  latestSnapshotRef.current = dirtySnapshot
+  const isDirty =
+    initialSnapshotRef.current !== null && initialSnapshotRef.current !== latestSnapshotRef.current
+
   useEffect(() => {
     if (!open) return
+    initialSnapshotRef.current = null
+    setConfirmClose(false)
     if (provider) {
       setProviderId(provider.id)
       setName(provider.name)
@@ -418,6 +445,10 @@ export function ProviderDialog({
     setDeleting(false)
     setDeleteArmed(false)
     setInvalidField(null)
+    const initialTimer = window.setTimeout(() => {
+      initialSnapshotRef.current = latestSnapshotRef.current
+    }, 0)
+    return () => window.clearTimeout(initialTimer)
   }, [open, provider?.id])
 
   const savedKeys = useMemo(
@@ -1115,11 +1146,20 @@ export function ProviderDialog({
     </div>
   )
 
+  const requestClose = () => {
+    if (submitting || deleting) return
+    if (isDirty) {
+      setConfirmClose(true)
+      return
+    }
+    onClose()
+  }
+
   return (
     <Dialog.Root
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose()
+        if (!nextOpen) requestClose()
       }}
     >
       <Dialog.Portal>
@@ -1129,9 +1169,14 @@ export function ProviderDialog({
           aria-describedby={undefined}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
-            idInputRef.current?.focus()
+            nameInputRef.current?.focus()
           }}
           onEscapeKeyDown={(event) => {
+            if (confirmClose) {
+              event.preventDefault()
+              setConfirmClose(false)
+              return
+            }
             if (contextMenu) {
               event.preventDefault()
               setContextMenu(null)
@@ -1141,6 +1186,10 @@ export function ProviderDialog({
               event.preventDefault()
               void handleModelSettingsDone()
               return
+            }
+            if (isDirty) {
+              event.preventDefault()
+              setConfirmClose(true)
             }
           }}
         >
@@ -1187,11 +1236,9 @@ export function ProviderDialog({
                 />
               </div>
               <span className={styles.divider} aria-hidden="true" />
-              <Dialog.Close asChild>
-                <button type="button" className={styles.close} aria-label="关闭弹窗">
-                  <X size={18} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-              </Dialog.Close>
+              <button type="button" className={styles.close} aria-label="关闭弹窗" onClick={requestClose}>
+                <X size={18} strokeWidth={1.8} aria-hidden="true" />
+              </button>
             </div>
           </div>
 
@@ -1206,6 +1253,29 @@ export function ProviderDialog({
                 </div>
 
                 <div className={`${styles.grid2} ${styles.gridIdentity}`}>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="nameInput">
+                      名称
+                    </label>
+                    <input
+                      ref={nameInputRef}
+                      id="nameInput"
+                      className={styles.input}
+                      data-invalid={invalidField === 'name'}
+                      value={name}
+                      onChange={(event) => {
+                        const nextName = event.target.value
+                        setName(nextName)
+                        setInvalidField(null)
+                        if (!provider && !idTouched) {
+                          setProviderId(deriveProviderId(nextName, existingIds))
+                        }
+                      }}
+                      placeholder="例如：DeepSeek"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </div>
                   <div className={styles.field}>
                     <div className={styles.labelWithHelp}>
                       <label className={styles.label} htmlFor="providerIdInput">
@@ -1237,30 +1307,8 @@ export function ProviderDialog({
                         供应商 ID「{trimmedProviderId}」已存在
                       </p>
                     ) : !provider ? (
-                      <p className={styles.fieldHint}>根据名称自动生成（中文转拼音），也可手动填写</p>
+                      <p className={styles.fieldHint}>根据名称自动生成（中文转拼音），也可手动修改</p>
                     ) : null}
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="nameInput">
-                      名称
-                    </label>
-                    <input
-                      id="nameInput"
-                      className={styles.input}
-                      data-invalid={invalidField === 'name'}
-                      value={name}
-                      onChange={(event) => {
-                        const nextName = event.target.value
-                        setName(nextName)
-                        setInvalidField(null)
-                        if (!provider && !idTouched) {
-                          setProviderId(deriveProviderId(nextName, existingIds))
-                        }
-                      }}
-                      placeholder="例如：DeepSeek"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
                   </div>
                 </div>
 
@@ -1866,11 +1914,9 @@ export function ProviderDialog({
                 ) : null}
               </div>
               <div className={styles.footRight}>
-                <Dialog.Close asChild>
-                  <button type="button" className={styles.btnGhost}>
-                    取消
-                  </button>
-                </Dialog.Close>
+                <button type="button" className={styles.btnGhost} onClick={requestClose}>
+                  取消
+                </button>
                 <button
                   type="submit"
                   className={styles.btnPrimary}
@@ -2219,6 +2265,42 @@ export function ProviderDialog({
                 </Dialog.Content>
               </Dialog.Portal>
             ) : null}
+          </Dialog.Root>
+          <Dialog.Root
+            open={confirmClose}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) setConfirmClose(false)
+            }}
+          >
+            <Dialog.Portal>
+              <Dialog.Overlay className={styles.confirmBackdrop} />
+              <Dialog.Content className={styles.confirmCard} aria-describedby={undefined}>
+                <Dialog.Title className={styles.confirmTitle}>放弃未保存的修改？</Dialog.Title>
+                <Dialog.Description className={styles.confirmText}>
+                  关闭后，本次修改不会被保存。
+                </Dialog.Description>
+                <div className={styles.confirmActions}>
+                  <button
+                    type="button"
+                    className={styles.btnGhost}
+                    autoFocus
+                    onClick={() => setConfirmClose(false)}
+                  >
+                    继续编辑
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnDanger}
+                    onClick={() => {
+                      setConfirmClose(false)
+                      onClose()
+                    }}
+                  >
+                    放弃修改
+                  </button>
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
           </Dialog.Root>
         </Dialog.Content>
       </Dialog.Portal>
