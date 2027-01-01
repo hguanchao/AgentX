@@ -62,6 +62,9 @@ pub struct RequestDiagnostics {
 }
 
 pub const HOUR_MS: i64 = 3_600_000;
+fn default_usage_kind() -> String {
+    "chat".to_string()
+}
 pub const DAY_MS: i64 = 86_400_000;
 /// Number of week columns rendered by the usage heatmap.
 const HEATMAP_WEEKS: i64 = 53;
@@ -73,6 +76,10 @@ const MAX_ALL_TIMELINE_DAYS: i64 = 3_650;
 #[serde(rename_all = "camelCase")]
 pub struct UsageRecord {
     pub timestamp_ms: i64,
+    /// Request capability kind: `chat`, `vision`, `image`, `video`, `speech`,
+    /// `search`. Older records default to `chat`.
+    #[serde(default = "default_usage_kind")]
+    pub kind: String,
     /// Lookup id for the bounded troubleshooting diagnostics sidecar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -437,6 +444,7 @@ mod tests {
     fn record(ts: i64, provider: &str, status: u16, duration_ms: u64) -> UsageRecord {
         UsageRecord {
             timestamp_ms: ts,
+            kind: "chat".into(),
             request_id: None,
             provider_id: provider.into(),
             model: "m".into(),

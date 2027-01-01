@@ -1,9 +1,14 @@
 //! AgentX configuration model, validation and atomic persistence.
 #![forbid(unsafe_code)]
 
+mod capabilities;
 mod model;
 mod store;
 
+pub use capabilities::{
+    CapabilitiesConfig, CapabilityTarget, NativeSearchMode, SearchApiConfig, SearchApiKind,
+    SearchConfig, SearchPreference, SearchProviderChoice,
+};
 pub use model::{
     is_valid_provider_id, AccountConfig, AuthMode, GatewayConfig, ModelSettings, ProviderConfig,
     PublicAccount, PublicProvider, MODEL_CAPABILITIES, MODEL_INPUT_TYPES, MODEL_REASONING_EFFORTS,

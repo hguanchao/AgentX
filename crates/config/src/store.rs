@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::capabilities::CapabilitiesConfig;
 use crate::model::{GatewayConfig, ProviderConfig};
 
 /// How the desktop shell handles closing the main window.
@@ -195,6 +196,8 @@ pub struct AppConfig {
     pub preferences: PreferencesConfig,
     #[serde(default)]
     pub security: SecurityConfig,
+    #[serde(default)]
+    pub capabilities: CapabilitiesConfig,
 }
 
 fn default_version() -> u32 {
@@ -209,6 +212,7 @@ impl Default for AppConfig {
             providers: Vec::new(),
             preferences: PreferencesConfig::default(),
             security: SecurityConfig::default(),
+            capabilities: CapabilitiesConfig::default(),
         }
     }
 }
@@ -230,6 +234,7 @@ impl AppConfig {
                 "gateway.bind must not be empty".into(),
             ));
         }
+        self.capabilities.validate().map_err(ConfigError::Invalid)?;
         Ok(())
     }
 }

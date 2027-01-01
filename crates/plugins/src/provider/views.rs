@@ -176,6 +176,10 @@ impl ProviderModelSettings {
                     "reasoning",
                     "prompt_cache",
                     "web_search",
+                    "image_generation",
+                    "video_generation",
+                    "speech_to_text",
+                    "text_to_speech",
                 ],
             ) {
                 return Err(format!("模型「{model_id}」模型能力无效：{value}"));

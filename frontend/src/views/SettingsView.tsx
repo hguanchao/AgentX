@@ -19,6 +19,7 @@ import { Toggle } from '@/components/Toggle'
 import { useToast } from '@/components/Toast'
 import { errorText } from '@/utils/errors'
 import type { ThemeMode } from '@/types'
+import { SettingsCapabilitiesSection } from './SettingsCapabilitiesSection'
 import { SettingsSecuritySection } from './SettingsSecuritySection'
 import styles from './SettingsView.module.css'
 
@@ -30,6 +31,7 @@ interface SettingsViewProps {
   version: string
   configPath: string
   dataDir: string
+  gatewayUrl: string
   diagnostics: string
   onUsageCleared: () => void
 }
@@ -88,6 +90,7 @@ const SETTINGS_SECTIONS: Array<{ id: string; label: string }> = [
   { id: 'desktop', label: '启动与托盘' },
   { id: 'data', label: '数据与隐私' },
   { id: 'security', label: '安全防护' },
+  { id: 'capabilities', label: '模型能力' },
   { id: 'network', label: '网络' },
   { id: 'notifications', label: '通知与提示' },
   { id: 'about', label: '关于与维护' },
@@ -151,6 +154,7 @@ export function SettingsView({
   version,
   configPath,
   dataDir,
+  gatewayUrl,
   diagnostics,
   onUsageCleared,
 }: SettingsViewProps) {
@@ -577,9 +581,9 @@ export function SettingsView({
         </div>
       </Section>
 
-            <SettingsSecuritySection />
-
-<Section id="network" title="网络" hint="访问上游供应商时的出站代理" badge="即时生效">
+      <SettingsSecuritySection />
+      <SettingsCapabilitiesSection gatewayUrl={gatewayUrl} />
+      <Section id="network" title="网络" hint="访问上游供应商时的出站代理" badge="即时生效">
         <div className={styles.row}>
           <div className={styles.label}>
             出站网络

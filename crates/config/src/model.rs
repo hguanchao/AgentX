@@ -143,6 +143,10 @@ pub const MODEL_CAPABILITIES: &[&str] = &[
     "reasoning",
     "prompt_cache",
     "web_search",
+    "image_generation",
+    "video_generation",
+    "speech_to_text",
+    "text_to_speech",
 ];
 pub const MODEL_REASONING_EFFORTS: &[&str] = &["off", "low", "medium", "high", "max"];
 

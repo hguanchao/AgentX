@@ -61,5 +61,7 @@ pnpm desktop build
 - **会话页**：只读扫描本机 Codex / Claude Code / Qoder / Qoder CN 会话文件，展示清洗后的会话标题、模型链、Token 消耗与消息详情，支持按 Agent 筛选、搜索、分组折叠与手动刷新。
 - **用量页**：展示 Token 消耗、请求数与成功率、缓存命中率、平均延迟与输出速度，支持 Token / 请求 / 缓存命中率趋势图、近 53 周热力图、按供应商汇总与请求列表；请求详情可排查请求头、请求体与响应结果。
 - **网关页**：按协议生成 curl / Python / Node 接入示例，示例与 API Key 默认脱敏且可一键复制完整内容；可用模型按供应商分组折叠；可配置监听地址、端口、请求超时与网关 API Key。
-- **设置页**：覆盖外观（主题、缩放、减少动效）、启动与托盘、数据与隐私、安全防护（密钥/个人信息脱敏、代码批量外发检测、自定义脱敏词与规则、白名单、不脱敏供应商）、网络（系统/手动代理）、通知与提示、关于与维护。
+- **设置页**：覆盖外观（主题、缩放、减少动效）、启动与托盘、数据与隐私、安全防护（密钥/个人信息脱敏、代码批量外发检测、自定义脱敏词与规则、白名单、不脱敏供应商）、模型能力（识图、生图、视频生成、语音转文字、文字转语音、联网搜索与 MCP 服务）、网络（系统/手动代理）、通知与提示、关于与维护。
+- **模型能力**：在「设置 → 模型能力」统一配置图像、语音与联网搜索的默认模型和搜索源；支持标准 API：`POST /v1/images/generations`、`POST /v1/videos`、`GET /v1/videos/{id}`、`GET /v1/videos/{id}/content`、`POST /v1/audio/transcriptions`、`POST /v1/audio/speech`、`POST /v1/search` 以及 `GET /v1/media/*` 媒体文件访问。聊天代理会在文本模型收到图片且未声明支持图片输入时，自动调用识图模型生成描述并替换图片块，结果按图片内容缓存。生图、视频与语音适配 OpenAI/Responses 兼容协议的自定义供应商（模型可在高级设置中标记 `image_generation`、`video_generation`、`speech_to_text`、`text_to_speech` 等能力）；联网搜索支持模型自带搜索与 Tavily / Brave / Exa / SearXNG 搜索 API，并可按优先顺序回退。
+- **MCP 服务**：提供无状态 Streamable HTTP JSON-RPC 端点，供 Claude Code、Codex、Cursor 等 Agent 接入，请求需携带网关 API Key：`POST {gateway}/mcp/agentx/vision`（`analyze_image`）、`POST {gateway}/mcp/agentx/image`（`generate_image`、`generate_video`、`generation_result`）、`POST {gateway}/mcp/agentx/web-search`（`web_search`、`web_fetch`）。
 - **不提供**：独立 CLI、浏览器控制台、开机自启、匿名遥测、插件市场管理页面。

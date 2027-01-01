@@ -1116,6 +1116,20 @@
   white-space: nowrap;
 }
 
+.kindTag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--acc) 28%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--acc) 10%, transparent);
+  color: var(--acc);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .statusChip {
   display: inline-flex;
   align-items: center;

@@ -30,8 +30,8 @@ agentx-gateway = { path = "crates/gateway" }
 
 # Async runtime and HTTP
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "fs", "sync", "io-util", "net", "signal"] }
-axum = "0.8"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks", "stream", "json"] }
+axum = { version = "0.8", features = ["multipart"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks", "stream", "json", "multipart"] }
 tower-http = { version = "0.6", features = ["cors", "timeout", "trace"] }
 tower = { version = "0.5", features = ["util"] }
 tokio-util = "0.7"

@@ -2,6 +2,7 @@
 
 pub(crate) mod agents;
 mod backup;
+mod capabilities;
 mod providers;
 mod security_api;
 mod sessions;
@@ -95,6 +96,10 @@ pub fn router(state: AppState) -> Router {
             "/api/security/preview",
             post(security_api::preview_security),
         )
+        .route(
+            "/api/capabilities",
+            get(capabilities::get_capabilities).put(capabilities::update_capabilities),
+        )
         .route("/api/backup/export", post(backup::export_backup))
         .route("/api/backup/import", post(backup::import_backup));
     let api = crate::subscription::add_routes(api);
@@ -112,6 +117,43 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/v1beta/models/{*model_action}",
             post(crate::proxy::gemini_generate),
+        )
+        .route(
+            "/v1/images/generations",
+            post(crate::capabilities::media::openai_images),
+        )
+        .route("/v1/videos", post(crate::capabilities::media::create_video))
+        .route(
+            "/v1/videos/{id}",
+            get(crate::capabilities::media::get_video),
+        )
+        .route(
+            "/v1/videos/{id}/content",
+            get(crate::capabilities::media::get_video_content),
+        )
+        .route(
+            "/v1/audio/transcriptions",
+            post(crate::capabilities::media::audio_transcriptions),
+        )
+        .route(
+            "/v1/audio/speech",
+            post(crate::capabilities::media::audio_speech),
+        )
+        .route(
+            "/v1/media/{*name}",
+            get(crate::capabilities::media::serve_media),
+        )
+        .route(
+            "/v1/search",
+            post(crate::capabilities::search::search_endpoint),
+        )
+        .route(
+            "/firecrawl/v2/search",
+            post(crate::capabilities::search::firecrawl_search),
+        )
+        .route(
+            "/mcp/agentx/{kind}",
+            post(crate::capabilities::mcp::handle_mcp),
         )
         .layer(middleware::from_fn_with_state(
             state.clone(),

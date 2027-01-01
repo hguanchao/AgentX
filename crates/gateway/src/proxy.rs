@@ -251,6 +251,19 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         );
     };
     let requested_model = req.model.clone();
+    let mut vision_rewritten = false;
+    if crate::capabilities::vision::request_needs_fallback(
+        &cfg,
+        provider_cfg,
+        &requested_model,
+        &req,
+    ) {
+        if let Err(err) = crate::capabilities::vision::replace_images(&state, &cfg, &mut req).await
+        {
+            return proxy_error_response(inbound, err.status, &err.message);
+        }
+        vision_rewritten = true;
+    }
     let mut last_failure: Option<UpstreamFailure> = None;
 
     // Map explicit cache intent across protocols: an Anthropic request asking
@@ -266,7 +279,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
 
     // Fast path: same-protocol requests preserve unmodeled fields verbatim
     // (images, thinking signatures, cache_control, reasoning config, etc.).
-    let is_passthrough = inbound == target.protocol;
+    let is_passthrough = inbound == target.protocol && !vision_rewritten;
     let (url, mut upstream_body) = if is_passthrough {
         // Reuse the parsed request body directly instead of deep-cloning the
         // whole JSON tree for every same-protocol request.

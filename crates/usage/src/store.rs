@@ -417,6 +417,7 @@ mod tests {
     fn rec(ts: i64, provider: &str, tokens: u64) -> UsageRecord {
         UsageRecord {
             timestamp_ms: ts,
+            kind: "chat".into(),
             request_id: None,
             provider_id: provider.into(),
             model: "m".into(),

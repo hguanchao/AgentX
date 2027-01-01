@@ -72,6 +72,16 @@ const RANGE_EMPTY_TITLE: Record<UsageRange, string> = {
 
 const REQUEST_PAGE_SIZE = 50
 
+const CAPABILITY_KIND_LABELS: Record<string, string> = {
+  vision: '识图',
+  image: '生图',
+  video: '视频',
+  speech: '语音',
+  stt: '语音转文字',
+  tts: '文字转语音',
+  search: '联网搜索',
+}
+
 function MiniSparkline({
   values,
   tone,
@@ -597,6 +607,11 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                                 {record.model}
                               </span>
                               <span className={styles.reqModelSub}>
+                                {record.kind && record.kind !== 'chat' ? (
+                                  <span className={styles.kindTag}>
+                                    {CAPABILITY_KIND_LABELS[record.kind] ?? record.kind}
+                                  </span>
+                                ) : null}
                                 {record.agent ? (
                                   <span className={styles.agentTag}>{record.agent}</span>
                                 ) : null}

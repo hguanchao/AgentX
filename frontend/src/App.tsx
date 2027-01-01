@@ -415,6 +415,7 @@ export default function App() {
               version={version}
               configPath={settingsData?.configPath ?? ''}
               dataDir={settingsData?.dataDir ?? ''}
+              gatewayUrl={gatewayRootUrl(runtimeBind, runtimePort)}
               diagnostics={diagnostics}
               onUsageCleared={() => void refreshAll()}
             />

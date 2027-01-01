@@ -43,6 +43,10 @@ export const MODEL_CAPABILITIES: Array<[string, string]> = [
   ['reasoning', '推理'],
   ['prompt_cache', '提示缓存'],
   ['web_search', '联网搜索'],
+  ['image_generation', '生图'],
+  ['video_generation', '视频生成'],
+  ['speech_to_text', '语音转文字'],
+  ['text_to_speech', '文字转语音'],
 ]
 
 export const MODEL_REASONING_EFFORTS: Array<[string, string]> = [

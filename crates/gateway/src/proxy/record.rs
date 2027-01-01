@@ -38,6 +38,7 @@ pub(super) async fn record_blocked(
     let request_id = new_request_id();
     let record = UsageRecord {
         timestamp_ms: now_ms(),
+        kind: "chat".into(),
         request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model.to_string(),
@@ -88,6 +89,7 @@ pub(super) async fn record_success(
     let request_id = new_request_id();
     let record = UsageRecord {
         timestamp_ms: now_ms(),
+        kind: "chat".into(),
         request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model.to_string(),
@@ -141,6 +143,7 @@ pub(super) async fn record_failure(
     let request_id = new_request_id();
     let record = UsageRecord {
         timestamp_ms: now_ms(),
+        kind: "chat".into(),
         request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model.to_string(),

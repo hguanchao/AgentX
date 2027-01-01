@@ -164,6 +164,8 @@ export interface UsageRequestsPage {
 
 export interface UsageRecord {
   timestampMs: number
+  /** 请求类型：chat / vision / image / video / speech / search；旧记录按 chat 展示。 */
+  kind?: string
   /** 排查信息查询 ID（旧记录为空）。 */
   requestId?: string
   providerId: string
@@ -733,5 +735,94 @@ export function deleteAccount(providerId: string, accountId: string): Promise<vo
     `/api/providers/${encodeURIComponent(providerId)}/accounts/${encodeURIComponent(accountId)}`,
     { method: 'DELETE' },
   )
+}
+
+export type CapabilityTarget = 'auto' | 'off' | { model: string }
+export type SearchProviderChoice = 'auto' | 'off' | { provider: string }
+export type SearchPreference = 'providerFirst' | 'apiFirst'
+export type NativeSearchMode = 'native' | 'proxy'
+export type SearchApiKind = 'tavily' | 'brave' | 'exa' | 'searxng'
+
+export interface SearchApiView {
+  id: string
+  kind: SearchApiKind
+  name: string
+  baseUrl: string
+  enabled: boolean
+  apiKeyPreviews: string[]
+  apiKeyCount: number
+}
+
+export interface CapabilitiesConfigView {
+  vision: CapabilityTarget
+  image: CapabilityTarget
+  video: CapabilityTarget
+  speechToText: CapabilityTarget
+  textToSpeech: CapabilityTarget
+  imageResolution: string
+  imageTimeoutSecs: number
+  search: {
+    prefer: SearchPreference
+    provider: SearchProviderChoice
+    nativeModels: NativeSearchMode
+    resultCount: number
+    webContentLimit: number
+    apis: SearchApiView[]
+  }
+}
+
+export interface CapabilityModelOption {
+  value: string
+  providerId: string
+  providerName: string
+  model: string
+  inputTypes: string[]
+  capabilities: string[]
+}
+
+export interface CapabilitiesResponse {
+  config: CapabilitiesConfigView
+  models: CapabilityModelOption[]
+}
+
+export interface SearchApiUpdate {
+  id: string
+  kind: SearchApiKind
+  name: string
+  baseUrl: string
+  enabled: boolean
+  apiKeys?: string[]
+  clearApiKeys?: boolean
+}
+
+export interface CapabilitiesUpdateInput {
+  vision: CapabilityTarget
+  image: CapabilityTarget
+  video: CapabilityTarget
+  speechToText: CapabilityTarget
+  textToSpeech: CapabilityTarget
+  imageResolution: string
+  imageTimeoutSecs: number
+  search: {
+    prefer: SearchPreference
+    provider: SearchProviderChoice
+    nativeModels: NativeSearchMode
+    resultCount: number
+    webContentLimit: number
+    apis: SearchApiUpdate[]
+  }
+}
+
+export function fetchCapabilities(): Promise<CapabilitiesResponse> {
+  return apiFetch<CapabilitiesResponse>('/api/capabilities')
+}
+
+export function updateCapabilities(
+  input: CapabilitiesUpdateInput,
+): Promise<CapabilitiesResponse> {
+  return apiFetch<CapabilitiesResponse>('/api/capabilities', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
 }
 

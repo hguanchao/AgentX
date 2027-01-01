@@ -815,6 +815,7 @@ async fn record_stream_usage(store: &UsageStore, meta: StreamUsageMeta, outcome:
         };
     let record = UsageRecord {
         timestamp_ms: crate::now_ms(),
+        kind: "chat".into(),
         request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model,

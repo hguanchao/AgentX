@@ -3,6 +3,7 @@
 
 mod affinity;
 mod api;
+mod capabilities;
 mod client_identity;
 mod diagnostics;
 mod error;
@@ -179,6 +180,8 @@ pub(crate) struct Inner {
     pub favicons: favicon::FaviconCache,
     /// Outbound request protection (masking, placeholder restore, code egress).
     pub security: Arc<security::SecurityEngine>,
+    /// Shared runtime state for media/search capability adapters.
+    pub capabilities: capabilities::CapabilityRuntime,
 }
 
 impl AppState {
@@ -272,6 +275,7 @@ impl AppState {
                 bridge_token: uuid::Uuid::new_v4().simple().to_string(),
                 favicons,
                 security,
+                capabilities: capabilities::CapabilityRuntime::default(),
             }),
         };
         let scheduler = state.clone();
