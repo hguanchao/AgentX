@@ -80,6 +80,12 @@ pub struct UsageRecord {
     /// `search`. Older records default to `chat`.
     #[serde(default = "default_usage_kind")]
     pub kind: String,
+    /// 调用方入站协议（openai / responses / anthropic / gemini；旧记录为空）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbound_protocol: Option<String>,
+    /// 实际发往上游的协议；与入站协议不同表示发生了自动协议转换（旧记录为空）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream_protocol: Option<String>,
     /// Lookup id for the bounded troubleshooting diagnostics sidecar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -445,6 +451,8 @@ mod tests {
         UsageRecord {
             timestamp_ms: ts,
             kind: "chat".into(),
+            inbound_protocol: None,
+            upstream_protocol: None,
             request_id: None,
             provider_id: provider.into(),
             model: "m".into(),

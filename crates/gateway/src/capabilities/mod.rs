@@ -547,6 +547,9 @@ pub(crate) async fn record_capability_usage(
 ) {
     let record = agentx_usage::UsageRecord {
         timestamp_ms: crate::now_ms(),
+        kind: kind.to_string(),
+        inbound_protocol: None,
+        upstream_protocol: None,
         request_id: None,
         provider_id: provider_id.to_string(),
         model: model.to_string(),
@@ -564,7 +567,6 @@ pub(crate) async fn record_capability_usage(
         account: None,
         first_token_ms: None,
         security: None,
-        kind: kind.to_string(),
     };
     if let Err(err) = state.inner.usage_store.append(&record).await {
         tracing::warn!(%err, "failed to append capability usage record");

@@ -74,6 +74,25 @@ export function protocolLabel(protocol: PublicProvider['protocol'] | null): stri
   return protocol ? PROTOCOL_LABELS[protocol] : null
 }
 
+export function protocolName(protocol: string | null | undefined): string | null {
+  if (!protocol) return null
+  return PROTOCOL_LABELS[protocol as keyof typeof PROTOCOL_LABELS] ?? protocol
+}
+
+/**
+ * 请求实际协议：新记录使用后端记录的入站/上游协议，发生自动转换时展示为
+ * `入站 → 上游`；旧记录回退到供应商当前配置协议。
+ */
+export function requestProtocolText(
+  record: Pick<UsageRecord, 'inboundProtocol' | 'upstreamProtocol'>,
+  fallback?: PublicProvider['protocol'] | null,
+): string | null {
+  const inbound = protocolName(record.inboundProtocol)
+  const upstream = protocolName(record.upstreamProtocol)
+  if (inbound && upstream) return inbound === upstream ? upstream : `${inbound} → ${upstream}`
+  return upstream ?? inbound ?? protocolLabel(fallback ?? null)
+}
+
 /** 按当前模型配置中的每百万 Token 单价估算费用（USD）；未配置时返回 null。 */
 export function estimateRequestCost(
   record: UsageRecord,

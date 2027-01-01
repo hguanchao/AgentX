@@ -361,6 +361,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 RecordContext {
                     state: &state,
                     target: &target,
+                    inbound_protocol: inbound,
                     requested_model: &requested_model,
                     agent: agent.as_deref(),
                     account: None,
@@ -467,6 +468,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                             RecordContext {
                                 state: &state,
                                 target: &target,
+                                inbound_protocol: inbound,
                                 requested_model: &requested_model,
                                 agent: agent.as_deref(),
                                 account: Some(account_label.as_str()),
@@ -567,6 +569,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                             RecordContext {
                                 state: &state,
                                 target: &target,
+                                inbound_protocol: inbound,
                                 requested_model: &requested_model,
                                 agent: agent.as_deref(),
                                 account: Some(account_label.as_str()),
@@ -665,6 +668,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                     RecordContext {
                         state: &state,
                         target: &target,
+                        inbound_protocol: inbound,
                         requested_model: &requested_model,
                         agent: agent.as_deref(),
                         account: account_label.as_deref(),
@@ -729,6 +733,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                     RecordContext {
                         state: &state,
                         target: &target,
+                        inbound_protocol: inbound,
                         requested_model: &requested_model,
                         agent: agent.as_deref(),
                         account: account_label.as_deref(),
@@ -852,6 +857,7 @@ async fn finalize_success(
             RecordContext {
                 state,
                 target,
+                inbound_protocol: inbound,
                 requested_model,
                 agent: agent.as_deref(),
                 account: account.as_deref(),
@@ -884,6 +890,7 @@ async fn finalize_success(
                 RecordContext {
                     state,
                     target,
+                    inbound_protocol: inbound,
                     requested_model,
                     agent: agent.as_deref(),
                     account: account.as_deref(),

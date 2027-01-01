@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use agentx_core::routing::ProviderTarget;
+use agentx_core::Protocol;
 use agentx_usage::{RequestDiagnostics, SecurityRecord, UsageRecord};
 use axum::http::{header, HeaderMap, StatusCode};
 
@@ -13,6 +14,7 @@ use crate::{now_ms, AppState};
 pub(super) struct RecordContext<'a> {
     pub(super) state: &'a AppState,
     pub(super) target: &'a ProviderTarget,
+    pub(super) inbound_protocol: Protocol,
     pub(super) requested_model: &'a str,
     pub(super) agent: Option<&'a str>,
     pub(super) account: Option<&'a str>,
@@ -29,6 +31,7 @@ pub(super) async fn record_blocked(
     let RecordContext {
         state,
         target,
+        inbound_protocol,
         requested_model,
         agent,
         ..
@@ -39,6 +42,8 @@ pub(super) async fn record_blocked(
     let record = UsageRecord {
         timestamp_ms: now_ms(),
         kind: "chat".into(),
+        inbound_protocol: Some(inbound_protocol.as_str().to_string()),
+        upstream_protocol: Some(target.protocol.as_str().to_string()),
         request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model.to_string(),
@@ -81,6 +86,7 @@ pub(super) async fn record_success(
     let RecordContext {
         state,
         target,
+        inbound_protocol,
         requested_model,
         agent,
         account,
@@ -90,6 +96,8 @@ pub(super) async fn record_success(
     let record = UsageRecord {
         timestamp_ms: now_ms(),
         kind: "chat".into(),
+        inbound_protocol: Some(inbound_protocol.as_str().to_string()),
+        upstream_protocol: Some(target.protocol.as_str().to_string()),
         request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model.to_string(),
@@ -133,6 +141,7 @@ pub(super) async fn record_failure(
     let RecordContext {
         state,
         target,
+        inbound_protocol,
         requested_model,
         agent,
         account,
@@ -144,6 +153,8 @@ pub(super) async fn record_failure(
     let record = UsageRecord {
         timestamp_ms: now_ms(),
         kind: "chat".into(),
+        inbound_protocol: Some(inbound_protocol.as_str().to_string()),
+        upstream_protocol: Some(target.protocol.as_str().to_string()),
         request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model.to_string(),

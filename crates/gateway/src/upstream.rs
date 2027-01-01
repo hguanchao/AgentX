@@ -508,6 +508,7 @@ pub fn stream_same_protocol_passthrough(
             &usage_store,
             StreamUsageMeta {
                 target,
+                inbound_protocol: protocol,
                 requested_model,
                 started,
                 agent,
@@ -708,6 +709,7 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
             &usage_store,
             StreamUsageMeta {
                 target,
+                inbound_protocol,
                 requested_model,
                 started,
                 agent,
@@ -774,6 +776,7 @@ fn is_empty_restored_delta(event: &StreamEvent) -> bool {
 /// Attribution and timing fields shared by every streamed usage row.
 struct StreamUsageMeta {
     target: ProviderTarget,
+    inbound_protocol: Protocol,
     requested_model: String,
     started: Instant,
     agent: Option<String>,
@@ -792,6 +795,7 @@ struct StreamOutcome {
 async fn record_stream_usage(store: &UsageStore, meta: StreamUsageMeta, outcome: StreamOutcome) {
     let StreamUsageMeta {
         target,
+        inbound_protocol,
         requested_model,
         started,
         agent,
@@ -816,6 +820,8 @@ async fn record_stream_usage(store: &UsageStore, meta: StreamUsageMeta, outcome:
     let record = UsageRecord {
         timestamp_ms: crate::now_ms(),
         kind: "chat".into(),
+        inbound_protocol: Some(inbound_protocol.as_str().to_string()),
+        upstream_protocol: Some(target.protocol.as_str().to_string()),
         request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model,

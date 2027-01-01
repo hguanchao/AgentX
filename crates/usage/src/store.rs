@@ -418,6 +418,8 @@ mod tests {
         UsageRecord {
             timestamp_ms: ts,
             kind: "chat".into(),
+            inbound_protocol: None,
+            upstream_protocol: None,
             request_id: None,
             provider_id: provider.into(),
             model: "m".into(),

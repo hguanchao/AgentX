@@ -29,8 +29,8 @@ import {
   formatRequestShortDate,
   formatRequestSpeed,
   formatRequestTime,
-  protocolLabel,
   requestCacheHitRate,
+  requestProtocolText,
   requestProviderMeta,
 } from '@/utils/usageRequest'
 import styles from './UsageView.module.css'
@@ -567,7 +567,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                         const cacheRate = requestCacheHitRate(record)
                         const success = record.status >= 200 && record.status < 300
                         const showCost = cost && (success || cost.value > 0)
-                        const protocol = protocolLabel(meta.protocol)
+                        const protocol = requestProtocolText(record, meta.protocol)
                         return (
                           <tr
                             key={`${record.timestampMs}-${record.providerId}-${index}`}
@@ -642,7 +642,9 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                             </td>
                             <td>
                               {protocol ? (
-                                <span className={styles.protocolPill}>{protocol}</span>
+                                <span className={styles.protocolPill} title={protocol}>
+                                  {protocol}
+                                </span>
                               ) : (
                                 <span className={styles.muted}>—</span>
                               )}

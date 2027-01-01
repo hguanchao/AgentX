@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { fetchUsageRequestDetail, type UsageRecord, type UsageRequestDiagnostics } from '@/api/client'
 import { Dialog, DialogBody, DialogHeader, Tabs } from '@/ui'
-import { PROTOCOL_LABELS } from '@/constants/protocols'
 import { errorText } from '@/utils/errors'
 import { formatInteger, formatShare } from '@/utils/usage'
 import {
@@ -10,7 +9,9 @@ import {
   formatRequestDateTime,
   formatRequestDuration,
   formatRequestSpeed,
+  protocolName,
   requestCacheHitRate,
+  requestProtocolText,
   type RequestCostInfo,
   type RequestProviderMeta,
 } from '@/utils/usageRequest'
@@ -76,7 +77,10 @@ export function UsageRequestDetailDialog({
       : record.stream
         ? '未记录'
         : '—'
-  const protocolText = meta?.protocol ? PROTOCOL_LABELS[meta.protocol] : '未知'
+  const protocolText = requestProtocolText(record, meta?.protocol) ?? '未知'
+  const inboundProtocolText = protocolName(record.inboundProtocol) ?? '未记录'
+  const upstreamProtocolText =
+    protocolName(record.upstreamProtocol) ?? protocolName(meta?.protocol) ?? '未知'
   const providerName = meta?.name ?? record.providerId
   const accent = meta?.accent ?? 'var(--ax-text-color-secondary)'
   const priceText = cost
@@ -333,8 +337,16 @@ export function UsageRequestDetailDialog({
                   </dd>
                 </div>
                 <div className={styles.infoItem}>
-                  <dt>协议</dt>
-                  <dd>{protocolText}</dd>
+                  <dt>入站协议</dt>
+                  <dd className={record.inboundProtocol ? undefined : styles.infoMuted}>
+                    {inboundProtocolText}
+                  </dd>
+                </div>
+                <div className={styles.infoItem}>
+                  <dt>上游协议</dt>
+                  <dd className={record.upstreamProtocol ? undefined : styles.infoMuted}>
+                    {upstreamProtocolText}
+                  </dd>
                 </div>
                 <div className={styles.infoItem}>
                   <dt>供应商 ID</dt>

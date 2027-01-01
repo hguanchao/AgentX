@@ -168,6 +168,10 @@ export interface UsageRecord {
   timestampMs: number
   /** 请求类型：chat / vision / image / video / speech / search；旧记录按 chat 展示。 */
   kind?: string
+  /** 调用方入站协议；旧记录无此字段。 */
+  inboundProtocol?: string
+  /** 实际发往上游的协议；与入站协议不同表示自动转换了协议。 */
+  upstreamProtocol?: string
   /** 排查信息查询 ID（旧记录为空）。 */
   requestId?: string
   providerId: string
