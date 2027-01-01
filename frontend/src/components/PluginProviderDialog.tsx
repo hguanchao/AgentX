@@ -430,7 +430,7 @@ export function PluginProviderDialog({
     }
     if (!nextValue) {
       setBusy(null)
-      showToast('success', `已关闭 ${provider.name} 每日自动签到`)
+      showToast('success', `已关闭并保存 ${provider.name} 每日自动签到`)
       return
     }
     if (pendingCheckinCount === 0) {
@@ -438,8 +438,8 @@ export function PluginProviderDialog({
       showToast(
         'success',
         provider.accounts.length > 0
-          ? `已开启 ${provider.name} 每日自动签到，今日已签到`
-          : `已开启 ${provider.name} 每日自动签到`,
+          ? `已开启并保存 ${provider.name} 每日自动签到，今日已签到`
+          : `已开启并保存 ${provider.name} 每日自动签到`,
       )
       return
     }
@@ -457,12 +457,12 @@ export function PluginProviderDialog({
       if (failed > 0) {
         showToast(
           'error',
-          `已开启 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}，${failed} 个失败`,
+          `已开启并保存 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}，${failed} 个失败`,
         )
       } else {
         showToast(
           'success',
-          `已开启 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}`,
+          `已开启并保存 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}`,
         )
       }
       if (provider.usage) {
@@ -473,7 +473,7 @@ export function PluginProviderDialog({
     } catch (err) {
       showToast(
         'error',
-        `已开启 ${provider.name} 每日自动签到，但今日签到失败：${errorText(err)}`,
+        `已开启并保存 ${provider.name} 每日自动签到，但今日签到失败：${errorText(err)}`,
       )
     } finally {
       setBusy(null)
@@ -1145,7 +1145,7 @@ export function PluginProviderDialog({
           <DialogFooter>
             <span className={styles.footerHint}>
               {autoCheckin
-                ? '每日自动签到已开启，按北京时间每日执行，今日待签到账号会立即签到'
+                ? '每日自动签到已自动保存；模型与高级设置修改后需点击保存'
                 : advancedDirty && !modelsDirty
                   ? '高级设置保存后生效'
                   : models.length > 0
@@ -1159,6 +1159,11 @@ export function PluginProviderDialog({
               <Button
                 variant="primary"
                 disabled={busy !== null || !dirty}
+                title={
+                  busy === null && !dirty
+                    ? '没有未保存的修改；每日自动签到切换后会自动保存'
+                    : undefined
+                }
                 onClick={() => void handleSave()}
               >
                 {busy === 'save' ? (
