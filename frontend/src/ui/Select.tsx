@@ -6,7 +6,7 @@ import styles from './Select.module.css'
 export interface SelectOption {
   value: string
   label: string
-  /** 选项次要说明（如 User-Agent）。仅在下拉选项中展示，触发器仍只显示 label。 */
+  /** 选项次要说明（如 User-Agent）。在下拉选项中与名称左右同行展示，触发器仍只显示 label。 */
   description?: string
   disabled?: boolean
 }
@@ -64,7 +64,9 @@ export function Select({
         aria-label={label}
         title={selectedLabel}
       >
-        <SelectPrimitive.Value className={styles.value} placeholder={placeholder} />
+        <SelectPrimitive.Value className={styles.value} placeholder={placeholder}>
+          {selectedLabel}
+        </SelectPrimitive.Value>
         <SelectPrimitive.Icon className={styles.icon}>
           {loading ? (
             <LoaderCircle size={15} className={styles.spin} aria-hidden="true" />
@@ -94,12 +96,14 @@ export function Select({
                     value={option.value}
                     textValue={option.label}
                     disabled={option.disabled}
-                    className={cx(styles.item, option.description && styles.itemWithDescription)}
+                    className={styles.item}
                   >
                     <SelectPrimitive.ItemText className={styles.itemText}>
                       <span className={styles.itemLabel}>{option.label}</span>
                       {option.description ? (
-                        <span className={styles.itemDescription}>{option.description}</span>
+                        <span className={styles.itemDescription} title={option.description}>
+                          {option.description}
+                        </span>
                       ) : null}
                     </SelectPrimitive.ItemText>
                     <SelectPrimitive.ItemIndicator className={styles.indicator}>

@@ -131,23 +131,16 @@
     box-shadow 0.14s ease;
 }
 
-.itemWithDescription {
-  height: auto;
-  min-height: 48px;
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-
 .itemText {
   display: flex;
   flex: 1;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 10px;
   min-width: 0;
 }
 
 .itemLabel {
-  display: block;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -155,18 +148,16 @@
 }
 
 .itemDescription {
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
   color: var(--ax-text-color-secondary);
   font-family: var(--ax-font-family-mono);
   font-size: var(--ax-font-size-extra-caption);
   font-weight: 400;
   line-height: 1.4;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.value .itemDescription {
-  display: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .item:hover:not([data-state='checked']):not([data-disabled]),
