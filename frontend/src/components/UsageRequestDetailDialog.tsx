@@ -324,7 +324,7 @@ export function UsageRequestDetailDialog({
                   </dd>
                 </div>
                 <div className={styles.infoItem}>
-                  <dt>账号</dt>
+                  <dt>账号 / 密钥</dt>
                   <dd
                     className={record.account ? undefined : styles.infoMuted}
                     title={record.account ?? undefined}
