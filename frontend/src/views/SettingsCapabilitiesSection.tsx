@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import {
   fetchCapabilities,
   updateCapabilities,
@@ -19,6 +19,7 @@ import { Section, Segmented } from '@/components/SettingsControls'
 import { Toggle } from '@/components/Toggle'
 import { useToast } from '@/components/Toast'
 import { errorText } from '@/utils/errors'
+import viewStyles from './SettingsView.module.css'
 import styles from './SettingsCapabilitiesSection.module.css'
 
 interface Props {
@@ -149,12 +150,12 @@ function ModelPicker({
   }, [options])
 
   return (
-    <div className={styles.row}>
-      <div className={styles.label}>
+    <div className={viewStyles.row}>
+      <div className={viewStyles.label}>
         {label}
         <small>{hint}</small>
       </div>
-      <div className={styles.control}>
+      <div className={viewStyles.control}>
         <select
           className={styles.select}
           value={targetToSelect(value)}
@@ -338,17 +339,26 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
       badge="需保存"
     >
       {loading ? (
-        <div className={styles.stateText}>正在读取模型能力配置…</div>
+        <div className={viewStyles.row}>
+          <div className={viewStyles.label}>
+            读取模型能力配置
+            <small>正在读取本地网关的模型能力设置</small>
+          </div>
+        </div>
       ) : loadError ? (
-        <div className={styles.errorBox}>
-          <span>读取模型能力失败：{loadError}</span>
-          <button type="button" className={styles.smallBtn} onClick={() => void load()}>
-            重试
-          </button>
+        <div className={viewStyles.row}>
+          <div className={viewStyles.label}>
+            读取模型能力失败：{loadError}
+            <small>请确认本地网关服务正在运行</small>
+          </div>
+          <div className={viewStyles.control}>
+            <button type="button" className={viewStyles.actionBtn} onClick={() => void load()}>
+              重试
+            </button>
+          </div>
         </div>
       ) : draft ? (
         <>
-          <div className={styles.groupTitle}>图像</div>
           <ModelPicker
             label="识图模型"
             hint="文本模型收到图片时，先由识图模型描述图片；也可通过识图 MCP 工具主动调用"
@@ -370,14 +380,14 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
             options={models}
             onChange={(value) => patchDraft({ video: value })}
           />
-          <div className={styles.row}>
-            <div className={styles.label}>
+          <div className={viewStyles.row}>
+            <div className={viewStyles.label}>
               生图分辨率
               <small>Agent 未指定尺寸时使用；自动表示不额外传 size</small>
             </div>
-            <div className={styles.control}>
+            <div className={viewStyles.control}>
               <select
-                className={styles.selectSmall}
+                className={styles.selectCompact}
                 value={draft.imageResolution}
                 aria-label="生图分辨率"
                 onChange={(event) => patchDraft({ imageResolution: event.target.value })}
@@ -393,14 +403,14 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               </select>
             </div>
           </div>
-          <div className={styles.row}>
-            <div className={styles.label}>
+          <div className={viewStyles.row}>
+            <div className={viewStyles.label}>
               生图超时
               <small>单次生图请求的最长等待时间</small>
             </div>
-            <div className={styles.control}>
+            <div className={viewStyles.control}>
               <select
-                className={styles.selectSmall}
+                className={styles.selectCompact}
                 value={draft.imageTimeoutSecs}
                 aria-label="生图超时"
                 onChange={(event) =>
@@ -419,7 +429,6 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
             </div>
           </div>
 
-          <div className={styles.groupTitle}>语音</div>
           <ModelPicker
             label="语音转文字"
             hint="POST /v1/audio/transcriptions 的默认模型"
@@ -435,13 +444,12 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
             onChange={(value) => patchDraft({ textToSpeech: value })}
           />
 
-          <div className={styles.groupTitle}>联网搜索</div>
-          <div className={styles.row}>
-            <div className={styles.label}>
+          <div className={viewStyles.row}>
+            <div className={viewStyles.label}>
               优先顺序
               <small>同时配置代搜供应商与搜索 API 时先用哪一类，失败后自动回退</small>
             </div>
-            <div className={styles.control}>
+            <div className={viewStyles.control}>
               <Segmented
                 value={draft.search.prefer}
                 options={[
@@ -453,12 +461,12 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               />
             </div>
           </div>
-          <div className={styles.row}>
-            <div className={styles.label}>
+          <div className={viewStyles.row}>
+            <div className={viewStyles.label}>
               代搜供应商
               <small>选择带 web_search 能力模型的自定义供应商，由它替不能搜索的模型执行搜索</small>
             </div>
-            <div className={styles.control}>
+            <div className={viewStyles.control}>
               <select
                 className={styles.select}
                 value={providerChoiceToSelect(draft.search.provider)}
@@ -483,150 +491,171 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               </select>
             </div>
           </div>
-          <div className={styles.apiHeader}>
-            <div>
-              <strong>搜索 API</strong>
+          <div className={viewStyles.row}>
+            <div className={viewStyles.label}>
+              搜索 API
               <small>按列表顺序回退；一个 API 可填多个 Key（逗号分隔），失败时尝试下一个 Key</small>
             </div>
-            <button type="button" className={styles.smallBtn} onClick={addApi}>
-              <Plus size={12} strokeWidth={2} aria-hidden="true" />
-              添加搜索 API
-            </button>
+            <div className={viewStyles.control}>
+              <button type="button" className={viewStyles.actionBtn} onClick={addApi}>
+                <Plus size={13} strokeWidth={1.9} aria-hidden="true" />
+                添加搜索 API
+              </button>
+            </div>
           </div>
           {draft.search.apis.length === 0 ? (
-            <div className={styles.emptyText}>尚未配置搜索 API；可添加 Tavily、Brave、Exa 或 SearXNG。</div>
-          ) : (
-            <div className={styles.apiList}>
-              {draft.search.apis.map((api, index) => {
-                const meta = API_KINDS.find((item) => item.value === api.kind) ?? API_KINDS[0]!
-                return (
-                  <div key={`${api.id}-${index}`} className={styles.apiCard}>
-                    <div className={styles.apiHead}>
-                      <div className={styles.apiOrder}>
-                        <button
-                          type="button"
-                          className={styles.iconBtn}
-                          aria-label="上移搜索 API"
-                          disabled={index === 0}
-                          onClick={() => moveApi(index, -1)}
-                        >
-                          <ArrowUp size={13} strokeWidth={1.8} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.iconBtn}
-                          aria-label="下移搜索 API"
-                          disabled={index === draft.search.apis.length - 1}
-                          onClick={() => moveApi(index, 1)}
-                        >
-                          <ArrowDown size={13} strokeWidth={1.8} aria-hidden="true" />
-                        </button>
-                        <select
-                          className={styles.selectSmall}
-                          value={api.kind}
-                          aria-label="搜索 API 类型"
-                          onChange={(event) => {
-                            const kind = event.target.value as SearchApiKind
-                            const info = API_KINDS.find((item) => item.value === kind)
-                            updateApi(index, {
-                              kind,
-                              name:
-                                !api.name || API_KINDS.some((item) => item.defaultName === api.name)
-                                  ? (info?.defaultName ?? api.name)
-                                  : api.name,
-                            })
-                          }}
-                        >
-                          {API_KINDS.map((item) => (
-                            <option key={item.value} value={item.value}>
-                              {item.label}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          className={styles.input}
-                          value={api.name}
-                          aria-label="搜索 API 名称"
-                          placeholder={meta.defaultName}
-                          onChange={(event) => updateApi(index, { name: event.target.value })}
-                        />
-                      </div>
-                      <div className={styles.apiActions}>
-                        <Toggle
-                          checked={api.enabled}
-                          onChange={() => updateApi(index, { enabled: !api.enabled })}
-                          label={`启用 ${api.name || meta.label}`}
-                        />
-                        <button
-                          type="button"
-                          className={`${styles.iconBtn} ${styles.dangerIcon}`}
-                          aria-label="删除搜索 API"
-                          onClick={() => removeApi(index)}
-                        >
-                          <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                    <input
-                      className={styles.input}
-                      value={api.baseUrl}
-                      aria-label="搜索 API 地址"
-                      placeholder={meta.placeholder}
-                      spellCheck={false}
-                      onChange={(event) => updateApi(index, { baseUrl: event.target.value })}
-                    />
-                    <div className={styles.keyRow}>
-                      {api.apiKeyCount > 0 && !api.clearApiKeys ? (
-                        <span className={styles.keySaved}>
-                          已保存 {api.apiKeyCount} 个 Key：{api.apiKeyPreviews.join('、')}
-                        </span>
-                      ) : (
-                        <span className={styles.keySaved}>尚未保存 API Key</span>
-                      )}
-                      {api.apiKeyCount > 0 && !api.clearApiKeys ? (
-                        <button
-                          type="button"
-                          className={styles.linkBtn}
-                          onClick={() => updateApi(index, { clearApiKeys: true, newKeys: '' })}
-                        >
-                          清除已保存密钥
-                        </button>
-                      ) : null}
-                      {api.clearApiKeys ? (
-                        <button
-                          type="button"
-                          className={styles.linkBtn}
-                          onClick={() => updateApi(index, { clearApiKeys: false })}
-                        >
-                          撤销清除
-                        </button>
-                      ) : null}
-                    </div>
-                    <input
-                      className={styles.input}
-                      type="password"
-                      value={api.newKeys}
-                      aria-label={`${meta.label} API Key`}
-                      placeholder={
-                        api.clearApiKeys || api.apiKeyCount === 0
-                          ? 'API Key，多个用逗号分隔'
-                          : '输入新 API Key 以替换已保存密钥，留空保持不变'
-                      }
-                      autoComplete="off"
-                      spellCheck={false}
-                      onChange={(event) => updateApi(index, { newKeys: event.target.value })}
-                    />
-                  </div>
-                )
-              })}
+            <div className={viewStyles.row}>
+              <div className={viewStyles.label}>
+                尚未配置搜索 API
+                <small>可添加 Tavily、Brave、Exa 或 SearXNG；不配置时仅使用模型自带搜索</small>
+              </div>
             </div>
+          ) : (
+            draft.search.apis.map((api, index) => {
+              const meta = API_KINDS.find((item) => item.value === api.kind) ?? API_KINDS[0]!
+              return (
+                <div key={`${api.id}-${index}`} className={styles.apiBlock}>
+                  <div className={styles.apiHead}>
+                    <div className={viewStyles.label}>
+                      搜索 API {index + 1}
+                      <small>
+                        {meta.label} · {api.enabled ? '已启用' : '已停用'}
+                      </small>
+                    </div>
+                    <div className={viewStyles.control}>
+                      <button
+                        type="button"
+                        className={`${viewStyles.actionBtn} ${styles.iconBtn}`}
+                        aria-label="上移搜索 API"
+                        disabled={index === 0}
+                        onClick={() => moveApi(index, -1)}
+                      >
+                        <ArrowUp size={13} strokeWidth={1.8} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className={`${viewStyles.actionBtn} ${styles.iconBtn}`}
+                        aria-label="下移搜索 API"
+                        disabled={index === draft.search.apis.length - 1}
+                        onClick={() => moveApi(index, 1)}
+                      >
+                        <ArrowDown size={13} strokeWidth={1.8} aria-hidden="true" />
+                      </button>
+                      <Toggle
+                        checked={api.enabled}
+                        onChange={() => updateApi(index, { enabled: !api.enabled })}
+                        label={`启用 ${api.name || meta.label}`}
+                      />
+                      <button
+                        type="button"
+                        className={`${viewStyles.actionBtn} ${viewStyles.dangerBtn} ${styles.iconBtn}`}
+                        aria-label="删除搜索 API"
+                        onClick={() => removeApi(index)}
+                      >
+                        <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className={styles.apiFields}>
+                    <label className={styles.field}>
+                      <span className={styles.fieldLabel}>类型</span>
+                      <select
+                        className={styles.select}
+                        value={api.kind}
+                        aria-label="搜索 API 类型"
+                        onChange={(event) => {
+                          const kind = event.target.value as SearchApiKind
+                          const info = API_KINDS.find((item) => item.value === kind)
+                          updateApi(index, {
+                            kind,
+                            name:
+                              !api.name || API_KINDS.some((item) => item.defaultName === api.name)
+                                ? (info?.defaultName ?? api.name)
+                                : api.name,
+                          })
+                        }}
+                      >
+                        {API_KINDS.map((item) => (
+                          <option key={item.value} value={item.value}>
+                            {item.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className={styles.field}>
+                      <span className={styles.fieldLabel}>名称</span>
+                      <input
+                        className={styles.input}
+                        value={api.name}
+                        aria-label="搜索 API 名称"
+                        placeholder={meta.defaultName}
+                        onChange={(event) => updateApi(index, { name: event.target.value })}
+                      />
+                    </label>
+                    <label className={`${styles.field} ${styles.fieldFull}`}>
+                      <span className={styles.fieldLabel}>API 地址</span>
+                      <input
+                        className={`${styles.input} ${styles.mono}`}
+                        value={api.baseUrl}
+                        aria-label="搜索 API 地址"
+                        placeholder={meta.placeholder}
+                        spellCheck={false}
+                        onChange={(event) => updateApi(index, { baseUrl: event.target.value })}
+                      />
+                    </label>
+                    <div className={`${styles.field} ${styles.fieldFull}`}>
+                      <span className={styles.fieldLabel}>API Key</span>
+                      <input
+                        className={`${styles.input} ${styles.mono}`}
+                        type="password"
+                        value={api.newKeys}
+                        aria-label={`${meta.label} API Key`}
+                        placeholder={
+                          api.clearApiKeys || api.apiKeyCount === 0
+                            ? 'API Key，多个用逗号分隔'
+                            : '输入新 API Key 以替换已保存密钥，留空保持不变'
+                        }
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(event) => updateApi(index, { newKeys: event.target.value })}
+                      />
+                      <div className={styles.keyRow}>
+                        {api.apiKeyCount > 0 && !api.clearApiKeys ? (
+                          <span>已保存 {api.apiKeyCount} 个 Key：{api.apiKeyPreviews.join('、')}</span>
+                        ) : (
+                          <span>尚未保存 API Key</span>
+                        )}
+                        {api.apiKeyCount > 0 && !api.clearApiKeys ? (
+                          <button
+                            type="button"
+                            className={styles.linkBtn}
+                            onClick={() => updateApi(index, { clearApiKeys: true, newKeys: '' })}
+                          >
+                            清除已保存密钥
+                          </button>
+                        ) : null}
+                        {api.clearApiKeys ? (
+                          <button
+                            type="button"
+                            className={styles.linkBtn}
+                            onClick={() => updateApi(index, { clearApiKeys: false })}
+                          >
+                            撤销清除
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )
+            })
           )}
-          <div className={styles.row}>
-            <div className={styles.label}>
+          <div className={viewStyles.row}>
+            <div className={viewStyles.label}>
               自带联网搜索的模型
               <small>控制联网搜索接口与 MCP 是否调用供应商模型自带搜索；仅用搜索 API 时不调用供应商原生搜索</small>
             </div>
-            <div className={styles.control}>
+            <div className={viewStyles.control}>
               <Segmented
                 value={draft.search.nativeModels}
                 options={[
@@ -638,14 +667,14 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               />
             </div>
           </div>
-          <div className={styles.row}>
-            <div className={styles.label}>
+          <div className={viewStyles.row}>
+            <div className={viewStyles.label}>
               每次搜索结果条数
               <small>客户端未指定条数时使用，范围 1–20</small>
             </div>
-            <div className={styles.control}>
+            <div className={viewStyles.control}>
               <select
-                className={styles.selectSmall}
+                className={styles.selectCompact}
                 value={draft.search.resultCount}
                 aria-label="每次搜索结果条数"
                 onChange={(event) =>
@@ -661,34 +690,39 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
             </div>
           </div>
 
-          <div className={styles.groupTitle}>MCP 服务器</div>
-          <p className={styles.mcpHint}>
-            供 Claude Code、Codex、Cursor 等 Agent 作为 Streamable HTTP MCP 接入；请求需携带网关 API Key。
-          </p>
+          <div className={viewStyles.row}>
+            <div className={viewStyles.label}>
+              MCP 服务器
+              <small>供 Claude Code、Codex、Cursor 等 Agent 作为 Streamable HTTP MCP 接入；请求需携带网关 API Key</small>
+            </div>
+          </div>
           {[
             { label: '识图 MCP', url: `${mcpBase}/vision` },
             { label: '生图 / 视频 MCP', url: `${mcpBase}/image` },
             { label: '联网搜索 MCP', url: `${mcpBase}/web-search` },
           ].map((item) => (
-            <div key={item.url} className={styles.mcpRow}>
-              <div className={styles.label}>
+            <div key={item.url} className={viewStyles.row}>
+              <div className={viewStyles.label}>
                 {item.label}
                 <small className={styles.mcpUrl}>{item.url}</small>
               </div>
-              <div className={styles.control}>
+              <div className={viewStyles.control}>
                 <CopyButton value={item.url} label="复制地址" />
               </div>
             </div>
           ))}
 
-          <div className={styles.footer}>
-            <span className={styles.footerHint}>
-              {dirty ? '有未保存的修改' : '所有修改已保存'}
-            </span>
-            <div className={styles.footerActions}>
+          <div className={viewStyles.row}>
+            <div className={viewStyles.label}>
+              保存模型能力
+              <small>
+                {dirty ? '有未保存的修改，保存后立即生效' : '所有修改已保存，保存后立即生效'}
+              </small>
+            </div>
+            <div className={viewStyles.control}>
               <button
                 type="button"
-                className={styles.smallBtn}
+                className={viewStyles.actionBtn}
                 disabled={!dirty || saving}
                 onClick={reset}
               >
@@ -696,11 +730,10 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               </button>
               <button
                 type="button"
-                className={styles.saveBtn}
+                className={viewStyles.actionBtn}
                 disabled={!dirty || saving}
                 onClick={() => void handleSave()}
               >
-                <Save size={13} strokeWidth={1.9} aria-hidden="true" />
                 {saving ? '保存中…' : '保存模型能力'}
               </button>
             </div>
