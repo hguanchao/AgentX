@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ShieldCheck, TriangleAlert, X } from 'lucide-react'
+import { ShieldCheck, X } from 'lucide-react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { fetchUsageRequestDetail, type UsageRecord, type UsageRequestDiagnostics } from '@/api/client'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
@@ -447,17 +447,9 @@ export function UsageRequestDetailDialog({
                                 ? '流式响应预览（原始 SSE）'
                                 : '上游响应体'}
                           </span>
-                          <span className={styles.diagBodyMetaEnd}>
-                            {responseError ? (
-                              <span className={styles.diagErrorTag}>
-                                <TriangleAlert size={11} strokeWidth={2} aria-hidden="true" />
-                                请求失败
-                              </span>
-                            ) : null}
-                            {bodyTruncated ? (
-                              <span className={styles.diagTruncated}>仅显示前 8KB</span>
-                            ) : null}
-                          </span>
+                          {bodyTruncated ? (
+                            <span className={styles.diagTruncated}>仅显示前 8KB</span>
+                          ) : null}
                         </div>
                         <pre
                           className={
