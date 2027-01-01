@@ -14,7 +14,7 @@ use std::time::Duration;
 use agentx_config::{AppConfig, ModelSettings, ProviderConfig, MODEL_REASONING_EFFORTS};
 use agentx_core::Protocol;
 use agentx_plugins::provider::{
-    model_protocol, npm_base, HostMessage, PluginProtocol, ProviderAccountView, ProviderCatalog,
+    model_protocol, npm_base, HostMessage, PluginProtocol, ProviderCatalog,
     ProviderHost, ProviderModelSettings, ProviderModelView, ProviderView,
 };
 use axum::body::{Body, Bytes};
@@ -887,6 +887,7 @@ impl Drop for HostBodyStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use agentx_plugins::provider::ProviderAccountView;
 
     #[test]
     fn workbuddy_media_models_get_expected_capabilities() {

@@ -70,7 +70,7 @@ pub fn model_protocol(model: &ProviderModelView) -> Option<PluginProtocol> {
 }
 
 /// A provider option (`auth.options`) switch declared by a plugin.
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderOptionView {
     pub key: String,
@@ -194,7 +194,7 @@ impl ProviderModelSettings {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderView {
     pub id: String,
@@ -229,7 +229,7 @@ pub struct ProviderView {
     pub client_identity: agentx_core::ClientIdentity,
 }
 
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderMethodView {
     pub index: usize,
@@ -250,7 +250,7 @@ pub struct ProviderAccountLapse {
     pub message: String,
 }
 
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderAccountView {
     pub key: String,
@@ -267,7 +267,7 @@ pub struct ProviderAccountView {
     pub lapsed: Option<ProviderAccountLapse>,
 }
 
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderModelView {
     pub id: String,
@@ -307,6 +307,9 @@ pub struct ProviderCatalog {
     pub runtime: Option<String>,
     pub providers: Vec<ProviderView>,
     pub load_errors: Vec<ProviderLoadError>,
+    /// 后台正在准备宿主或刷新列表；已有缓存目录时可先展示缓存内容。
+    #[serde(default)]
+    pub refreshing: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

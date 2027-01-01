@@ -70,7 +70,7 @@ async fn refresh_provider_plugins(
     let catalog = if let Some(provider_id) = provider {
         if !manager.is_current(state.inner.plugins.config_dir()) {
             manager
-                .sync(state.inner.plugins.config_dir(), &state.inner.http)
+                .restart(state.inner.plugins.config_dir(), &state.inner.http)
                 .await
         } else {
             manager.refresh_provider(&provider_id).await

@@ -314,21 +314,23 @@ impl ProviderManager {
     pub fn new(config_dir: PathBuf) -> Self {
         let prefs_path = config_dir.join("plugins").join("provider-prefs.json");
         let prefs = load_prefs(&prefs_path);
-        Self {
+        let catalog = load_catalog_cache(&config_dir);
+        let manager = Self {
             inner: Arc::new(ProviderInner {
                 config_dir,
                 prefs_path,
                 prefs: StdMutex::new(prefs),
                 host: StdMutex::new(None),
-                catalog: RwLock::new(ProviderCatalog {
-                    state: "unloaded".into(),
-                    ..Default::default()
-                }),
+                catalog: RwLock::new(catalog),
                 signins: StdMutex::new(HashMap::new()),
                 sync_lock: tokio::sync::Mutex::new(()),
                 syncing: AtomicBool::new(false),
             }),
+        };
+        if !manager.catalog().providers.is_empty() {
+            manager.refresh_catalog_preferences();
         }
+        manager
     }
 
     fn prefs_snapshot(&self) -> ProviderPrefs {
@@ -479,8 +481,14 @@ impl ProviderManager {
                 .catalog
                 .write()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            catalog.state = "starting".into();
             catalog.error = None;
+            if catalog.state == "ready" && !catalog.providers.is_empty() {
+                // Serve the cached catalog immediately and let the host warm up behind it.
+                catalog.refreshing = true;
+            } else {
+                catalog.state = "starting".into();
+                catalog.refreshing = false;
+            }
         }
         let manager = self.clone();
         let config_dir = config_dir.to_path_buf();
@@ -491,9 +499,21 @@ impl ProviderManager {
         });
     }
 
-    /// (Re)loads the host with the built-in subscription provider adapters and
-    /// lists their providers and models.
+    /// (Re)loads the host with the built-in subscription provider adapters.
+    ///
+    /// When a cached catalog exists on disk, only the Node host is started
+    /// (about one second); the cached providers and models stay visible instead
+    /// of waiting for slow vendor model listings on every launch.
     pub async fn sync(&self, config_dir: &Path, client: &reqwest::Client) -> ProviderCatalog {
+        self.sync_inner(config_dir, client, false).await
+    }
+
+    async fn sync_inner(
+        &self,
+        config_dir: &Path,
+        client: &reqwest::Client,
+        force_list: bool,
+    ) -> ProviderCatalog {
         let _guard = self.inner.sync_lock.lock().await;
         let entries = match provider_entries(config_dir) {
             Ok(entries) => entries,
@@ -515,6 +535,13 @@ impl ProviderManager {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(state) = host.as_ref() {
                 if state.signature == signature && state.host.is_alive() {
+                    let mut catalog = self
+                        .inner
+                        .catalog
+                        .write()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    catalog.refreshing = false;
+                    drop(catalog);
                     return self.catalog();
                 }
             }
@@ -539,29 +566,79 @@ impl ProviderManager {
         if entries.is_empty() {
             self.set_catalog(ProviderCatalog {
                 state: "ready".into(),
+                runtime: Some(format!("Node {}", node::NODE_VERSION)),
                 ..Default::default()
             });
+            self.save_catalog_cache();
             return self.catalog();
         }
-        {
+        let keep_cached = {
             let mut catalog = self
                 .inner
                 .catalog
                 .write()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            catalog.state = "starting".into();
             catalog.error = None;
-        }
-        match self.start_host(&entries, &signature, client).await {
-            Ok((state, catalog)) => {
+            if catalog.state == "ready" && !catalog.providers.is_empty() {
+                catalog.refreshing = true;
+                true
+            } else {
+                catalog.state = "starting".into();
+                catalog.refreshing = false;
+                false
+            }
+        };
+        match self.spawn_host(&entries, &signature, client).await {
+            Ok((state, load_errors)) => {
+                let host = state.host.clone();
                 *self
                     .inner
                     .host
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(state);
-                self.set_catalog(catalog);
-                // Accounts read from the sign-in file on start may renew
-                // their tokens lazily on the first request; nothing else to do.
+                let runtime = Some(format!("Node {}", node::NODE_VERSION));
+                // A cached launch only starts the host: model listings can wait
+                // for slow vendor endpoints and are refreshed explicitly.
+                if keep_cached && !force_list {
+                    let mut catalog = self.catalog();
+                    catalog.state = "ready".into();
+                    catalog.error = None;
+                    catalog.refreshing = false;
+                    catalog.runtime = runtime;
+                    catalog.load_errors = load_errors;
+                    self.set_catalog(catalog);
+                    self.save_catalog_cache();
+                    return self.catalog();
+                }
+                match self.list_provider_views(&host).await {
+                    Ok(providers) => {
+                        self.set_catalog(ProviderCatalog {
+                            state: "ready".into(),
+                            error: None,
+                            runtime,
+                            providers,
+                            load_errors,
+                            refreshing: false,
+                        });
+                        self.save_catalog_cache();
+                    }
+                    Err(err) => {
+                        let old = self
+                            .inner
+                            .host
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .take();
+                        if let Some(old) = old {
+                            old.host.stop().await;
+                        }
+                        self.set_catalog(ProviderCatalog {
+                            state: "error".into(),
+                            error: Some(err),
+                            ..Default::default()
+                        });
+                    }
+                }
             }
             Err(err) => {
                 self.set_catalog(ProviderCatalog {
@@ -582,12 +659,41 @@ impl ProviderManager {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = catalog;
     }
 
-    async fn start_host(
+    fn save_catalog_cache(&self) {
+        let catalog = self.catalog();
+        if catalog.state != "ready" {
+            return;
+        }
+        let cache = CatalogCache {
+            signature: builtin_signature(&self.inner.config_dir),
+            runtime: catalog.runtime.clone(),
+            providers: catalog.providers,
+        };
+        let path = cache_path(&self.inner.config_dir);
+        if let Some(parent) = path.parent() {
+            if let Err(err) = fs::create_dir_all(parent) {
+                tracing::warn!(target: "agentx_plugins::provider", "创建订阅供应商缓存目录失败：{err}");
+                return;
+            }
+        }
+        let raw = match serde_json::to_vec(&cache) {
+            Ok(raw) => raw,
+            Err(err) => {
+                tracing::warn!(target: "agentx_plugins::provider", "序列化订阅供应商缓存失败：{err}");
+                return;
+            }
+        };
+        if let Err(err) = fs::write(&path, raw) {
+            tracing::warn!(target: "agentx_plugins::provider", "写入订阅供应商缓存失败：{err}");
+        }
+    }
+
+    async fn spawn_host(
         &self,
         entries: &[ProviderEntry],
         signature: &str,
         client: &reqwest::Client,
-    ) -> Result<(HostState, ProviderCatalog), String> {
+    ) -> Result<(HostState, Vec<ProviderLoadError>), String> {
         let config_dir = &self.inner.config_dir;
         let node_bin = node::ensure_node(config_dir, client).await?;
         let host_dir = prepare_host_dir(config_dir)?;
@@ -648,16 +754,20 @@ impl ProviderManager {
             }
         };
         let load_errors = parse_load_errors(&init);
-        let list = match host
+        Ok((
+            HostState {
+                host: Arc::new(host),
+                signature: signature.to_string(),
+            },
+            load_errors,
+        ))
+    }
+
+    async fn list_provider_views(&self, host: &ProviderHost) -> Result<Vec<ProviderView>, String> {
+        let list = host
             .call("providers", json!({}), Duration::from_secs(120))
             .await
-        {
-            Ok(value) => value,
-            Err(err) => {
-                host.stop().await;
-                return Err(format!("读取插件供应商失败：{err}"));
-            }
-        };
+            .map_err(|err| format!("读取插件供应商失败：{err}"))?;
         let mut providers = parse_providers(&list);
         providers.retain(|provider| BUILTIN_PROVIDER_IDS.contains(&provider.id.as_str()));
         self.apply_preferences(&mut providers);
@@ -665,20 +775,7 @@ impl ProviderManager {
         // provider the host listed twice keeps the first entry.
         let mut seen = std::collections::HashSet::new();
         providers.retain(|provider| !provider.id.is_empty() && seen.insert(provider.id.clone()));
-        let catalog = ProviderCatalog {
-            state: "ready".into(),
-            error: None,
-            runtime: Some(format!("Node {}", node::NODE_VERSION)),
-            providers,
-            load_errors,
-        };
-        Ok((
-            HostState {
-                host: Arc::new(host),
-                signature: signature.to_string(),
-            },
-            catalog,
-        ))
+        Ok(providers)
     }
 
     /// The running host, for the gateway bridge.
@@ -725,6 +822,8 @@ impl ProviderManager {
         let mut providers = parse_providers(&list);
         providers.retain(|provider| BUILTIN_PROVIDER_IDS.contains(&provider.id.as_str()));
         self.apply_preferences(&mut providers);
+        let mut seen = std::collections::HashSet::new();
+        providers.retain(|provider| !provider.id.is_empty() && seen.insert(provider.id.clone()));
         let mut catalog = self
             .inner
             .catalog
@@ -733,6 +832,9 @@ impl ProviderManager {
         catalog.providers = providers;
         catalog.state = "ready".into();
         catalog.error = None;
+        catalog.refreshing = false;
+        drop(catalog);
+        self.save_catalog_cache();
         Ok(())
     }
 
@@ -1526,7 +1628,7 @@ impl ProviderManager {
                 old.host.stop().await;
             }
         }
-        self.sync(config_dir, client).await
+        self.sync_inner(config_dir, client, true).await
     }
 }
 
@@ -1610,6 +1712,73 @@ fn entries_signature(entries: &[ProviderEntry]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct CatalogCache {
+    #[serde(default)]
+    signature: String,
+    #[serde(default)]
+    runtime: Option<String>,
+    #[serde(default)]
+    providers: Vec<ProviderView>,
+}
+
+fn cache_path(config_dir: &Path) -> PathBuf {
+    config_dir
+        .join("plugins")
+        .join("provider-catalog-cache.json")
+}
+
+fn builtin_signature(config_dir: &Path) -> String {
+    let host_dir = config_dir.join("plugins").join("provider-host");
+    let entries: Vec<ProviderEntry> = builtin_packages()
+        .into_iter()
+        .map(|package| ProviderEntry {
+            spec: package.spec.to_string(),
+            target: host_dir.join("builtin").join(package.folder),
+            options: None,
+        })
+        .collect();
+    entries_signature(&entries)
+}
+
+fn load_catalog_cache(config_dir: &Path) -> ProviderCatalog {
+    let raw = match fs::read_to_string(cache_path(config_dir)) {
+        Ok(raw) => raw,
+        Err(_) => {
+            return ProviderCatalog {
+                state: "unloaded".into(),
+                ..Default::default()
+            };
+        }
+    };
+    let cache: CatalogCache = match serde_json::from_str(&raw) {
+        Ok(cache) => cache,
+        Err(err) => {
+            tracing::warn!(target: "agentx_plugins::provider", "忽略损坏的订阅供应商缓存：{err}");
+            return ProviderCatalog {
+                state: "unloaded".into(),
+                ..Default::default()
+            };
+        }
+    };
+    if cache.signature != builtin_signature(config_dir) || cache.providers.is_empty() {
+        return ProviderCatalog {
+            state: "unloaded".into(),
+            ..Default::default()
+        };
+    }
+    ProviderCatalog {
+        state: "ready".into(),
+        error: None,
+        runtime: cache
+            .runtime
+            .or_else(|| Some(format!("Node {}", node::NODE_VERSION))),
+        providers: cache.providers,
+        load_errors: Vec::new(),
+        refreshing: false,
+    }
 }
 
 fn clean_advanced_headers(
@@ -1839,6 +2008,36 @@ mod tests {
         let mut changed = entry.clone();
         changed.options = Some(json!({"k": true}));
         assert_ne!(first, entries_signature(&[changed]));
+    }
+
+    #[test]
+    fn catalog_cache_restores_ready_catalog_on_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = ProviderManager::new(dir.path().to_path_buf());
+        let listing = json!([{
+            "id": "workbuddy-ai",
+            "name": "WorkBuddy AI",
+            "signedIn": true,
+            "accounts": [{ "key": "workbuddy-ai", "type": "oauth" }],
+            "models": [{ "id": "hy-image-3.5", "name": "HY-Image-3.5" }]
+        }]);
+        let providers = parse_providers(&listing);
+        manager.set_catalog(ProviderCatalog {
+            state: "ready".into(),
+            runtime: Some("Node test".into()),
+            providers,
+            ..Default::default()
+        });
+        manager.save_catalog_cache();
+        assert!(cache_path(dir.path()).exists());
+
+        let reloaded = ProviderManager::new(dir.path().to_path_buf());
+        let catalog = reloaded.catalog();
+        assert_eq!(catalog.state, "ready");
+        assert_eq!(catalog.providers.len(), 1);
+        assert_eq!(catalog.providers[0].id, "workbuddy-ai");
+        assert_eq!(catalog.providers[0].models[0].id, "hy-image-3.5");
+        assert!(!catalog.refreshing);
     }
 
     #[test]

@@ -161,6 +161,8 @@ export interface PluginProvidersCatalog {
   runtime: string | null
   providers: PluginProviderInfo[]
   loadErrors: PluginProviderLoadError[]
+  /** 后台正在预热宿主；有缓存时会先展示已缓存的供应商列表 */
+  refreshing?: boolean
 }
 
 export interface PluginSignInAuthorize {

@@ -90,13 +90,14 @@ export function PluginProvidersSection({
   }, [load, refreshToken])
 
   const state = catalog?.state ?? 'unloaded'
+  const warming = Boolean(catalog?.refreshing)
   useEffect(() => {
-    if (state !== 'starting' && state !== 'unloaded') return
+    if (state !== 'starting' && state !== 'unloaded' && !warming) return
     const timer = window.setInterval(() => {
       void load(true)
     }, 1200)
     return () => window.clearInterval(timer)
-  }, [state, load])
+  }, [state, warming, load])
 
   const providers = catalog?.providers ?? []
   // 已登录的订阅供应商统一在上方供应商列表中管理账号、模型与启停，这里只保留尚未登录的登录入口。
@@ -242,12 +243,12 @@ export function PluginProvidersSection({
             type="button"
              variant="secondary" size="xs"
             onClick={() => void handleRefreshAll()}
-            disabled={refreshing !== null || state === 'starting'}
+            disabled={refreshing !== null || warming || state === 'starting'}
           >
             <RefreshCw
               size={12}
               strokeWidth={1.9}
-              className={refreshing === 'all' ? styles.spin : undefined}
+              className={refreshing === 'all' || warming ? styles.spin : undefined}
               aria-hidden="true"
             />
             刷新
@@ -272,10 +273,10 @@ export function PluginProvidersSection({
             重试
           </Button>
         </div>
-      ) : state === 'starting' || state === 'unloaded' ? (
+      ) : (state === 'starting' || state === 'unloaded') && providers.length === 0 ? (
         <div className={styles.loadingBox}>
           <LoaderCircle size={15} className={styles.spin} aria-hidden="true" />
-          <span>正在加载订阅供应商…首次运行需要准备 Node 运行时，请稍候</span>
+          <span>正在加载订阅供应商，请稍候</span>
         </div>
       ) : state === 'error' ? (
         <div className={styles.errorBox} role="alert">
@@ -286,7 +287,7 @@ export function PluginProvidersSection({
               type="button"
                variant="secondary" size="xs"
               onClick={() => void handleRefreshAll()}
-              disabled={refreshing !== null}
+              disabled={refreshing !== null || warming}
             >
               {refreshing === 'all' ? (
                 <LoaderCircle size={12} className={styles.spin} aria-hidden="true" />
