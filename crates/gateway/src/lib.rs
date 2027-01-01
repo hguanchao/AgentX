@@ -280,16 +280,20 @@ impl AppState {
         };
         let scheduler = state.clone();
         tokio::spawn(async move {
-            let mut wait = Duration::from_secs(120);
+            let mut wait = Duration::from_secs(15);
             loop {
                 tokio::time::sleep(wait).await;
-                scheduler
+                let ran = scheduler
                     .inner
                     .plugins
                     .providers()
                     .run_auto_checkins()
                     .await;
-                wait = Duration::from_secs(30 * 60);
+                wait = if ran {
+                    Duration::from_secs(30 * 60)
+                } else {
+                    Duration::from_secs(15)
+                };
             }
         });
         Ok(state)

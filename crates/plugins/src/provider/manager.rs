@@ -1349,10 +1349,16 @@ impl ProviderManager {
     }
 
     /// Runs the daily check-in for every provider with auto check-in enabled.
-    pub async fn run_auto_checkins(&self) {
+    /// Returns false while the catalog or host is not ready, so the caller can
+    /// retry shortly instead of skipping a whole interval.
+    pub async fn run_auto_checkins(&self) -> bool {
         let catalog = self.catalog();
         if catalog.state != "ready" {
-            return;
+            return false;
+        }
+        if let Err(err) = self.host().await {
+            tracing::debug!(target: "agentx_plugins::provider", "自动签到等待宿主就绪：{err}");
+            return false;
         }
         let today = beijing_day(crate::now_ms() as u64);
         for provider in catalog.providers {
@@ -1379,6 +1385,7 @@ impl ProviderManager {
                 }
             }
         }
+        true
     }
 
     /// The next question a sign-in method asks before starting.

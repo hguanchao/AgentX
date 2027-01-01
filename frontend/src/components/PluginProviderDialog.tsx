@@ -291,14 +291,13 @@ export function PluginProviderDialog({
     models.length > 0 &&
     (selectedModels.size !== selectedModelsFromProvider.size ||
       [...selectedModels].some((id) => !selectedModelsFromProvider.has(id)))
-  const autoDirty = Boolean(provider?.autoCheckin) !== autoCheckin
   const advancedSnapshot = JSON.stringify({
     clientIdentity,
     headers: headersRows.map((row) => [row.name, row.value]),
     extraBodyText,
   })
   const advancedDirty = advancedInitial !== null && advancedSnapshot !== advancedInitial
-  const dirty = modelsDirty || autoDirty || advancedDirty
+  const dirty = modelsDirty || advancedDirty
   const pendingCheckinCount =
     provider?.accounts.filter((account) => !isCheckinDone(account.checkinRecord)).length ?? 0
 
@@ -412,8 +411,73 @@ export function PluginProviderDialog({
     })
   }
 
-  const handleAutoCheckinChange = () => {
-    setAutoCheckin((value) => !value)
+  const handleAutoCheckinChange = async () => {
+    if (busy || !provider) return
+    const nextValue = !autoCheckin
+    setAutoCheckin(nextValue)
+    setBusy('auto-checkin')
+    try {
+      const next = await setPluginProviderAutoCheckin(provider.id, nextValue)
+      onCatalog(next)
+    } catch (err) {
+      setAutoCheckin(!nextValue)
+      setBusy(null)
+      showToast(
+        'error',
+        `${nextValue ? '开启' : '关闭'} ${provider.name} 每日自动签到失败：${errorText(err)}`,
+      )
+      return
+    }
+    if (!nextValue) {
+      setBusy(null)
+      showToast('success', `已关闭 ${provider.name} 每日自动签到`)
+      return
+    }
+    if (pendingCheckinCount === 0) {
+      setBusy(null)
+      showToast(
+        'success',
+        provider.accounts.length > 0
+          ? `已开启 ${provider.name} 每日自动签到，今日已签到`
+          : `已开启 ${provider.name} 每日自动签到`,
+      )
+      return
+    }
+    try {
+      const next = await checkinPluginProvider(provider.id)
+      onCatalog(next)
+      const updated = next.providers.find((item) => item.id === provider.id)
+      const records = (updated?.accounts ?? [])
+        .map((account) => account.checkinRecord)
+        .filter((record): record is PluginProviderCheckinRecord => Boolean(record))
+      const failed = records.filter((record) => record.outcome === 'failed').length
+      const claimed = records.filter((record) => record.outcome === 'claimed').length
+      const done = records.filter((record) => record.outcome === 'done').length
+      const other = records.length - failed - claimed - done
+      if (failed > 0) {
+        showToast(
+          'error',
+          `已开启 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}，${failed} 个失败`,
+        )
+      } else {
+        showToast(
+          'success',
+          `已开启 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}`,
+        )
+      }
+      if (provider.usage) {
+        for (const account of updated?.accounts ?? []) {
+          void loadUsageForAccount(provider.id, account.key, usageRunRef.current)
+        }
+      }
+    } catch (err) {
+      showToast(
+        'error',
+        `已开启 ${provider.name} 每日自动签到，但今日签到失败：${errorText(err)}`,
+      )
+    } finally {
+      setBusy(null)
+    }
   }
 
   const handleRefreshModels = async () => {
@@ -554,11 +618,6 @@ export function PluginProviderDialog({
         latestProvider = latestCatalog.providers.find((item) => item.id === provider.id) ?? latestProvider
         onCatalog(latestCatalog)
       }
-      if (autoDirty) {
-        latestCatalog = await setPluginProviderAutoCheckin(provider.id, autoCheckin)
-        latestProvider = latestCatalog.providers.find((item) => item.id === provider.id) ?? latestProvider
-        onCatalog(latestCatalog)
-      }
       if (advancedPayload) {
         latestCatalog = await updatePluginProviderAdvanced(provider.id, advancedPayload)
         latestProvider = latestCatalog.providers.find((item) => item.id === provider.id) ?? latestProvider
@@ -653,7 +712,8 @@ export function PluginProviderDialog({
                       <span>每日自动签到</span>
                       <Switch
                         checked={autoCheckin}
-                        onChange={handleAutoCheckinChange}
+                        disabled={busy !== null}
+                        onChange={() => void handleAutoCheckinChange()}
                         label="每日自动签到"
                       />
                     </span>
@@ -1084,9 +1144,9 @@ export function PluginProviderDialog({
 
           <DialogFooter>
             <span className={styles.footerHint}>
-              {provider.autoCheckin && autoCheckin
-                ? '每日自动签到已开启，保存后按北京时间每日执行一次'
-                : advancedDirty && !modelsDirty && !autoDirty
+              {autoCheckin
+                ? '每日自动签到已开启，按北京时间每日执行，今日待签到账号会立即签到'
+                : advancedDirty && !modelsDirty
                   ? '高级设置保存后生效'
                   : models.length > 0
                     ? '模型选择保存后生效'
