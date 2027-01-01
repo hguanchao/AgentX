@@ -8,10 +8,12 @@ mod client_identity;
 mod diagnostics;
 mod error;
 mod favicon;
+mod optional_fields;
 mod plugin_bridge;
 mod probe;
 mod provider_plugins_api;
 mod proxy;
+mod resting;
 mod security;
 mod subscription;
 mod upstream;
@@ -19,7 +21,7 @@ mod upstream;
 pub use agentx_config as config;
 pub use error::ApiError;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -160,6 +162,10 @@ pub(crate) struct Inner {
     pub account_cursors: Mutex<HashMap<String, usize>>,
     /// Session-to-credential stickiness table for prompt cache locality.
     pub affinity: Mutex<affinity::AffinityStore>,
+    /// Credentials cooling down after auth/rate/transient failures.
+    pub resting: Mutex<resting::RestingStore>,
+    /// Optional request fields refused by a provider (keyed by provider, protocol, field).
+    pub unsupported_fields: Mutex<HashSet<String>>,
     /// Encrypted OAuth token vault.
     pub vault: CredentialVault,
     pub auth_endpoints: AuthEndpoints,
@@ -265,6 +271,8 @@ impl AppState {
                 key_cursors: Mutex::new(HashMap::new()),
                 account_cursors: Mutex::new(HashMap::new()),
                 affinity: Mutex::new(affinity::AffinityStore::default()),
+                resting: Mutex::new(resting::RestingStore::default()),
+                unsupported_fields: Mutex::new(HashSet::new()),
                 vault,
                 auth_endpoints,
                 login_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -370,6 +378,56 @@ impl AppState {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .forget(key);
+    }
+
+    pub(crate) fn credential_is_resting(&self, id: &str) -> bool {
+        self.inner
+            .resting
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_resting(id, Instant::now())
+    }
+
+    pub(crate) fn rest_credential(&self, id: String, duration: Duration) {
+        if duration.is_zero() {
+            return;
+        }
+        self.inner
+            .resting
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .rest(id, Instant::now() + duration);
+    }
+
+    pub(crate) fn clear_credential_rest(&self, id: &str) {
+        self.inner
+            .resting
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear(id);
+    }
+
+    pub(crate) fn is_field_unsupported(
+        &self,
+        provider_id: &str,
+        protocol: &str,
+        field: &str,
+    ) -> bool {
+        let key = format!("{provider_id}\0{protocol}\0{field}");
+        self.inner
+            .unsupported_fields
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .contains(&key)
+    }
+
+    pub(crate) fn mark_field_unsupported(&self, provider_id: &str, protocol: &str, field: &str) {
+        let key = format!("{provider_id}\0{protocol}\0{field}");
+        self.inner
+            .unsupported_fields
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(key);
     }
 
     pub(crate) fn account_refresh_lock(&self, account_id: &str) -> Arc<tokio::sync::Mutex<()>> {

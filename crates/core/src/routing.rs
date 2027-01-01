@@ -63,65 +63,70 @@ impl ProviderEndpoint {
     }
 }
 
-/// Selects the single enabled provider that serves `requested_model`.
+/// Selects all enabled providers that can serve `requested_model`, in config
+/// order, so the gateway can fall back to the next provider when the first
+/// fails with a retriable error.
 ///
 /// Priority:
-/// 1. First enabled provider listing `requested_model` in `models` (exact name,
-///    including plugin virtual models already named `provider/model`).
-/// 2. First enabled provider mapping `requested_model` in `model_map`.
-/// 3. Qualified reference `providerId/modelId` pointing at an enabled provider's id;
-///    the part after the first `/` is used as the model (and resolved through that
-///    provider's `model_map`).
+/// 1. Every enabled provider listing `requested_model` in `models`.
+/// 2. Every enabled provider mapping `requested_model` in `model_map`.
+/// 3. Qualified reference `providerId/modelId` (pinned to that provider only).
 /// 4. First enabled provider (model passthrough for uncatalogued names).
+pub fn select_provider_candidates(
+    providers: &[ProviderEndpoint],
+    requested_model: &str,
+) -> Result<Vec<ProviderTarget>, RouteError> {
+    let enabled: Vec<&ProviderEndpoint> = providers.iter().filter(|p| p.enabled).collect();
+    if enabled.is_empty() {
+        return Err(RouteError::NoEnabledProvider);
+    }
+    // 1. 精确模型名（插件虚拟模型本身已带 `供应商ID/` 前缀）
+    let exact: Vec<ProviderTarget> = enabled
+        .iter()
+        .copied()
+        .filter(|p| p.models.iter().any(|m| m == requested_model))
+        .map(|p| target_for(p, requested_model, p.map_model(requested_model)))
+        .collect();
+    if !exact.is_empty() {
+        return Ok(exact);
+    }
+    // 2. 精确别名
+    let aliases: Vec<ProviderTarget> = enabled
+        .iter()
+        .copied()
+        .filter(|p| p.model_map.contains_key(requested_model))
+        .map(|p| target_for(p, requested_model, p.map_model(requested_model)))
+        .collect();
+    if !aliases.is_empty() {
+        return Ok(aliases);
+    }
+    // 3. 供应商限定名 `供应商ID/模型ID`（显式限定到该供应商，不做跨供应商 fallback）
+    if let Some((provider_id, model)) = requested_model.split_once('/') {
+        if let Some(primary) = enabled.iter().copied().find(|p| p.id == provider_id) {
+            return Ok(vec![target_for(
+                primary,
+                requested_model,
+                primary.map_model(model),
+            )]);
+        }
+    }
+    // 4. 未命中的名称透传给第一个启用的供应商
+    let primary = enabled[0];
+    Ok(vec![target_for(
+        primary,
+        requested_model,
+        primary.map_model(requested_model),
+    )])
+}
+
+/// Selects the first enabled provider that serves `requested_model`.
+/// Kept for callers that only need the primary target; proxy routing uses
+/// [`select_provider_candidates`] to enable provider-level fallback.
 pub fn select_provider(
     providers: &[ProviderEndpoint],
     requested_model: &str,
 ) -> Result<ProviderTarget, RouteError> {
-    let enabled: Vec<&ProviderEndpoint> = providers.iter().filter(|p| p.enabled).collect();
-    // 1. 精确模型名（插件虚拟模型本身已带 `供应商ID/` 前缀）
-    if let Some(primary) = enabled
-        .iter()
-        .copied()
-        .find(|p| p.models.iter().any(|m| m == requested_model))
-    {
-        return Ok(target_for(
-            primary,
-            requested_model,
-            primary.map_model(requested_model),
-        ));
-    }
-    // 2. 精确别名
-    if let Some(primary) = enabled
-        .iter()
-        .copied()
-        .find(|p| p.model_map.contains_key(requested_model))
-    {
-        return Ok(target_for(
-            primary,
-            requested_model,
-            primary.map_model(requested_model),
-        ));
-    }
-    // 3. 供应商限定名 `供应商ID/模型ID`
-    if let Some((provider_id, model)) = requested_model.split_once('/') {
-        if let Some(primary) = enabled.iter().copied().find(|p| p.id == provider_id) {
-            return Ok(target_for(
-                primary,
-                requested_model,
-                primary.map_model(model),
-            ));
-        }
-    }
-    // 4. 未命中的名称透传给第一个启用的供应商
-    let primary = enabled
-        .first()
-        .copied()
-        .ok_or(RouteError::NoEnabledProvider)?;
-    Ok(target_for(
-        primary,
-        requested_model,
-        primary.map_model(requested_model),
-    ))
+    select_provider_candidates(providers, requested_model).map(|mut targets| targets.remove(0))
 }
 
 fn target_for(
@@ -272,6 +277,30 @@ mod tests {
         let target = select_provider(&list, "unknown").unwrap();
         assert_eq!(target.provider.id, "a");
         assert_eq!(target.upstream_model, "unknown");
+    }
+
+    #[test]
+    fn candidates_include_all_matching_providers_in_config_order() {
+        let p1 = provider("a", &["m"], true);
+        let p2 = provider("b", &["m", "other"], true);
+        let mut p3 = provider("c", &["c-only"], true);
+        p3.model_map.insert("alias".into(), "up-c".into());
+        let p4 = provider("d", &[], true);
+        let list = vec![p1, p2, p3, p4];
+
+        let ids = |model: &str| -> Vec<String> {
+            select_provider_candidates(&list, model)
+                .unwrap()
+                .into_iter()
+                .map(|target| target.provider.id)
+                .collect()
+        };
+        assert_eq!(ids("m"), vec!["a", "b"]);
+        assert_eq!(ids("alias"), vec!["c"]);
+        // Qualified references stay pinned to the named provider.
+        assert_eq!(ids("b/m"), vec!["b"]);
+        // Uncatalogued names keep the historical first-enabled passthrough.
+        assert_eq!(ids("uncatalogued"), vec!["a"]);
     }
 
     #[test]

@@ -370,17 +370,16 @@ async fn key_pool_rotates_round_robin_and_fails_over_on_key_errors() {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
+    // After request 1, key-a (429) and key-b (401) are resting, so later
+    // requests go straight to key-c instead of probing the failed keys again.
     assert_eq!(
         *hits.lock().await,
         vec![
             "Bearer key-a",
             "Bearer key-b",
             "Bearer key-c",
-            "Bearer key-b",
             "Bearer key-c",
             "Bearer key-c",
-            "Bearer key-a",
-            "Bearer key-b",
             "Bearer key-c",
         ]
     );
@@ -948,4 +947,125 @@ async fn rate_limit_headers_are_relayed_with_upstream_errors() {
             .and_then(|v| v.to_str().ok()),
         Some("0")
     );
+}
+
+#[tokio::test]
+async fn refused_optional_fields_retry_and_are_remembered_per_provider() {
+    let bodies: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let bodies_route = bodies.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move |req: Request<Body>| {
+            let bodies = bodies_route.clone();
+            async move {
+                let bytes = axum::body::to_bytes(req.into_body(), 1 << 20).await.unwrap();
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                bodies.lock().await.push(body.clone());
+                if body.get("store").is_some() {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        axum::Json(json!({
+                            "error": {
+                                "message": "Unsupported parameter: 'store' is not supported with this model.",
+                                "type": "invalid_request_error",
+                                "param": "store",
+                                "code": "unsupported_parameter"
+                            }
+                        })),
+                    )
+                        .into_response();
+                }
+                axum::Json(completion_json("ok")).into_response()
+            }
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+    let cfg = provider("optional-fields", &base_url);
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![cfg]).await;
+
+    let payload = json!({
+        "model": "m",
+        "messages": [{ "role": "user", "content": "hi" }],
+        "store": false,
+        "metadata": { "trace": "abc" }
+    });
+    let (status, body) = call_json(
+        &state,
+        Method::POST,
+        "/v1/chat/completions",
+        payload.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    {
+        let seen = bodies.lock().await;
+        assert_eq!(seen.len(), 2);
+        assert!(seen[0].get("store").is_some());
+        assert!(
+            seen[1].get("store").is_none(),
+            "refused field should be removed on retry"
+        );
+        assert_eq!(
+            seen[1]["metadata"]["trace"], "abc",
+            "other optional fields stay"
+        );
+    }
+
+    // The capability is cached: the next request omits `store` up front.
+    let (status, body) = call_json(&state, Method::POST, "/v1/chat/completions", payload).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let seen = bodies.lock().await;
+    assert_eq!(seen.len(), 3);
+    assert!(seen[2].get("store").is_none());
+    assert_eq!(seen[2]["metadata"]["trace"], "abc");
+}
+
+#[tokio::test]
+async fn invalid_optional_field_values_are_not_dropped_or_cached() {
+    let bodies: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let bodies_route = bodies.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move |req: Request<Body>| {
+            let bodies = bodies_route.clone();
+            async move {
+                let bytes = axum::body::to_bytes(req.into_body(), 1 << 20)
+                    .await
+                    .unwrap();
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                bodies.lock().await.push(body);
+                (
+                    StatusCode::BAD_REQUEST,
+                    axum::Json(json!({
+                        "error": { "message": "'1.5' is not supported for 'temperature'" }
+                    })),
+                )
+                    .into_response()
+            }
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+    let cfg = provider("invalid-value", &base_url);
+    let dir = tempfile::tempdir().unwrap();
+    let state = make_state(dir.path(), vec![cfg]).await;
+
+    let payload = json!({
+        "model": "m",
+        "messages": [{ "role": "user", "content": "hi" }],
+        "temperature": 1.5
+    });
+    for _ in 0..2 {
+        let (status, _) = call_json(
+            &state,
+            Method::POST,
+            "/v1/chat/completions",
+            payload.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    let seen = bodies.lock().await;
+    assert_eq!(seen.len(), 2, "must not retry without the field");
+    assert!(seen.iter().all(|body| body.get("temperature").is_some()));
 }

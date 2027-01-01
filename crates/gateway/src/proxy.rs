@@ -6,7 +6,7 @@ use agentx_core::codec::{
     extract_upstream_error_message,
 };
 use agentx_core::ir::Request;
-use agentx_core::routing::{select_provider, ProviderTarget};
+use agentx_core::routing::{select_provider_candidates, ProviderTarget};
 use agentx_core::Protocol;
 use agentx_usage::SecurityRecord;
 use axum::body::{Body, Bytes};
@@ -233,8 +233,8 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         .collect();
     let request_timeout = Duration::from_secs(cfg.gateway.request_timeout_secs.max(5));
 
-    let target = match select_provider(&endpoints, &req.model) {
-        Ok(target) => target,
+    let targets = match select_provider_candidates(&endpoints, &req.model) {
+        Ok(targets) => targets,
         Err(_) => {
             return proxy_error_response(
                 inbound,
@@ -243,24 +243,120 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             );
         }
     };
-    let Some(provider_cfg) = cfg.providers.iter().find(|p| p.id == target.provider.id) else {
-        return proxy_error_response(
+    // Prefer providers with a non-resting credential; resting providers stay
+    // in the chain as a last resort so single-provider setups keep working.
+    let mut healthy_targets = Vec::new();
+    let mut resting_targets = Vec::new();
+    for target in targets {
+        if target_has_available_credential(&state, &cfg, &target) {
+            healthy_targets.push(target);
+        } else {
+            resting_targets.push(target);
+        }
+    }
+    healthy_targets.extend(resting_targets);
+
+    let mut last_failure: Option<UpstreamFailure> = None;
+    for target in healthy_targets {
+        let Some(provider_cfg) = cfg.providers.iter().find(|p| p.id == target.provider.id) else {
+            continue;
+        };
+        match proxy_with_provider(
+            state.clone(),
+            &cfg,
+            provider_cfg,
+            &target,
+            inbound,
+            gemini_sse,
+            caller_user_agent.clone(),
+            agent.clone(),
+            inbound_headers.clone(),
+            session_key.clone(),
+            &req,
+            &value,
+            request_timeout,
+        )
+        .await
+        {
+            Ok(response) => return response,
+            Err(failure) => {
+                if should_try_next_key(&failure) {
+                    last_failure = Some(failure);
+                    continue;
+                }
+                return failure_to_response(inbound, failure);
+            }
+        }
+    }
+
+    match last_failure {
+        Some(failure) => failure_to_response(inbound, failure),
+        None => proxy_error_response(
             inbound,
             StatusCode::SERVICE_UNAVAILABLE,
-            "selected provider is not configured in AgentX",
-        );
+            "no enabled provider is configured in AgentX",
+        ),
+    }
+}
+
+fn target_has_available_credential(
+    state: &AppState,
+    cfg: &agentx_config::AppConfig,
+    target: &ProviderTarget,
+) -> bool {
+    let Some(provider) = cfg.providers.iter().find(|p| p.id == target.provider.id) else {
+        return false;
     };
+    if provider.auth_mode == AuthMode::Subscription {
+        let accounts: Vec<_> = provider
+            .accounts
+            .iter()
+            .filter(|account| account.enabled)
+            .collect();
+        if accounts.is_empty() {
+            return false;
+        }
+        return !accounts.iter().all(|account| {
+            state.credential_is_resting(&crate::resting::account_rest_id(&provider.id, &account.id))
+        });
+    }
+    if provider.api_keys.is_empty() {
+        return !state.credential_is_resting(&crate::resting::key_rest_id(&provider.id, ""));
+    }
+    !provider
+        .api_keys
+        .iter()
+        .all(|key| state.credential_is_resting(&crate::resting::key_rest_id(&provider.id, key)))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn proxy_with_provider(
+    state: AppState,
+    cfg: &agentx_config::AppConfig,
+    provider_cfg: &agentx_config::ProviderConfig,
+    target: &ProviderTarget,
+    inbound: Protocol,
+    gemini_sse: bool,
+    caller_user_agent: Option<String>,
+    agent: Option<String>,
+    inbound_headers: Vec<agentx_usage::HeaderEntry>,
+    session_key: Option<String>,
+    original_req: &Request,
+    original_value: &Value,
+    request_timeout: Duration,
+) -> Result<Response, UpstreamFailure> {
+    let mut req = original_req.clone();
+    let value = original_value.clone();
     let requested_model = req.model.clone();
     let mut vision_rewritten = false;
     if crate::capabilities::vision::request_needs_fallback(
-        &cfg,
+        cfg,
         provider_cfg,
         &requested_model,
         &req,
     ) {
-        if let Err(err) = crate::capabilities::vision::replace_images(&state, &cfg, &mut req).await
-        {
-            return proxy_error_response(inbound, err.status, &err.message);
+        if let Err(err) = crate::capabilities::vision::replace_images(&state, cfg, &mut req).await {
+            return Ok(proxy_error_response(inbound, err.status, &err.message));
         }
         vision_rewritten = true;
     }
@@ -339,6 +435,12 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         (url, body)
     };
     apply_extra_body(&mut upstream_body, &target.provider.extra_body);
+    crate::optional_fields::drop_cached_unsupported_fields(
+        &state,
+        &provider_cfg.id,
+        target.protocol,
+        &mut upstream_body,
+    );
 
     // Security metrics serialize the body themselves when code protection is
     // active; avoid serializing every request twice just to measure its size.
@@ -360,7 +462,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             record_blocked(
                 RecordContext {
                     state: &state,
-                    target: &target,
+                    target,
                     inbound_protocol: inbound,
                     requested_model: &requested_model,
                     agent: agent.as_deref(),
@@ -373,7 +475,11 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 diagnostics,
             )
             .await;
-            return proxy_error_response(inbound, StatusCode::FORBIDDEN, &message);
+            return Ok(proxy_error_response(
+                inbound,
+                StatusCode::FORBIDDEN,
+                &message,
+            ));
         }
     };
 
@@ -381,7 +487,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
 
     if provider_cfg.auth_mode == AuthMode::Subscription {
         let Some(kind) = provider_cfg.subscription_kind else {
-            return failure_to_response(inbound, service_unavailable("供应商未配置订阅类型"));
+            return Err(service_unavailable("供应商未配置订阅类型"));
         };
         let accounts: Vec<_> = provider_cfg
             .accounts
@@ -389,10 +495,9 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             .filter(|account| account.enabled)
             .collect();
         if accounts.is_empty() {
-            return failure_to_response(
-                inbound,
-                service_unavailable("订阅供应商暂无可用账号，请先在「供应商」页登录并启用账号"),
-            );
+            return Err(service_unavailable(
+                "订阅供应商暂无可用账号，请先在「供应商」页登录并启用账号",
+            ));
         }
         let affinity_key = session_key
             .as_deref()
@@ -407,8 +512,27 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 .unwrap_or_else(|| state.next_account_start(&provider_cfg.id, accounts.len())),
             _ => state.next_account_start(&provider_cfg.id, accounts.len()),
         };
-        'accounts: for offset in 0..accounts.len() {
-            let account = accounts[(start + offset) % accounts.len()];
+        let rest_ids: Vec<String> = accounts
+            .iter()
+            .map(|account| crate::resting::account_rest_id(&provider_cfg.id, &account.id))
+            .collect();
+        let rotated: Vec<usize> = (0..accounts.len())
+            .map(|offset| (start + offset) % accounts.len())
+            .collect();
+        let available: Vec<usize> = rotated
+            .iter()
+            .copied()
+            .filter(|&index| !state.credential_is_resting(&rest_ids[index]))
+            .collect();
+        let account_order = if available.is_empty() {
+            rotated
+        } else {
+            available
+        };
+        'accounts: for (pos, account_index) in account_order.iter().copied().enumerate() {
+            let account = accounts[account_index];
+            let rest_id = &rest_ids[account_index];
+            let has_more = pos + 1 < account_order.len();
             let account_label = subscription_account_label(account);
             let mut token = match subscription::ensure_access_token(
                 &state,
@@ -425,14 +549,14 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                         state.forget_affinity(key);
                     }
                     last_failure = Some(service_unavailable(message));
-                    if offset + 1 < accounts.len() {
+                    if has_more {
                         continue 'accounts;
                     }
                     break 'accounts;
                 }
             };
             let mut refreshed_once = false;
-            loop {
+            'account_attempt: loop {
                 let mut headers = subscription::subscription_request_headers(
                     kind,
                     &token,
@@ -444,90 +568,108 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                     target.provider.client_identity,
                     caller_user_agent.as_deref(),
                 );
-                let diagnostics = crate::diagnostics::build_request_diagnostics(
-                    &inbound_headers,
-                    &url,
-                    &headers,
-                    &upstream_body,
-                    req.stream,
-                );
-                let started = Instant::now();
-                let response = match send_upstream(
-                    &state.inner.http,
-                    &url,
-                    &headers,
-                    &upstream_body,
-                    req.stream,
-                    request_timeout,
-                )
-                .await
-                {
-                    Ok(response) => response,
-                    Err(failure) => {
-                        record_failure(
-                            RecordContext {
-                                state: &state,
-                                target: &target,
-                                inbound_protocol: inbound,
-                                requested_model: &requested_model,
-                                agent: agent.as_deref(),
-                                account: Some(account_label.as_str()),
-                                security: security_record.clone(),
-                            },
-                            started,
-                            req.stream,
-                            &failure,
-                            diagnostics,
-                        )
-                        .await;
-                        if failure.raw_status() == 401 && !refreshed_once {
-                            refreshed_once = true;
-                            match subscription::ensure_access_token(
-                                &state,
-                                &provider_cfg.id,
-                                &account.id,
-                                Some(&token.access_token),
-                            )
-                            .await
+                let mut optional_retries = 0usize;
+                let (response, started, diagnostics) = 'send: loop {
+                    let attempt_diagnostics = crate::diagnostics::build_request_diagnostics(
+                        &inbound_headers,
+                        &url,
+                        &headers,
+                        &upstream_body,
+                        req.stream,
+                    );
+                    let attempt_started = Instant::now();
+                    match send_upstream(
+                        &state.inner.http,
+                        &url,
+                        &headers,
+                        &upstream_body,
+                        req.stream,
+                        request_timeout,
+                    )
+                    .await
+                    {
+                        Ok(response) => break (response, attempt_started, attempt_diagnostics),
+                        Err(failure) => {
+                            if optional_retries < 8
+                                && crate::optional_fields::drop_refused_optional_fields(
+                                    &state,
+                                    &provider_cfg.id,
+                                    target.protocol,
+                                    &mut upstream_body,
+                                    &failure,
+                                )
                             {
-                                Ok(fresh) => {
-                                    token = fresh;
-                                    continue;
-                                }
-                                Err(message) => {
-                                    tracing::warn!(provider = %provider_cfg.id, account = %account.id, %message, "subscription token refresh after 401 failed");
-                                }
+                                optional_retries += 1;
+                                continue 'send;
                             }
-                        }
-                        let status = failure.raw_status();
-                        if status != 0 {
-                            subscription::record_upstream_failure(
-                                &state,
-                                &provider_cfg.id,
-                                &account.id,
-                                Some(status),
-                                &failure.summary(),
+                            record_failure(
+                                RecordContext {
+                                    state: &state,
+                                    target,
+                                    inbound_protocol: inbound,
+                                    requested_model: &requested_model,
+                                    agent: agent.as_deref(),
+                                    account: Some(account_label.as_str()),
+                                    security: security_record.clone(),
+                                },
+                                attempt_started,
+                                req.stream,
+                                &failure,
+                                attempt_diagnostics,
                             )
                             .await;
-                        }
-                        if should_try_next_key(&failure) {
+                            if failure.raw_status() == 401 && !refreshed_once {
+                                refreshed_once = true;
+                                match subscription::ensure_access_token(
+                                    &state,
+                                    &provider_cfg.id,
+                                    &account.id,
+                                    Some(&token.access_token),
+                                )
+                                .await
+                                {
+                                    Ok(fresh) => {
+                                        token = fresh;
+                                        continue 'account_attempt;
+                                    }
+                                    Err(message) => {
+                                        tracing::warn!(provider = %provider_cfg.id, account = %account.id, %message, "subscription token refresh after 401 failed");
+                                    }
+                                }
+                            }
+                            let status = failure.raw_status();
+                            if status != 0 {
+                                subscription::record_upstream_failure(
+                                    &state,
+                                    &provider_cfg.id,
+                                    &account.id,
+                                    Some(status),
+                                    &failure.summary(),
+                                )
+                                .await;
+                            }
+                            if should_try_next_key(&failure) {
+                                if let Some(duration) = crate::resting::rest_duration(&failure) {
+                                    state.rest_credential(rest_id.clone(), duration);
+                                }
+                                if let Some(key) = &affinity_key {
+                                    state.forget_affinity(key);
+                                }
+                                last_failure = Some(failure);
+                                if has_more {
+                                    continue 'accounts;
+                                }
+                                break 'accounts;
+                            }
+                            if !failure.is_retriable() {
+                                return Ok(failure_to_response(inbound, failure));
+                            }
                             if let Some(key) = &affinity_key {
                                 state.forget_affinity(key);
                             }
                             last_failure = Some(failure);
-                            if offset + 1 < accounts.len() {
-                                continue 'accounts;
-                            }
                             break 'accounts;
                         }
-                        if !failure.is_retriable() {
-                            return failure_to_response(inbound, failure);
-                        }
-                        if let Some(key) = &affinity_key {
-                            state.forget_affinity(key);
-                        }
-                        last_failure = Some(failure);
-                        break 'accounts;
                     }
                 };
 
@@ -535,7 +677,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                     SuccessContext {
                         state: &state,
                         inbound,
-                        target: &target,
+                        target,
                         requested_model: &requested_model,
                         req: &req,
                         is_passthrough,
@@ -552,6 +694,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 .await
                 {
                     Ok(response) => {
+                        state.clear_credential_rest(rest_id);
                         if let Some(key) = &affinity_key {
                             state.remember_affinity(
                                 key.clone(),
@@ -562,13 +705,13 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                         }
                         subscription::mark_account_success(&state, &provider_cfg.id, &account.id)
                             .await;
-                        return response;
+                        return Ok(response);
                     }
                     Err(failure) => {
                         record_failure(
                             RecordContext {
                                 state: &state,
-                                target: &target,
+                                target,
                                 inbound_protocol: inbound,
                                 requested_model: &requested_model,
                                 agent: agent.as_deref(),
@@ -593,12 +736,18 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                         if let Some(key) = &affinity_key {
                             state.forget_affinity(key);
                         }
-                        if offset + 1 < accounts.len() && should_try_next_key(&failure) {
+                        if should_try_next_key(&failure) {
+                            if let Some(duration) = crate::resting::rest_duration(&failure) {
+                                state.rest_credential(rest_id.clone(), duration);
+                            }
                             last_failure = Some(failure);
-                            continue 'accounts;
+                            if has_more {
+                                continue 'accounts;
+                            }
+                            break 'accounts;
                         }
                         if !failure.is_retriable() {
-                            return failure_to_response(inbound, failure);
+                            return Ok(failure_to_response(inbound, failure));
                         }
                         last_failure = Some(failure);
                         break 'accounts;
@@ -607,12 +756,9 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             }
         }
         return match last_failure {
-            Some(failure) => failure_to_response(inbound, failure),
-            None => proxy_error_response(
-                inbound,
-                StatusCode::BAD_GATEWAY,
-                "subscription request failed",
-            ),
+            Some(failure) if should_try_next_key(&failure) => Err(failure),
+            Some(failure) => Ok(failure_to_response(inbound, failure)),
+            None => Err(service_unavailable("subscription request failed")),
         };
     }
 
@@ -639,10 +785,28 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             .unwrap_or_else(|| state.next_key_start(&target.provider.id, keys.len())),
         _ => state.next_key_start(&target.provider.id, keys.len()),
     };
+    let rest_ids: Vec<String> = keys
+        .iter()
+        .map(|key| crate::resting::key_rest_id(&target.provider.id, key))
+        .collect();
+    let rotated: Vec<usize> = (0..keys.len())
+        .map(|offset| (start + offset) % keys.len())
+        .collect();
+    let available: Vec<usize> = rotated
+        .iter()
+        .copied()
+        .filter(|&index| !state.credential_is_resting(&rest_ids[index]))
+        .collect();
+    let key_order = if available.is_empty() {
+        rotated
+    } else {
+        available
+    };
 
-    'keys: for offset in 0..keys.len() {
-        let key_index = (start + offset) % keys.len();
+    'keys: for (pos, key_index) in key_order.iter().copied().enumerate() {
         let key = keys[key_index];
+        let rest_id = &rest_ids[key_index];
+        let has_more = pos + 1 < key_order.len();
         let account_label = api_key_account_label(&state, &target.provider.id, key, key_index + 1);
         let mut headers = wire_protocol.auth_headers_with(key, &target.provider.headers);
         apply_client_identity(
@@ -651,57 +815,78 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             target.provider.client_identity,
             caller_user_agent.as_deref(),
         );
-        let diagnostics = crate::diagnostics::build_request_diagnostics(
-            &inbound_headers,
-            &url,
-            &headers,
-            &upstream_body,
-            req.stream,
-        );
-        let started = Instant::now();
-
-        let response = match send_upstream(
-            &state.inner.http,
-            &url,
-            &headers,
-            &upstream_body,
-            req.stream,
-            request_timeout,
-        )
-        .await
-        {
-            Ok(response) => response,
-            Err(failure) => {
-                record_failure(
-                    RecordContext {
-                        state: &state,
-                        target: &target,
-                        inbound_protocol: inbound,
-                        requested_model: &requested_model,
-                        agent: agent.as_deref(),
-                        account: account_label.as_deref(),
-                        security: security_record.clone(),
-                    },
-                    started,
-                    req.stream,
-                    &failure,
-                    diagnostics,
-                )
-                .await;
-                if offset + 1 < keys.len() && should_try_next_key(&failure) {
+        let mut optional_retries = 0usize;
+        let (response, started, diagnostics) = 'send: loop {
+            let attempt_diagnostics = crate::diagnostics::build_request_diagnostics(
+                &inbound_headers,
+                &url,
+                &headers,
+                &upstream_body,
+                req.stream,
+            );
+            let attempt_started = Instant::now();
+            match send_upstream(
+                &state.inner.http,
+                &url,
+                &headers,
+                &upstream_body,
+                req.stream,
+                request_timeout,
+            )
+            .await
+            {
+                Ok(response) => break (response, attempt_started, attempt_diagnostics),
+                Err(failure) => {
+                    if optional_retries < 8
+                        && crate::optional_fields::drop_refused_optional_fields(
+                            &state,
+                            &provider_cfg.id,
+                            target.protocol,
+                            &mut upstream_body,
+                            &failure,
+                        )
+                    {
+                        optional_retries += 1;
+                        continue 'send;
+                    }
+                    record_failure(
+                        RecordContext {
+                            state: &state,
+                            target,
+                            inbound_protocol: inbound,
+                            requested_model: &requested_model,
+                            agent: agent.as_deref(),
+                            account: account_label.as_deref(),
+                            security: security_record.clone(),
+                        },
+                        attempt_started,
+                        req.stream,
+                        &failure,
+                        attempt_diagnostics,
+                    )
+                    .await;
+                    if should_try_next_key(&failure) {
+                        if let Some(duration) = crate::resting::rest_duration(&failure) {
+                            state.rest_credential(rest_id.clone(), duration);
+                        }
+                        if let Some(key) = &affinity_key {
+                            state.forget_affinity(key);
+                        }
+                        last_failure = Some(failure);
+                        if has_more {
+                            continue 'keys;
+                        }
+                        break 'keys;
+                    }
+                    if !failure.is_retriable() {
+                        return Ok(failure_to_response(inbound, failure));
+                    }
                     if let Some(key) = &affinity_key {
                         state.forget_affinity(key);
                     }
-                    continue;
+                    last_failure = Some(failure);
+                    break 'keys;
                 }
-                if !failure.is_retriable() {
-                    return failure_to_response(inbound, failure);
-                }
-                if let Some(key) = &affinity_key {
-                    state.forget_affinity(key);
-                }
-                last_failure = Some(failure);
-                break 'keys;
             }
         };
 
@@ -709,7 +894,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             SuccessContext {
                 state: &state,
                 inbound,
-                target: &target,
+                target,
                 requested_model: &requested_model,
                 req: &req,
                 is_passthrough,
@@ -726,6 +911,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         .await
         {
             Ok(response) => {
+                state.clear_credential_rest(rest_id);
                 if let Some(affinity_key) = &affinity_key {
                     state.remember_affinity(
                         affinity_key.clone(),
@@ -734,13 +920,13 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                         },
                     );
                 }
-                return response;
+                return Ok(response);
             }
             Err(failure) => {
                 record_failure(
                     RecordContext {
                         state: &state,
-                        target: &target,
+                        target,
                         inbound_protocol: inbound,
                         requested_model: &requested_model,
                         agent: agent.as_deref(),
@@ -756,11 +942,18 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 if let Some(key) = &affinity_key {
                     state.forget_affinity(key);
                 }
-                if offset + 1 < keys.len() && should_try_next_key(&failure) {
-                    continue;
+                if should_try_next_key(&failure) {
+                    if let Some(duration) = crate::resting::rest_duration(&failure) {
+                        state.rest_credential(rest_id.clone(), duration);
+                    }
+                    last_failure = Some(failure);
+                    if has_more {
+                        continue 'keys;
+                    }
+                    break 'keys;
                 }
                 if !failure.is_retriable() {
-                    return failure_to_response(inbound, failure);
+                    return Ok(failure_to_response(inbound, failure));
                 }
                 last_failure = Some(failure);
                 break 'keys;
@@ -769,11 +962,11 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
     }
 
     match last_failure {
-        Some(failure) => failure_to_response(inbound, failure),
-        None => proxy_error_response(inbound, StatusCode::BAD_GATEWAY, "upstream request failed"),
+        Some(failure) if should_try_next_key(&failure) => Err(failure),
+        Some(failure) => Ok(failure_to_response(inbound, failure)),
+        None => Err(service_unavailable("upstream request failed")),
     }
 }
-
 struct SuccessContext<'a> {
     state: &'a AppState,
     inbound: Protocol,

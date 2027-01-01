@@ -282,7 +282,7 @@ fn body_string(value: &Value) -> String {
 }
 
 #[tokio::test]
-async fn upstream_errors_are_returned_without_trying_other_providers() {
+async fn retriable_errors_fall_back_to_next_provider_but_client_errors_do_not() {
     let calls_primary = Arc::new(AtomicUsize::new(0));
     let calls_other = Arc::new(AtomicUsize::new(0));
 
@@ -311,7 +311,11 @@ async fn upstream_errors_are_returned_without_trying_other_providers() {
             post(move || {
                 c2.fetch_add(1, Ordering::SeqCst);
                 async {
-                    axum::Json(json!({ "model": "up2", "choices": [], "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 } }))
+                    axum::Json(json!({
+                        "model": "up2",
+                        "choices": [{ "index": 0, "message": { "role": "assistant", "content": "hello" }, "finish_reason": "stop" }],
+                        "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 }
+                    }))
                 }
             }),
         );
@@ -340,10 +344,24 @@ async fn upstream_errors_are_returned_without_trying_other_providers() {
     )
     .await;
 
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(calls_primary.load(Ordering::SeqCst), 1);
-    assert_eq!(calls_other.load(Ordering::SeqCst), 0);
+    assert_eq!(calls_other.load(Ordering::SeqCst), 1);
 
+    // The failed primary credential is resting, so the next request skips it.
+    let (status, _) = call(
+        &state,
+        Request::post("/v1/chat/completions")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(payload.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(calls_primary.load(Ordering::SeqCst), 1);
+    assert_eq!(calls_other.load(Ordering::SeqCst), 2);
+
+    // A non-retriable client error (400) is returned directly without fallback.
     let (status, _) = call(
         &state,
         Request::post("/v1/chat/completions")
@@ -356,7 +374,7 @@ async fn upstream_errors_are_returned_without_trying_other_providers() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(calls_other.load(Ordering::SeqCst), 0);
+    assert_eq!(calls_other.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]

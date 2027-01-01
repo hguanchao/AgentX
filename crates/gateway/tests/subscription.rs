@@ -1021,3 +1021,118 @@ async fn subscription_account_rotation_skips_revoked_account() {
     assert!(accounts[0].last_error.is_some());
     assert_eq!(accounts[1].status, agentx_auth::AccountStatus::Active);
 }
+
+#[tokio::test]
+async fn rate_limited_subscription_account_rests_and_is_skipped() {
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen_route = seen.clone();
+    let app = Router::new().route(
+        "/v1/messages",
+        post(move |headers: HeaderMap| {
+            let seen = seen_route.clone();
+            async move {
+                let auth = headers
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                seen.lock().unwrap().push(auth.clone());
+                if auth == "Bearer token-a" {
+                    return (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        [(header::RETRY_AFTER, "30")],
+                        Json(json!({ "error": { "message": "rate limited" } })),
+                    )
+                        .into_response();
+                }
+                Json(json!({
+                    "id": "msg_b",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": "claude-test",
+                    "content": [{ "type": "text", "text": "from account b" }],
+                    "stop_reason": "end_turn",
+                    "usage": { "input_tokens": 1, "output_tokens": 1 }
+                }))
+                .into_response()
+            }
+        }),
+    );
+    let base = spawn(app).await;
+    let mut provider = subscription_provider(
+        "claude-rest",
+        SubscriptionKind::ClaudeCode,
+        Protocol::Anthropic,
+        &base,
+        &["claude-test"],
+    );
+    let make_account = |id: &str, email: &str| AccountConfig {
+        id: id.into(),
+        kind: SubscriptionKind::ClaudeCode,
+        label: email.into(),
+        email: Some(email.into()),
+        plan: None,
+        enabled: true,
+        status: agentx_auth::AccountStatus::Active,
+        expires_at_ms: 4_000_000_000_000,
+        last_error: None,
+        quota: None,
+        created_at_ms: 1,
+        updated_at_ms: 1,
+    };
+    provider.accounts = vec![
+        make_account("acct-a", "a@example.com"),
+        make_account("acct-b", "b@example.com"),
+    ];
+    let cfg = AppConfig {
+        providers: vec![provider],
+        ..AppConfig::default()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let vault = CredentialVault::new(dir.path().join("credentials.enc"));
+    for (id, token) in [("acct-a", "token-a"), ("acct-b", "token-b")] {
+        vault
+            .put(
+                id,
+                AccountTokens {
+                    access_token: token.into(),
+                    refresh_token: format!("refresh-{token}"),
+                    id_token: None,
+                    account_id: None,
+                    expires_at_ms: 4_000_000_000_000,
+                    plan: None,
+                    subscription_type: None,
+                },
+            )
+            .unwrap();
+    }
+    let (state, _) = make_state(dir.path(), cfg, AuthEndpoints::default()).await;
+
+    for _ in 0..3 {
+        let (status, body) = call(
+            &state,
+            Request::post("/v1/messages")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "model": "claude-test",
+                        "max_tokens": 16,
+                        "messages": [{ "role": "user", "content": "hi" }]
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    }
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![
+            "Bearer token-a",
+            "Bearer token-b",
+            "Bearer token-b",
+            "Bearer token-b",
+        ]
+    );
+}
