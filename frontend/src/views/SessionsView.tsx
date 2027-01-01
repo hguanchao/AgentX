@@ -15,7 +15,7 @@ import {
   type SessionsPayload,
 } from '@/api/client'
 import { ClaudeLogo, CodexLogo, QoderLogo } from '@/components/BrandLogos'
-import { Button, Input } from '@/ui'
+import { Button, Input, Tabs } from '@/ui'
 import { formatInteger } from '@/utils/usage'
 import styles from './SessionsView.module.css'
 
@@ -319,18 +319,15 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
   return (
     <div className={`anim ${styles.page}`}>
       <section className={styles.toolbar} aria-label="会话筛选">
-        <div className={styles.tabs} role="tablist" aria-label="按 Agent 筛选会话">
-          {tabs.map((tab) => {
-            const active = agentFilter === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={active ? `${styles.tab} ${styles.tabActive}` : styles.tab}
-                onClick={() => changeAgentFilter(tab.id)}
-              >
+        <Tabs
+          variant="tabs"
+          label="按 Agent 筛选会话"
+          value={agentFilter}
+          onChange={changeAgentFilter}
+          options={tabs.map((tab) => ({
+            value: tab.id,
+            label: (
+              <>
                 {tab.id !== 'all' ? (
                   <span className={styles.tabIcon} aria-hidden="true">
                     <AgentMark agent={tab.id} size={14} />
@@ -338,15 +335,15 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
                 ) : null}
                 <span>{tab.label}</span>
                 <span className={styles.tabCount}>{formatInteger(tab.count)}</span>
-              </button>
-            )
-          })}
-        </div>
+              </>
+            ),
+          }))}
+        />
 
         <div className={styles.toolbarRight}>
           <Input
             type="search"
-            size="md"
+            size="sm"
             wrapperClassName={styles.search}
             prefix={<Search size={15} strokeWidth={1.8} aria-hidden="true" />}
             suffix={
@@ -369,7 +366,7 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
           />
           <Button
             type="button"
-             variant="secondary" size="lg" iconOnly
+             variant="secondary" size="sm" iconOnly
             aria-label="刷新会话"
             title="刷新会话"
             disabled={loading || refreshing}

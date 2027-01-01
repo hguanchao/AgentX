@@ -373,7 +373,7 @@ export function ProvidersView({
                 共 {totalProviders} 个供应商 · {totalModels} 个模型
               </div>
               <Input
-                size="md"
+                size="sm"
                 wrapperClassName={styles.searchWrap}
                 prefix={<Search size={15} aria-hidden="true" />}
                 suffix={

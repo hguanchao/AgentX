@@ -276,7 +276,7 @@ export function SubscriptionAccountsSection({
             />
             <Button
               type="button"
-              size="lg" variant="primary"
+              size="md" variant="primary"
               onClick={() => void handleComplete()}
               disabled={completing || !code.trim()}
             >

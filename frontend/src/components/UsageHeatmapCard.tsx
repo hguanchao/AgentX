@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { UsageHeatmapDay } from '@/api/client'
+import { Tabs } from '@/ui'
 import { clamp, formatCompact, formatDateKey, formatInteger } from '@/utils/usage'
 import styles from './UsageHeatmapCard.module.css'
 
@@ -145,26 +146,16 @@ export function UsageHeatmapCard({ days }: UsageHeatmapCardProps) {
           </div>
           <p className={styles.sub}>每日用量密度一览；热力图固定展示过去一年，不随顶部时间范围变化</p>
         </div>
-        <div className={styles.tabs} role="tablist" aria-label="热力图指标">
-          {METRICS.map((item) => {
-            const active = metric === item.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={active ? `${styles.tab} ${styles.tabActive}` : styles.tab}
-                onClick={() => {
-                  setMetric(item.id)
-                  setTip(null)
-                }}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
+        <Tabs
+          variant="tabs"
+          label="热力图指标"
+          value={metric}
+          onChange={(value) => {
+            setMetric(value)
+            setTip(null)
+          }}
+          options={METRICS.map((item) => ({ value: item.id, label: item.label }))}
+        />
       </div>
 
       {days.length === 0 ? (

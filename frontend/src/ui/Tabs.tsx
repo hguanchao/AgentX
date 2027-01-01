@@ -19,8 +19,7 @@ interface TabsProps<T extends string | number> {
 
 /**
  * Shared tab / segmented-control implementation used across AgentX.
- * Matches the established Sessions / Providers / Gateway tab style:
- * 12px rounded track on --bg, 32px options, solid accent active pill.
+ * Control height is exactly --ax-component-size-small (32px), matching Select/Input/Button sm.
  */
 export function Tabs<T extends string | number>({
   options,
@@ -49,6 +48,7 @@ export function Tabs<T extends string | number>({
             aria-selected={isTabs ? active : undefined}
             aria-pressed={isTabs ? undefined : active}
             aria-current={isTabs && active ? 'true' : undefined}
+            data-active={active ? 'true' : undefined}
             className={active ? `${styles.tab} ${styles.active}` : styles.tab}
             disabled={optionDisabled}
             onClick={() => {

@@ -166,11 +166,11 @@
   --ax-switch-knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   --ax-scrollbar-thumb-bg: rgba(255, 255, 255, 0.14);
 
-  /* ===== Component sizes ===== */
-  --ax-component-size-small: 30px;
-  --ax-component-size-default: 32px;
-  --ax-component-size-medium: 34px;
-  --ax-component-size-large: 36px;
+  /* ===== Component sizes (single source of truth for control heights) ===== */
+  --ax-component-size-extra-small: 28px;
+  --ax-component-size-small: 32px;
+  --ax-component-size-medium: 36px;
+  --ax-component-size-large: 40px;
 
   /* ===== Dialog ===== */
   --ax-dialog-padding-x: 22px;

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { Button, type ButtonSize } from '@/ui'
 import { copyText } from '@/utils/clipboard'
-import styles from './CopyButton.module.css'
 
 interface CopyButtonProps {
   value: string
   label?: string
+  size?: ButtonSize
   className?: string
 }
 
-export function CopyButton({ value, label = '复制', className }: CopyButtonProps) {
+export function CopyButton({ value, label = '复制', size = 'xs', className }: CopyButtonProps) {
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<number | null>(null)
 
@@ -28,12 +29,12 @@ export function CopyButton({ value, label = '复制', className }: CopyButtonPro
     timerRef.current = window.setTimeout(() => setCopied(false), 1600)
   }
 
-  const classes = className ? `${styles.button} ${className}` : styles.button
-
   return (
-    <button
+    <Button
       type="button"
-      className={classes}
+      variant="secondary"
+      size={size}
+      className={className}
       onClick={() => void handleCopy()}
       aria-label={copied ? '已复制' : `${label} ${value}`}
     >
@@ -43,6 +44,6 @@ export function CopyButton({ value, label = '复制', className }: CopyButtonPro
         <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
       )}
       <span>{copied ? '已复制' : label}</span>
-    </button>
+    </Button>
   )
 }

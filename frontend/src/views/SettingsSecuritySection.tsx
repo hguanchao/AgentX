@@ -303,6 +303,7 @@ export function SettingsSecuritySection() {
             <span>文件数</span>
             <Input
               type="number"
+              size="sm"
               min={1}
               max={100000}
               mono className={styles.numberInput}
@@ -317,6 +318,7 @@ export function SettingsSecuritySection() {
             <span>体积</span>
             <Input
               type="number"
+              size="sm"
               min={64}
               max={512 * 1024}
               mono className={styles.numberInput}
@@ -422,6 +424,7 @@ export function SettingsSecuritySection() {
         <div className={styles.control}>
           <Input
             type="text"
+            size="sm"
             mono className={styles.proxyInput}
             value={skipText}
             placeholder="ollama, lmstudio"

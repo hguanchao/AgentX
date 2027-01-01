@@ -1493,7 +1493,7 @@ export function ProviderDialog({
                   </div>
                   <Button
                     variant="secondary"
-                    size="md"
+                    size="sm"
                     className={styles.keyAddTrigger}
                     hidden={addKeyOpen}
                     onClick={openKeyInput}
@@ -1504,6 +1504,7 @@ export function ProviderDialog({
                   <div className={styles.keyAddRow} hidden={!addKeyOpen}>
                     <Input
                       mono
+                      size="sm"
                       ref={keyInputRef}
                       wrapperClassName={styles.keyAddInput}
                       prefix={<KeyRound size={14} className={styles.keyIcon} aria-hidden="true" />}
@@ -1545,7 +1546,7 @@ export function ProviderDialog({
                     </Button>
                     <Button
                       variant="ghost"
-                      size="xs"
+                      size="sm"
                       iconOnly
                       onClick={closeKeyInput}
                       aria-label="收起输入框"
@@ -1866,7 +1867,7 @@ export function ProviderDialog({
                               />
                               <Button
                                 variant="ghost"
-                                size="xs"
+                                size="sm"
                                 iconOnly
                                 onClick={() =>
                                   setHeadersRows((rows) =>
@@ -2243,7 +2244,7 @@ export function ProviderDialog({
                               </code>
                               <Button
                                 type="button"
-                                 variant="ghost" size="xs" iconOnly
+                                 variant="ghost" size="sm" iconOnly
                                 onClick={() => removeMapping(row.key)}
                                 title="移除映射"
                                 aria-label="移除映射"

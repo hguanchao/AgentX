@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { TrendingUp } from 'lucide-react'
 import type { UsageRange, UsageTimelinePoint } from '@/api/client'
+import { Tabs } from '@/ui'
 import {
   clamp,
   formatCompact,
@@ -276,23 +277,13 @@ export function UsageTrendCard({ points, range }: UsageTrendCardProps) {
             {meta.cadence} · 折线展示随时间变化的用量起伏，悬停查看每个时间片的明细
           </p>
         </div>
-        <div className={styles.tabs} role="tablist" aria-label="趋势指标">
-          {METRICS.map((item) => {
-            const active = metric === item.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={active ? `${styles.tab} ${styles.tabActive}` : styles.tab}
-                onClick={() => setMetric(item.id)}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
+        <Tabs
+          variant="tabs"
+          label="趋势指标"
+          value={metric}
+          onChange={setMetric}
+          options={METRICS.map((item) => ({ value: item.id, label: item.label }))}
+        />
       </div>
 
       {hasData ? (

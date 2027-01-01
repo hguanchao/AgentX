@@ -874,7 +874,7 @@ export function PluginProviderDialog({
                     />
                     <Button
                       type="button"
-                       variant="secondary" size="xs"
+                       variant="secondary" size="sm"
                       onClick={() =>
                         setSelectedModels(new Set(filteredModels.map((model) => model.id)))
                       }
@@ -883,7 +883,7 @@ export function PluginProviderDialog({
                     </Button>
                     <Button
                       type="button"
-                       variant="secondary" size="xs"
+                       variant="secondary" size="sm"
                       onClick={() =>
                         setSelectedModels((prev) => {
                           const next = new Set(prev)

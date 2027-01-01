@@ -11,7 +11,7 @@
 5. **交互控件只用 `@/ui`**：下拉 `Select`、开关 `Switch`、分段/Tab `Tabs`、文本输入 `Input`、文本域 `Textarea`、动作按钮 `Button`、右键菜单 `ContextMenu` / `MenuItem` / `MenuSeparator`、浮层外框 `PopoverPanel`、提示 `Tooltip` / `useToast`。原生 `<input>` 仅允许 checkbox / radio / file 类型。
 6. **业务 CSS Module 只负责内容布局**（列表、表单栅格、卡片内部、复合控件布局），不得复刻组件外壳样式；选择芯片、列表选择项、导航项等复合控件保留业务实现，但内部不再重复定义输入框/按钮外壳。
 
-以上第 1、3 条以及旧变量名由 `scripts/check-ui-conventions.mjs` 在 `pnpm build` 前强制校验。
+以上第 1、3、5 条（含手写 `role="tab"` 控件）以及旧变量名由 `scripts/check-ui-conventions.mjs` 在 `pnpm build` 前强制校验。
 
 ## Token 命名（`src/styles/tokens.css`）
 
@@ -28,7 +28,7 @@
 | 字体 | `--ax-font-family` / `-display` / `-brand` / `-mono`、`--ax-font-weight-primary`、`--ax-font-line-height-primary` | 正文字体、展示字体、品牌字体、等宽字体 |
 | 圆角 | `--ax-border-radius-mini`(4) / `extra-small`(6) / `small`(8) / `base`(10) / `medium`(12) / `large`(14) / `extra-large`(16) / `2x-large`(18) / `round`(999) / `circle`(50%) | 统一圆角阶梯 |
 | 阴影 | `--ax-box-shadow` / `light` / `lighter` / `dark` / `primary` | 浮层、卡片、轻阴影、弹窗、主色辉光 |
-| 组件尺寸 | `--ax-component-size-small`(30) / `default`(32) / `medium`(34) / `large`(36) | 控件高度 |
+| 组件尺寸 | `--ax-component-size-extra-small`(28) / `small`(32) / `medium`(36) / `large`(40) | 控件高度（所有交互控件共用） |
 | 状态色 | `--ax-focus-ring-color`、`--ax-select-highlight-bg` / `-border`、`--ax-switch-*`、`--ax-meter-track-bg`、`--ax-scrollbar-thumb-bg` | 焦点、高亮、开关、进度轨道、滚动条 |
 | 弹窗 | `--ax-dialog-width-xs/sm/md/lg/xl`、`--ax-dialog-padding-x`、`--ax-dialog-border-radius`、`--ax-dialog-max-height` | Dialog 专用 |
 | 动效 | `--ax-transition-duration-fast` / `--ax-transition-duration` / `--ax-transition-function-ease-out` | 过渡时长与缓动 |
@@ -46,7 +46,7 @@
 ## 按钮约定（`Button`）
 
 - `variant`：`primary`（主操作）、`secondary`（常规描边）、`soft`（主色浅底强调）、`ghost`（无边框图标/次要操作）、`danger`（危险实心）、`danger-soft`（危险描边）、`danger-ghost`（无边框危险图标）、`link`（文字链接）。
-- `size`：`xs 28px` / `sm 30px` / `md 34px` / `lg 36px`；`iconOnly` 用于正方形图标按钮。
+- `size`：`xs 28px` / `sm 32px` / `md 36px` / `lg 40px`；`iconOnly` 用于正方形图标按钮。
 - 页面级按钮只允许通过 `className` 补布局（宽度、外边距），不得重写颜色、边框、圆角、字号。
 
 ## 输入约定（`Input` / `Textarea`）
@@ -54,6 +54,14 @@
 - `Input`：`size` 为 `sm 32px` / `md 36px`；`mono` 使用等宽字体；`invalid` 显示危险态；`prefix` / `suffix` 插槽用于搜索图标、清除按钮、单位等；`bare` 仅用于嵌入复合控件（由外层容器负责边框与焦点样式）。
 - `Textarea`：`mono`、`invalid` 与 `Input` 一致，`rows` 控制高度，宽度通过 `className` 控制。
 - 搜索框统一用 `Input` 的 `prefix={<Search />}` + `suffix` 清除按钮实现，不再手写 `searchWrap` 结构。
+
+## 控件高度约定
+
+- `xs 28px`：仅用于卡片内紧凑操作、输入框内嵌图标等辅助场景。
+- `sm 32px`：工具栏、设置页表单、弹窗内列表/模型操作区的标准控件高度；`Tabs` 外框总高固定为 32px，`Select`/`Input`/`Button` 的 `size="sm"` 同样为 32px。
+- `md 36px`：弹窗主表单、页面主操作区；`Input`/`Select`/`Button` 的 `size="md"` 统一为 36px。
+- `lg 40px`：页面级主 CTA（如顶部「添加供应商」）。
+- 同一行并排的控件必须使用同一档高度：工具栏用 `sm`，弹窗表单用 `md`，行内编辑输入框与同排按钮保持同档。
 
 ## 浮层约定（`ContextMenu` / `PopoverPanel`）
 

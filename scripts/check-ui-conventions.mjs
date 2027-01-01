@@ -16,6 +16,10 @@ const codeRules = [
     pattern: /from\s+['"](?:@\/components\/|\.\.?\/components\/)(Toggle|Tabs|Toast|HelpTip)['"]/,
     message: '引用了已移除的旧组件路径，请改用 @/ui',
   },
+  {
+    pattern: /role=["'](?:tab|tablist)["']/,
+    message: '手写了 Tab 控件，请改用 @/ui 的 Tabs',
+  },
 ]
 
 const cssRules = [

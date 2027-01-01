@@ -22,11 +22,11 @@
 }
 
 .trigger[data-size='sm'] {
-  height: 32px;
+  height: var(--ax-component-size-small);
 }
 
 .trigger[data-size='md'] {
-  height: 36px;
+  height: var(--ax-component-size-medium);
   border-radius: var(--ax-border-radius-base);
 }
 

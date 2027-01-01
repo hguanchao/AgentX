@@ -713,7 +713,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                                 {agent.backupAvailable ? (
                                   <Button
                                     type="button"
-                                     variant="secondary" size="lg" className={styles.restoreBtn}
+                                     variant="secondary" size="md" className={styles.restoreBtn}
                                     disabled={busy !== null}
                                     onClick={() => void handleRestore(agent)}
                                   >

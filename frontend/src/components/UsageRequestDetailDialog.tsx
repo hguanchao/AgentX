@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { fetchUsageRequestDetail, type UsageRecord, type UsageRequestDiagnostics } from '@/api/client'
-import { Dialog, DialogBody, DialogHeader } from '@/ui'
+import { Dialog, DialogBody, DialogHeader, Tabs } from '@/ui'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
 import { errorText } from '@/utils/errors'
 import { formatInteger, formatShare } from '@/utils/usage'
@@ -384,27 +384,24 @@ export function UsageRequestDetailDialog({
                       {diagnostics.upstreamUrl || '—'}
                     </code>
                   </div>
-                  <div className={styles.diagTabs} role="tablist" aria-label="排查信息分类">
-                    {diagTabs.map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={diagTab === tab.id}
-                        className={
-                          diagTab === tab.id
-                            ? `${styles.diagTab} ${styles.diagTabActive}`
-                            : styles.diagTab
-                        }
-                        onClick={() => setDiagTab(tab.id)}
-                      >
-                        {tab.label}
-                        {tab.count != null ? (
-                          <span className={styles.diagTabCount}>{tab.count}</span>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
+                  <Tabs
+                    variant="tabs"
+                    label="排查信息分类"
+                    value={diagTab}
+                    onChange={setDiagTab}
+                    className={styles.diagTabs}
+                    options={diagTabs.map((tab) => ({
+                      value: tab.id,
+                      label: (
+                        <>
+                          {tab.label}
+                          {tab.count != null ? (
+                            <span className={styles.diagTabCount}>{tab.count}</span>
+                          ) : null}
+                        </>
+                      ),
+                    }))}
+                  />
                   <div
                     className={
                       responseError

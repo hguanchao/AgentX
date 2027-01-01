@@ -14,14 +14,14 @@
 }
 
 .control {
-  height: var(--ax-component-size-large);
+  height: var(--ax-component-size-medium);
   padding: 0 11px;
   font-size: var(--ax-font-size-small);
   line-height: 1.4;
 }
 
 .control[data-size='sm'] {
-  height: var(--ax-component-size-default);
+  height: var(--ax-component-size-small);
   padding: 0 9px;
   border-radius: var(--ax-border-radius-small);
   font-size: var(--ax-font-size-extra-small);
@@ -75,7 +75,7 @@
   align-items: center;
   gap: 7px;
   width: 100%;
-  height: var(--ax-component-size-large);
+  height: var(--ax-component-size-medium);
   padding: 0 10px;
   border: 1px solid var(--ax-border-color);
   border-radius: var(--ax-border-radius-base);
@@ -87,7 +87,7 @@
 }
 
 .wrap[data-size='sm'] {
-  height: var(--ax-component-size-default);
+  height: var(--ax-component-size-small);
   border-radius: var(--ax-border-radius-small);
 }
 

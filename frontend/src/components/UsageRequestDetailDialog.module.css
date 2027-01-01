@@ -515,45 +515,17 @@
 }
 
 .diagTabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
   margin-bottom: 8px;
-}
-
-.diagTab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: var(--ax-border-radius-extra-small);
-  background: transparent;
-  color: var(--ax-text-color-secondary);
-  font-size: var(--ax-font-size-extra-small);
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.diagTab:hover {
-  background: var(--ax-fill-color-light);
-  color: var(--ax-text-color-regular);
-}
-
-.diagTabActive {
-  border-color: var(--ax-border-color-light);
-  background: var(--ax-bg-color);
-  color: var(--ax-text-color-primary);
 }
 
 .diagTabCount {
   color: var(--ax-text-color-secondary);
   font-size: var(--ax-font-size-extra-caption);
   font-variant-numeric: tabular-nums;
+}
+
+:global([data-active='true']) .diagTabCount {
+  color: color-mix(in srgb, var(--ax-color-white) 80%, transparent);
 }
 
 .diagPanel {

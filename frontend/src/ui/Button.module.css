@@ -19,7 +19,7 @@
 }
 
 .button[data-size='xs'] {
-  height: 28px;
+  height: var(--ax-component-size-extra-small);
   padding: 0 10px;
   border-radius: var(--ax-border-radius-extra-small);
   font-size: var(--ax-font-size-caption);

@@ -152,7 +152,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 5px 3px;
+  padding: 2px 5px;
 }
 
 .segBtn {
@@ -161,7 +161,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 30px;
+  height: calc(var(--ax-component-size-small) - 6px);
   padding: 0 6px;
   border-radius: var(--ax-border-radius-small);
   color: var(--ax-text-color-regular);

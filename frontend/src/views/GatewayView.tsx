@@ -18,7 +18,7 @@ import {
   type SettingsPayload,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { Button, Input, useToast } from '@/ui'
+import { Button, Input, Tabs, useToast } from '@/ui'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
 import type { Protocol } from '@/types'
 import { gatewayRootUrl } from '@/utils/address'
@@ -507,23 +507,13 @@ export function GatewayView({
         <div className={styles.cardBody}>
           <div className={styles.field}>
             <span className={styles.fieldLabel}>协议</span>
-            <div className={styles.segmented} role="tablist" aria-label="客户端协议">
-              {FLAVORS.map((item) => {
-                const active = item.id === flavor
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className={active ? `${styles.segBtn} ${styles.segActive}` : styles.segBtn}
-                    onClick={() => setFlavor(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                )
-              })}
-            </div>
+            <Tabs
+              variant="tabs"
+              label="客户端协议"
+              value={flavor}
+              onChange={setFlavor}
+              options={FLAVORS.map((item) => ({ value: item.id, label: item.label }))}
+            />
             <p className={styles.fieldHint}>{activeFlavor.note}</p>
           </div>
 
@@ -585,25 +575,13 @@ export function GatewayView({
 
           <div className={styles.snippet}>
             <div className={styles.snippetHead}>
-              <div className={styles.langTabs} role="tablist" aria-label="示例语言">
-                {LANGS.map((item) => {
-                  const active = item.id === lang
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      className={
-                        active ? `${styles.langBtn} ${styles.langActive}` : styles.langBtn
-                      }
-                      onClick={() => setLang(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  )
-                })}
-              </div>
+              <Tabs
+                variant="tabs"
+                label="示例语言"
+                value={lang}
+                onChange={setLang}
+                options={LANGS.map((item) => ({ value: item.id, label: item.label }))}
+              />
               <CopyButton value={snippet} label="复制示例" />
             </div>
             <pre className={styles.snippetPre}>
@@ -646,12 +624,13 @@ export function GatewayView({
               spellCheck={false}
             />
             {models.length > 0 && modelGroups.length > 1 && !searchingModels ? (
-              <Button type="button"  variant="secondary" size="lg" onClick={toggleAllModelGroups}>
+              <Button type="button"  variant="secondary" size="sm" onClick={toggleAllModelGroups}>
                 {allGroupsExpanded ? '收起全部' : '展开全部'}
               </Button>
             ) : null}
             {models.length > 0 ? (
               <CopyButton
+                size="sm"
                 value={filteredModels.map((item) => item.id).join('\n')}
                 label={query ? '复制筛选结果' : '复制全部 ID'}
               />
@@ -803,11 +782,11 @@ export function GatewayView({
               </div>
               <div className={styles.apiKeyActions}>
                 {apiKeyDraft || apiKey ? (
-                  <CopyButton value={apiKeyDraft || apiKey} label="复制密钥" />
+                  <CopyButton size="md" value={apiKeyDraft || apiKey} label="复制密钥" />
                 ) : null}
                 <Button
                   type="button"
-                   variant="secondary" size="lg"
+                   variant="secondary" size="md"
                   onClick={handleRegenerateKey}
                   disabled={!settings}
                 >
@@ -863,13 +842,13 @@ export function GatewayView({
           <div className={styles.formActions}>
             <Button
               type="button"
-               variant="secondary" size="lg"
+               variant="secondary" size="md"
               disabled={!dirty || saving}
               onClick={resetDraft}
             >
               还原
             </Button>
-            <Button type="submit"  variant="primary" size="lg" disabled={!dirty || saving}>
+            <Button type="submit"  variant="primary" size="md" disabled={!dirty || saving}>
               {saving ? '保存中…' : '保存配置'}
             </Button>
           </div>
