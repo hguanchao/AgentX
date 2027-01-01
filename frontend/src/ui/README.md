@@ -68,6 +68,13 @@
 - 右键菜单使用 `ContextMenu` + `MenuItem` + `MenuSeparator`，定位、视口收拢、点击外部关闭、Esc 关闭与层级由组件负责。
 - 选择器/弹出面板使用 `PopoverPanel` 提供统一浮层外框（背景、边框、圆角、阴影、动效、层级），内部列表与搜索布局由业务实现。
 
+## 选项列表状态约定（`Select` / 搜索型下拉）
+
+- 选中态与 `Tabs` 激活态一致：主色实底 `--ax-color-primary`、白字、字重 600、`--ax-box-shadow-primary`，勾选图标为白色。
+- hover 与键盘高亮只作用于未选中项：`--ax-select-highlight-bg` 浅主色底 + 1px 内描边 `--ax-select-highlight-border`；选中项 hover 不改变样式。
+- 两类下拉的选项行高度统一为 34px，圆角统一 `--ax-border-radius-small`。
+- 下拉内搜索框使用 `Input size="sm"` + `prefix` 搜索图标，置于 `PopoverPanel` 顶部独立区域（6px 内边距 + 底部分隔线），不要用无边框裸输入框贴边。
+
 ## 新增组件的流程
 
 1. 在 `src/ui` 新建 `Component.tsx` + `Component.module.css`，样式只消费 `--ax-*` tokens。

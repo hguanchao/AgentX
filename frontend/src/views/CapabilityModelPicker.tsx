@@ -400,6 +400,7 @@ export function CapabilityModelPicker({
         role="option"
         aria-selected={checked}
         data-active={active || undefined}
+        data-selected={checked ? 'true' : undefined}
         className={
           active
             ? `${styles.item} ${styles.itemActive}`
@@ -489,11 +490,10 @@ export function CapabilityModelPicker({
               }}
             >
               <div className={styles.searchBox}>
-                <Search size={14} strokeWidth={1.8} aria-hidden="true" />
                 <Input
-                  bare
                   ref={searchRef}
-                  className={styles.searchInput}
+                  size="sm"
+                  prefix={<Search size={14} strokeWidth={1.8} aria-hidden="true" />}
                   value={query}
                   placeholder="筛选模型名称或 ID…"
                   aria-label={`筛选${label}`}

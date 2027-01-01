@@ -56,18 +56,9 @@
 }
 
 .searchBox {
-  display: flex;
   flex: none;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
+  padding: 6px 6px 4px;
   border-bottom: 1px solid var(--ax-border-color-light);
-  color: var(--ax-text-color-secondary);
-}
-
-.searchInput {
-  flex: 1;
-  min-width: 0;
 }
 
 .list {
@@ -119,24 +110,37 @@
   width: 100%;
   height: 34px;
   padding: 0 8px 0 10px;
-  border-radius: var(--ax-border-radius-extra-small);
+  border-radius: var(--ax-border-radius-small);
   color: var(--ax-text-color-regular);
   text-align: left;
   transition:
     background 0.14s ease,
-    color 0.14s ease;
+    color 0.14s ease,
+    box-shadow 0.14s ease;
 }
 
-.item:hover,
-.itemActive {
+.item:hover:not([data-selected='true']),
+.itemActive:not([data-selected='true']) {
   background: var(--ax-select-highlight-bg);
   box-shadow: inset 0 0 0 1px var(--ax-select-highlight-border);
   color: var(--ax-text-color-primary);
 }
 
+.item[data-selected='true'] {
+  background: var(--ax-color-primary);
+  box-shadow: var(--ax-box-shadow-primary);
+  color: var(--ax-color-white);
+  font-weight: 600;
+}
+
 .itemReset .itemTitle {
   color: var(--ax-text-color-primary);
   font-weight: 500;
+}
+
+.item[data-selected='true'] .itemTitle {
+  color: var(--ax-color-white);
+  font-weight: 600;
 }
 
 .itemTitle {
@@ -159,11 +163,19 @@
   line-height: 1.4;
 }
 
+.item[data-selected='true'] .itemNote {
+  color: color-mix(in srgb, var(--ax-color-white) 78%, transparent);
+}
+
 .itemCheck {
   display: inline-flex;
   flex: none;
   margin-left: auto;
   color: var(--ax-color-primary);
+}
+
+.item[data-selected='true'] .itemCheck {
+  color: var(--ax-color-white);
 }
 
 .empty {
