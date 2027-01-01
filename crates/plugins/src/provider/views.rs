@@ -202,6 +202,8 @@ pub struct ProviderView {
     pub website: String,
     pub keys_url: String,
     pub signed_in: bool,
+    /// Whether this provider is enabled in the providers list and routing.
+    pub enabled: bool,
     pub usage: bool,
     pub checkin: bool,
     pub auto_checkin: bool,

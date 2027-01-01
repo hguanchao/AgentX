@@ -37,6 +37,8 @@ pub(crate) fn add_routes(router: Router<AppState>) -> Router<AppState> {
             post(set_provider_model_settings),
         )
         .route("/api/plugin-providers/auto-checkin", post(set_auto_checkin))
+        .route("/api/plugin-providers/enabled", post(set_provider_enabled))
+        .route("/api/plugin-providers/reorder", post(reorder_providers))
         .route("/api/plugin-providers/usage", get(provider_usage))
         .route("/api/plugin-providers/checkin", post(checkin_provider))
 }
@@ -385,6 +387,46 @@ async fn set_auto_checkin(
         .providers()
         .set_provider_auto_checkin(input.provider.trim(), input.enabled)
         .map_err(ApiError::bad_request)?;
+    Ok(Json(catalog))
+}
+
+#[derive(Debug, Deserialize)]
+struct ProviderEnabledInput {
+    provider: String,
+    enabled: bool,
+}
+
+async fn set_provider_enabled(
+    State(state): State<AppState>,
+    Json(input): Json<ProviderEnabledInput>,
+) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
+    let catalog = state
+        .inner
+        .plugins
+        .providers()
+        .set_provider_enabled(input.provider.trim(), input.enabled)
+        .map_err(ApiError::bad_request)?;
+    super::api::agents::resync_connected_agents(&state).await;
+    Ok(Json(catalog))
+}
+
+#[derive(Debug, Deserialize)]
+struct ProviderOrderInput {
+    #[serde(default)]
+    ids: Vec<String>,
+}
+
+async fn reorder_providers(
+    State(state): State<AppState>,
+    Json(input): Json<ProviderOrderInput>,
+) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
+    let catalog = state
+        .inner
+        .plugins
+        .providers()
+        .set_provider_order(input.ids)
+        .map_err(ApiError::bad_request)?;
+    super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(catalog))
 }
 

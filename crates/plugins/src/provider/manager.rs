@@ -220,6 +220,12 @@ struct ProviderPrefs {
     /// `provider|account` → persisted sign-in lapse state.
     #[serde(default)]
     lapsed: HashMap<String, ProviderAccountLapse>,
+    /// Provider ids explicitly disabled in the providers list and routing.
+    #[serde(default)]
+    disabled: Vec<String>,
+    /// Preferred display order for plugin providers.
+    #[serde(default)]
+    order: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -293,6 +299,19 @@ impl ProviderManager {
     fn apply_preferences(&self, providers: &mut [ProviderView]) {
         let prefs = self.prefs_snapshot();
         let today = beijing_day(crate::now_ms() as u64);
+        if !prefs.order.is_empty() {
+            let rank: HashMap<&str, usize> = prefs
+                .order
+                .iter()
+                .enumerate()
+                .map(|(index, id)| (id.as_str(), index))
+                .collect();
+            providers.sort_by_key(|provider| {
+                rank.get(provider.id.as_str())
+                    .copied()
+                    .unwrap_or(usize::MAX)
+            });
+        }
         for provider in providers {
             if let Some(values) = prefs.options.get(&provider.id) {
                 for option in &mut provider.options {
@@ -301,6 +320,7 @@ impl ProviderManager {
                     }
                 }
             }
+            provider.enabled = !prefs.disabled.iter().any(|id| id == &provider.id);
             if let Some(selected) = prefs.models.get(&provider.id) {
                 for model in &mut provider.models {
                     model.selected = selected.iter().any(|id| id == &model.id);
@@ -770,6 +790,62 @@ impl ProviderManager {
                 }
             }
         }
+        self.commit_prefs(&next)?;
+        self.refresh_catalog_preferences();
+        Ok(self.catalog())
+    }
+
+    /// Enables or disables exposing one subscription provider to agents.
+    pub fn set_provider_enabled(
+        &self,
+        provider_id: &str,
+        enabled: bool,
+    ) -> Result<ProviderCatalog, String> {
+        if self.provider(provider_id).is_none() {
+            return Err(format!("未找到订阅供应商：{provider_id}"));
+        }
+        let mut next = self.prefs_snapshot();
+        if enabled {
+            next.disabled.retain(|id| id != provider_id);
+        } else if !next.disabled.iter().any(|id| id == provider_id) {
+            next.disabled.push(provider_id.to_string());
+        }
+        self.commit_prefs(&next)?;
+        self.refresh_catalog_preferences();
+        Ok(self.catalog())
+    }
+
+    /// Persists the display order of subscription providers. Missing providers
+    /// keep their existing relative order after the supplied ids.
+    pub fn set_provider_order(&self, ids: Vec<String>) -> Result<ProviderCatalog, String> {
+        let catalog = self.catalog();
+        let known: std::collections::HashSet<&str> = catalog
+            .providers
+            .iter()
+            .map(|provider| provider.id.as_str())
+            .collect();
+        let mut order = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for raw in ids {
+            let id = raw.trim().to_string();
+            if id.is_empty() {
+                continue;
+            }
+            if !known.contains(id.as_str()) {
+                return Err(format!("未找到订阅供应商：{id}"));
+            }
+            if !seen.insert(id.clone()) {
+                return Err(format!("订阅供应商「{id}」在排序列表中重复"));
+            }
+            order.push(id);
+        }
+        for provider in &catalog.providers {
+            if !seen.contains(&provider.id) {
+                order.push(provider.id.clone());
+            }
+        }
+        let mut next = self.prefs_snapshot();
+        next.order = order;
         self.commit_prefs(&next)?;
         self.refresh_catalog_preferences();
         Ok(self.catalog())
@@ -1685,5 +1761,35 @@ mod tests {
         let mut providers = parse_providers(&listing);
         after_restart.apply_preferences(&mut providers);
         assert!(providers[0].accounts[0].lapsed.is_none());
+    }
+
+    #[test]
+    fn disabled_and_order_preferences_apply_and_persist() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = ProviderManager::new(dir.path().to_path_buf());
+        let listing = json!([
+            { "id": "alpha", "name": "Alpha", "signedIn": true, "accounts": [{ "key": "a", "type": "oauth" }] },
+            { "id": "beta", "name": "Beta", "signedIn": true, "accounts": [{ "key": "b", "type": "oauth" }] }
+        ]);
+        {
+            let mut prefs = manager.inner.prefs.lock().unwrap();
+            prefs.disabled.push("alpha".into());
+            prefs.order = vec!["beta".into(), "alpha".into()];
+        }
+        let mut providers = parse_providers(&listing);
+        manager.apply_preferences(&mut providers);
+        assert_eq!(providers[0].id, "beta");
+        assert!(providers[0].enabled);
+        assert_eq!(providers[1].id, "alpha");
+        assert!(!providers[1].enabled);
+
+        let mut saved = manager.prefs_snapshot();
+        saved.order = vec!["beta".into(), "alpha".into()];
+        manager.commit_prefs(&saved).unwrap();
+        let reloaded = ProviderManager::new(dir.path().to_path_buf());
+        let mut providers = parse_providers(&listing);
+        reloaded.apply_preferences(&mut providers);
+        assert_eq!(providers[0].id, "beta");
+        assert!(!providers[1].enabled);
     }
 }

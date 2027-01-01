@@ -92,6 +92,7 @@ export interface PluginProviderInfo {
   website: string
   keysUrl: string
   signedIn: boolean
+  enabled: boolean
   usage: boolean
   checkin: boolean
   autoCheckin?: boolean
@@ -231,6 +232,25 @@ export function updatePluginProviderModelSettings(
   return apiFetch<PluginProvidersCatalog>(
     '/api/plugin-providers/model-settings',
     { method: 'POST', body: JSON.stringify({ provider, model, settings }) },
+    30_000,
+  )
+}
+
+export function setPluginProviderEnabled(
+  provider: string,
+  enabled: boolean,
+): Promise<PluginProvidersCatalog> {
+  return apiFetch<PluginProvidersCatalog>(
+    '/api/plugin-providers/enabled',
+    { method: 'POST', body: JSON.stringify({ provider, enabled }) },
+    30_000,
+  )
+}
+
+export function reorderPluginProviders(ids: string[]): Promise<PluginProvidersCatalog> {
+  return apiFetch<PluginProvidersCatalog>(
+    '/api/plugin-providers/reorder',
+    { method: 'POST', body: JSON.stringify({ ids }) },
     30_000,
   )
 }

@@ -1,7 +1,8 @@
-import type { CSSProperties } from 'react'
-import { Plug } from 'lucide-react'
+import type { CSSProperties, DragEvent } from 'react'
+import { GripVertical, Plug } from 'lucide-react'
 import type { PluginProviderInfo } from '@/api/client'
 import { PluginIcon } from '@/components/PluginIcon'
+import { Toggle } from '@/components/Toggle'
 import { pluginSpecPackage } from '@/utils/pluginIcons'
 import styles from './ProviderCard.module.css'
 
@@ -43,6 +44,15 @@ interface PluginProviderCardProps {
   icon: string | null
   index: number
   onManage: () => void
+  onToggle: (id: string) => void
+  reorderEnabled?: boolean
+  dragging?: boolean
+  dropEdge?: 'before' | 'after' | null
+  onDragStart?: (event: DragEvent<HTMLElement>) => void
+  onDragOver?: (event: DragEvent<HTMLElement>) => void
+  onDragLeave?: (event: DragEvent<HTMLElement>) => void
+  onDrop?: (event: DragEvent<HTMLElement>) => void
+  onDragEnd?: () => void
 }
 
 /**
@@ -50,7 +60,21 @@ interface PluginProviderCardProps {
  * styled like {@link ProviderCard}'s rows: models and accounts are read-only
  * here, account login/logout lives in the 「插件供应商」 section below.
  */
-export function PluginProviderCard({ provider, icon, index, onManage }: PluginProviderCardProps) {
+export function PluginProviderCard({
+  provider,
+  icon,
+  index,
+  onManage,
+  onToggle,
+  reorderEnabled = false,
+  dragging = false,
+  dropEdge = null,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
+}: PluginProviderCardProps) {
   const style: CSSProperties = { animationDelay: `${Math.min(index, 6) * 30}ms` }
   // 只统计 AgentX 能转发且已选中的模型；账号返回但暂不支持转发的模型不当作可用模型展示。
   const supportedModels = provider.models.filter(
@@ -79,7 +103,16 @@ export function PluginProviderCard({ provider, icon, index, onManage }: PluginPr
     <article
       className={`anim ${styles.row}`}
       style={style}
-      data-enabled="true"
+      data-enabled={provider.enabled}
+      data-draggable={reorderEnabled ? 'true' : undefined}
+      data-dragging={dragging ? 'true' : undefined}
+      data-drop-edge={dropEdge ?? undefined}
+      draggable={reorderEnabled}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
       tabIndex={0}
       onClick={onManage}
       onKeyDown={(event) => {
@@ -90,6 +123,16 @@ export function PluginProviderCard({ provider, icon, index, onManage }: PluginPr
         }
       }}
     >
+      {reorderEnabled ? (
+        <span
+          className={styles.grip}
+          title="拖拽调整顺序"
+          aria-hidden="true"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <GripVertical size={15} strokeWidth={1.8} />
+        </span>
+      ) : null}
       <div className={styles.avatar} data-brand="plugin" aria-hidden="true">
         <PluginIcon
           icon={icon}
@@ -107,6 +150,7 @@ export function PluginProviderCard({ provider, icon, index, onManage }: PluginPr
             </span>
           ))}
           <span className={styles.subTag}>订阅供应商</span>
+          {!provider.enabled ? <span className={styles.disabledTag}>已停用</span> : null}
           {provider.listError ? (
             <span className={styles.disabledTag} title={provider.listError}>
               模型获取失败
@@ -163,6 +207,13 @@ export function PluginProviderCard({ provider, icon, index, onManage }: PluginPr
         >
           管理账号
         </button>
+        <div className={styles.toggleWrap}>
+          <Toggle
+            checked={provider.enabled}
+            onChange={() => onToggle(provider.id)}
+            label={`${provider.enabled ? '停用' : '启用'} ${provider.name}`}
+          />
+        </div>
       </div>
     </article>
   )

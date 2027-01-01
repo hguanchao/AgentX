@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   LoaderCircle,
   LogIn,
@@ -31,6 +31,8 @@ interface PluginProvidersSectionProps {
   /** 从上方供应商列表点击插件供应商时，直接打开该供应商的预览编辑弹窗。 */
   openProviderId?: string | null
   onCloseOpenProvider?: () => void
+  /** 上方列表修改启停或排序后递增，触发重新读取目录保持上下两处状态一致。 */
+  refreshToken?: number
 }
 
 export function PluginProvidersSection({
@@ -38,6 +40,7 @@ export function PluginProvidersSection({
   onCatalogChange,
   openProviderId = null,
   onCloseOpenProvider,
+  refreshToken,
 }: PluginProvidersSectionProps) {
   const [catalog, setCatalog] = useState<PluginProvidersCatalog | null>(null)
   const [loading, setLoading] = useState(true)
@@ -93,6 +96,13 @@ export function PluginProvidersSection({
   useEffect(() => {
     void load()
   }, [load])
+
+  const refreshTokenRef = useRef(refreshToken ?? 0)
+  useEffect(() => {
+    if (refreshToken === undefined || refreshToken === refreshTokenRef.current) return
+    refreshTokenRef.current = refreshToken
+    void load(true)
+  }, [load, refreshToken])
 
   const state = catalog?.state ?? 'unloaded'
   useEffect(() => {

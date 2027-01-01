@@ -278,6 +278,7 @@ pub(super) fn parse_provider(value: &Value) -> ProviderView {
         website: str_of(value, "website"),
         keys_url: str_of(value, "keysUrl"),
         signed_in,
+        enabled: true,
         usage: bool_of(value, "usage"),
         checkin: bool_of(value, "checkin"),
         auto_checkin: false,

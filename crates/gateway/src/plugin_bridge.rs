@@ -208,7 +208,8 @@ fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<Provide
             .filter(|key| !key.trim().is_empty())
             .collect();
         // 未登录账号前不生成虚拟 Provider：模型不进入 /v1/models、Agent 可选列表与路由。
-        if !provider.signed_in || account_keys.is_empty() {
+        // 停用的订阅供应商同样不参与路由和模型目录。
+        if !provider.enabled || !provider.signed_in || account_keys.is_empty() {
             continue;
         }
         let groups = provider_groups(provider);

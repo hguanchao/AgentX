@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { DragEvent } from 'react'
 import { Boxes, Plus, Search, X } from 'lucide-react'
 import {
+  reorderPluginProviders,
   reorderProviders,
+  setPluginProviderEnabled,
   type PluginProviderInfo,
   type PluginProvidersCatalog,
   type PublicProvider,
@@ -17,6 +19,7 @@ import { loadMarketPluginIcons, providerIconValue } from '@/utils/pluginIcons'
 import styles from './ProvidersView.module.css'
 
 type StatusFilter = 'all' | 'enabled' | 'disabled'
+type DragKind = 'provider' | 'plugin'
 
 const FILTERS: Array<{ value: StatusFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -48,8 +51,10 @@ export function ProvidersView({
   const [pluginDialogId, setPluginDialogId] = useState<string | null>(null)
   const [marketIcons, setMarketIcons] = useState<Record<string, string>>({})
   const [dragId, setDragId] = useState<string | null>(null)
+  const [dragKind, setDragKind] = useState<DragKind | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null)
   const [reordering, setReordering] = useState(false)
+  const [pluginSyncToken, setPluginSyncToken] = useState(0)
   const { showToast } = useToast()
 
   useEffect(() => {
@@ -83,10 +88,14 @@ export function ProvidersView({
   const counts = useMemo<Record<StatusFilter, number>>(
     () => ({
       all: totalProviders,
-      enabled: providers.filter((provider) => provider.enabled).length + pluginProviders.length,
-      disabled: providers.filter((provider) => !provider.enabled).length,
+      enabled:
+        providers.filter((provider) => provider.enabled).length +
+        pluginProviders.filter((provider) => provider.enabled).length,
+      disabled:
+        providers.filter((provider) => !provider.enabled).length +
+        pluginProviders.filter((provider) => !provider.enabled).length,
     }),
-    [pluginProviders.length, providers, totalProviders],
+    [pluginProviders, providers, totalProviders],
   )
 
   const totalModels = useMemo(
@@ -115,8 +124,9 @@ export function ProvidersView({
   }, [keyword, providers, status])
 
   const filteredPlugins = useMemo(() => {
-    if (status === 'disabled') return []
     return pluginProviders.filter((provider) => {
+      if (status === 'enabled' && !provider.enabled) return false
+      if (status === 'disabled' && provider.enabled) return false
       if (!keyword) return true
       const haystack = [
         provider.name,
@@ -137,17 +147,21 @@ export function ProvidersView({
   }
 
   const canReorder = status === 'all' && keyword === '' && providers.length > 1 && !reordering
+  const canReorderPlugins =
+    status === 'all' && keyword === '' && pluginProviders.length > 1 && !reordering
 
-  const handleDragStart = (event: DragEvent<HTMLElement>, id: string) => {
-    if (!canReorder) return
+  const handleDragStart = (event: DragEvent<HTMLElement>, id: string, kind: DragKind) => {
+    if (kind === 'provider' && !canReorder) return
+    if (kind === 'plugin' && !canReorderPlugins) return
     setDragId(id)
+    setDragKind(kind)
     setDropTarget(null)
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData('text/plain', id)
   }
 
-  const handleDragOver = (event: DragEvent<HTMLElement>, id: string) => {
-    if (!dragId || dragId === id) return
+  const handleDragOver = (event: DragEvent<HTMLElement>, id: string, kind: DragKind) => {
+    if (!dragId || dragKind !== kind || dragId === id) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
     const rect = event.currentTarget.getBoundingClientRect()
@@ -163,29 +177,53 @@ export function ProvidersView({
 
   const endDrag = () => {
     setDragId(null)
+    setDragKind(null)
     setDropTarget(null)
   }
 
-  const handleDrop = async (event: DragEvent<HTMLElement>, targetId: string) => {
-    event.preventDefault()
-    const sourceId = dragId
-    const edge = dropTarget?.id === targetId ? dropTarget.after : null
-    endDrag()
-    if (!sourceId || sourceId === targetId) return
-    const ids = providers.map((provider) => provider.id)
+  const computeReorder = (ids: string[], sourceId: string, targetId: string, after: boolean) => {
     const from = ids.indexOf(sourceId)
     const targetIndex = ids.indexOf(targetId)
-    if (from < 0 || targetIndex < 0) return
+    if (from < 0 || targetIndex < 0) return null
     const remaining = ids.filter((id) => id !== sourceId)
-    let insertAt = targetIndex + (edge === true ? 1 : 0)
+    let insertAt = targetIndex + (after ? 1 : 0)
     if (from < targetIndex) insertAt -= 1
     insertAt = Math.max(0, Math.min(remaining.length, insertAt))
     remaining.splice(insertAt, 0, sourceId)
-    if (remaining.every((id, index) => id === ids[index])) return
+    return remaining.every((id, index) => id === ids[index]) ? null : remaining
+  }
+
+  const handleDrop = async (event: DragEvent<HTMLElement>, targetId: string, kind: DragKind) => {
+    event.preventDefault()
+    const sourceId = dragId
+    const edge = dropTarget?.id === targetId ? dropTarget.after : null
+    const matches = dragKind === kind
+    endDrag()
+    if (!matches || !sourceId || sourceId === targetId) return
+    if (kind === 'provider') {
+      const ids = providers.map((provider) => provider.id)
+      const remaining = computeReorder(ids, sourceId, targetId, edge ?? false)
+      if (!remaining) return
+      setReordering(true)
+      try {
+        await reorderProviders(remaining)
+        await onChanged()
+        showToast('success', '供应商顺序已保存')
+      } catch (err) {
+        showToast('error', `供应商排序保存失败：${errorText(err)}`)
+      } finally {
+        setReordering(false)
+      }
+      return
+    }
+    const ids = pluginProviders.map((provider) => provider.id)
+    const remaining = computeReorder(ids, sourceId, targetId, edge ?? false)
+    if (!remaining) return
     setReordering(true)
     try {
-      await reorderProviders(remaining)
-      await onChanged()
+      const next = await reorderPluginProviders(remaining)
+      setPluginCatalog(next)
+      setPluginSyncToken((value) => value + 1)
       showToast('success', '供应商顺序已保存')
     } catch (err) {
       showToast('error', `供应商排序保存失败：${errorText(err)}`)
@@ -193,6 +231,36 @@ export function ProvidersView({
       setReordering(false)
     }
   }
+
+  const handlePluginToggle = useCallback(
+    async (id: string) => {
+      const current = pluginProviders.find((provider) => provider.id === id)
+      if (!current) return
+      const nextEnabled = !current.enabled
+      const previous = pluginCatalog
+      if (previous) {
+        setPluginCatalog({
+          ...previous,
+          providers: previous.providers.map((provider) =>
+            provider.id === id ? { ...provider, enabled: nextEnabled } : provider,
+          ),
+        })
+      }
+      try {
+        const next = await setPluginProviderEnabled(id, nextEnabled)
+        setPluginCatalog(next)
+        setPluginSyncToken((value) => value + 1)
+        showToast('success', `${current.name} 已${nextEnabled ? '启用' : '停用'}`)
+      } catch (err) {
+        if (previous) setPluginCatalog(previous)
+        showToast(
+          'error',
+          `${nextEnabled ? '启用' : '停用'} ${current.name} 失败：${errorText(err)}`,
+        )
+      }
+    },
+    [pluginCatalog, pluginProviders, showToast],
+  )
 
   const hasProviders = totalProviders > 0
 
@@ -294,10 +362,10 @@ export function ProvidersView({
                         : 'before'
                       : null
                   }
-                  onDragStart={(event) => handleDragStart(event, provider.id)}
-                  onDragOver={(event) => handleDragOver(event, provider.id)}
+                  onDragStart={(event) => handleDragStart(event, provider.id, 'provider')}
+                  onDragOver={(event) => handleDragOver(event, provider.id, 'provider')}
                   onDragLeave={(event) => handleDragLeave(event, provider.id)}
-                  onDrop={(event) => void handleDrop(event, provider.id)}
+                  onDrop={(event) => void handleDrop(event, provider.id, 'provider')}
                   onDragEnd={endDrag}
                 />
               ))}
@@ -308,6 +376,21 @@ export function ProvidersView({
                   icon={providerIconValue(provider, marketIcons)}
                   index={filtered.length + index}
                   onManage={() => setPluginDialogId(provider.id)}
+                  onToggle={(id) => void handlePluginToggle(id)}
+                  reorderEnabled={canReorderPlugins}
+                  dragging={dragKind === 'plugin' && dragId === provider.id}
+                  dropEdge={
+                    dragKind === 'plugin' && dropTarget?.id === provider.id
+                      ? dropTarget.after
+                        ? 'after'
+                        : 'before'
+                      : null
+                  }
+                  onDragStart={(event) => handleDragStart(event, provider.id, 'plugin')}
+                  onDragOver={(event) => handleDragOver(event, provider.id, 'plugin')}
+                  onDragLeave={(event) => handleDragLeave(event, provider.id)}
+                  onDrop={(event) => void handleDrop(event, provider.id, 'plugin')}
+                  onDragEnd={endDrag}
                 />
               ))}
             </div>
@@ -321,6 +404,7 @@ export function ProvidersView({
         onCatalogChange={handleCatalogChange}
         openProviderId={pluginDialogId}
         onCloseOpenProvider={() => setPluginDialogId(null)}
+        refreshToken={pluginSyncToken}
       />
     </div>
   )
