@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import {
   fetchPluginProviders,
@@ -49,22 +49,42 @@ interface SkippableProvider {
   name: string
 }
 
+function parseIntegerInRange(raw: string, min: number, max: number): number | null {
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) return null
+  const value = Number(trimmed)
+  if (!Number.isSafeInteger(value) || value < min || value > max) return null
+  return value
+}
+
 /** 「安全防护」设置分区：请求离开本机前的脱敏规则、阈值与预览。 */
 export function SettingsSecuritySection() {
   const { showToast } = useToast()
-  const [security, setSecurity] = useState<SecurityConfig | null>(null)
   const [securityDraft, setSecurityDraft] = useState<SecurityConfig>(FALLBACK_SECURITY)
+  const [loaded, setLoaded] = useState(false)
   const [securityError, setSecurityError] = useState<string | null>(null)
-  const [securitySaving, setSecuritySaving] = useState(false)
+  const [maxFilesText, setMaxFilesText] = useState(String(FALLBACK_SECURITY.codeMaxFiles))
+  const [maxBytesText, setMaxBytesText] = useState(
+    String(Math.round(FALLBACK_SECURITY.codeMaxBytes / 1024)),
+  )
   const [providers, setProviders] = useState<SkippableProvider[]>([])
   const [providersLoading, setProvidersLoading] = useState(true)
   const [previewText, setPreviewText] = useState('')
   const [previewResult, setPreviewResult] = useState<SecurityPreviewResult | null>(null)
   const [previewBusy, setPreviewBusy] = useState(false)
+  const securityRef = useRef<SecurityConfig>(FALLBACK_SECURITY)
+  const saveTimerRef = useRef<number | null>(null)
+  const savingRef = useRef(false)
+  const pendingSaveRef = useRef(false)
+  const lastSavedRef = useRef('')
 
-  const applySecurity = (config: SecurityConfig) => {
-    setSecurity(config)
+  const applyLoadedSecurity = (config: SecurityConfig) => {
+    securityRef.current = config
     setSecurityDraft(config)
+    setMaxFilesText(String(config.codeMaxFiles))
+    setMaxBytesText(String(Math.round(config.codeMaxBytes / 1024)))
+    lastSavedRef.current = JSON.stringify(config)
+    setLoaded(true)
   }
 
   useEffect(() => {
@@ -72,7 +92,7 @@ export function SettingsSecuritySection() {
     fetchSecurityConfig()
       .then((config) => {
         if (cancelled) return
-        applySecurity(config)
+        applyLoadedSecurity(config)
         setSecurityError(null)
       })
       .catch((err) => {
@@ -112,38 +132,29 @@ export function SettingsSecuritySection() {
     }
   }, [])
 
-  const securityControlsDisabled = security === null || securitySaving || securityError !== null
+  useEffect(
+    () => () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+    },
+    [],
+  )
 
-  const draftSecurityConfig = (): SecurityConfig => ({
-    ...securityDraft,
-    codeMaxFiles: Math.max(1, Math.round(Number(securityDraft.codeMaxFiles) || 1)),
-    codeMaxBytes: Math.max(
-      64 * 1024,
-      Math.round(Number(securityDraft.codeMaxBytes) || 2 * 1024 * 1024),
-    ),
-  })
-
-  const patchSecurityDraft = (patch: Partial<SecurityConfig>) => {
-    setSecurityDraft((prev) => ({ ...prev, ...patch }))
-    setPreviewResult(null)
-  }
-
-  const toggleSkippedProvider = (id: string) => {
-    const selected = securityDraft.skippedProviders.includes(id)
-    patchSecurityDraft({
-      skippedProviders: selected
-        ? securityDraft.skippedProviders.filter((item) => item !== id)
-        : [...securityDraft.skippedProviders, id],
-    })
-  }
-
-  const handleSaveSecurity = async () => {
-    if (securityControlsDisabled) return
-    setSecuritySaving(true)
+  async function saveNow() {
+    if (!lastSavedRef.current) return
+    const current = securityRef.current
+    const signature = JSON.stringify(current)
+    if (signature === lastSavedRef.current) return
+    if (savingRef.current) {
+      pendingSaveRef.current = true
+      return
+    }
+    savingRef.current = true
     try {
-      const saved = await updateSecurityConfig(draftSecurityConfig())
-      applySecurity(saved)
-      setPreviewResult(null)
+      const saved = await updateSecurityConfig(current)
+      lastSavedRef.current = JSON.stringify(saved)
       showToast(
         'success',
         saved.enabled ? '安全防护已保存，下个请求生效' : '安全防护已关闭，下个请求生效',
@@ -151,8 +162,89 @@ export function SettingsSecuritySection() {
     } catch (err) {
       showToast('error', `安全防护保存失败：${errorText(err)}`)
     } finally {
-      setSecuritySaving(false)
+      savingRef.current = false
+      if (pendingSaveRef.current) {
+        pendingSaveRef.current = false
+        void saveNow()
+      }
     }
+  }
+
+  const scheduleSave = (delay = 0) => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    if (delay <= 0) {
+      void saveNow()
+      return
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null
+      void saveNow()
+    }, delay)
+  }
+
+  const flushSave = () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    void saveNow()
+  }
+
+  const applyDraft = (next: SecurityConfig, delay = 0) => {
+    securityRef.current = next
+    setSecurityDraft(next)
+    setPreviewResult(null)
+    scheduleSave(delay)
+  }
+
+  const patchSecurityDraft = (patch: Partial<SecurityConfig>, delay = 0) => {
+    applyDraft({ ...securityRef.current, ...patch }, delay)
+  }
+
+  const toggleSkippedProvider = (id: string) => {
+    const current = securityRef.current
+    const selected = current.skippedProviders.includes(id)
+    patchSecurityDraft({
+      skippedProviders: selected
+        ? current.skippedProviders.filter((item) => item !== id)
+        : [...current.skippedProviders, id],
+    })
+  }
+
+  const parsedMaxFiles = parseIntegerInRange(maxFilesText, 1, 100000)
+  const parsedMaxBytesKb = parseIntegerInRange(maxBytesText, 64, 512 * 1024)
+  const maxFilesError = parsedMaxFiles === null ? '文件数需为 1–100000 的整数' : null
+  const maxBytesError = parsedMaxBytesKb === null ? '体积需为 64–524288 KB 的整数' : null
+
+  const handleMaxFilesChange = (raw: string) => {
+    setMaxFilesText(raw)
+    setPreviewResult(null)
+    const parsed = parseIntegerInRange(raw, 1, 100000)
+    if (parsed === null) return
+    applyDraft({ ...securityRef.current, codeMaxFiles: parsed }, 500)
+  }
+
+  const handleMaxBytesChange = (raw: string) => {
+    setMaxBytesText(raw)
+    setPreviewResult(null)
+    const parsed = parseIntegerInRange(raw, 64, 512 * 1024)
+    if (parsed === null) return
+    applyDraft({ ...securityRef.current, codeMaxBytes: parsed * 1024 }, 500)
+  }
+
+  const handleThresholdBlur = () => {
+    if (maxFilesError) {
+      showToast('error', `代码外发阈值保存失败：${maxFilesError}`)
+      return
+    }
+    if (maxBytesError) {
+      showToast('error', `代码外发阈值保存失败：${maxBytesError}`)
+      return
+    }
+    flushSave()
   }
 
   const handleSecurityPreview = async () => {
@@ -162,7 +254,7 @@ export function SettingsSecuritySection() {
     }
     setPreviewBusy(true)
     try {
-      const result = await previewSecurity(previewText, draftSecurityConfig())
+      const result = await previewSecurity(previewText, securityRef.current)
       setPreviewResult(result)
     } catch (err) {
       showToast('error', `安全防护预览失败：${errorText(err)}`)
@@ -174,11 +266,11 @@ export function SettingsSecuritySection() {
   const retryLoad = () => {
     setSecurityError(null)
     fetchSecurityConfig()
-      .then((config) => applySecurity(config))
+      .then((config) => applyLoadedSecurity(config))
       .catch((err) => setSecurityError(errorText(err)))
   }
 
-  const inputsDisabled = security === null || securityError !== null
+  const inputsDisabled = !loaded || securityError !== null
   const rulesDisabled = inputsDisabled || !securityDraft.enabled
   const ruleRow = (extra?: string) =>
     rulesDisabled ? `${styles.row} ${styles.rowDisabled}${extra ? ` ${extra}` : ''}` : extra ? `${styles.row} ${extra}` : styles.row
@@ -199,7 +291,6 @@ export function SettingsSecuritySection() {
       id="security"
       title="安全防护"
       hint="发往模型的请求在离开本机前检测脱敏，响应自动还原"
-      badge="需保存"
     >
       {securityError ? (
         <div className={styles.row}>
@@ -312,39 +403,55 @@ export function SettingsSecuritySection() {
           <small>文件数或请求体大小任一超过阈值即命中，最小请求体阈值 64 KB</small>
         </div>
         <div className={styles.control}>
-          <label className={styles.inlineField}>
-            <span>文件数</span>
-            <Input
-              type="number"
-              size="sm"
-              min={1}
-              max={100000}
-              mono className={styles.numberInput}
-              value={securityDraft.codeMaxFiles}
-              disabled={rulesDisabled}
-              onChange={(event) =>
-                patchSecurityDraft({ codeMaxFiles: Number(event.target.value) || 0 })
-              }
-            />
-          </label>
-          <label className={styles.inlineField}>
-            <span>体积</span>
-            <Input
-              type="number"
-              size="sm"
-              min={64}
-              max={512 * 1024}
-              mono className={styles.numberInput}
-              value={Math.round(securityDraft.codeMaxBytes / 1024)}
-              disabled={rulesDisabled}
-              onChange={(event) =>
-                patchSecurityDraft({
-                  codeMaxBytes: Math.max(64, Number(event.target.value) || 0) * 1024,
-                })
-              }
-            />
-            <span>KB</span>
-          </label>
+          <div className={styles.thresholdFields}>
+            <div className={styles.thresholdField}>
+              <label className={styles.inlineField}>
+                <span>文件数</span>
+                <Input
+                  type="number"
+                  size="sm"
+                  min={1}
+                  max={100000}
+                  mono className={styles.numberInput}
+                  invalid={Boolean(maxFilesError)}
+                  value={maxFilesText}
+                  disabled={rulesDisabled}
+                  onChange={(event) => handleMaxFilesChange(event.target.value)}
+                  onBlur={handleThresholdBlur}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur()
+                  }}
+                />
+              </label>
+              {maxFilesError ? (
+                <small className={styles.fieldError}>{maxFilesError}</small>
+              ) : null}
+            </div>
+            <div className={styles.thresholdField}>
+              <label className={styles.inlineField}>
+                <span>体积</span>
+                <Input
+                  type="number"
+                  size="sm"
+                  min={64}
+                  max={512 * 1024}
+                  mono className={styles.numberInput}
+                  invalid={Boolean(maxBytesError)}
+                  value={maxBytesText}
+                  disabled={rulesDisabled}
+                  onChange={(event) => handleMaxBytesChange(event.target.value)}
+                  onBlur={handleThresholdBlur}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur()
+                  }}
+                />
+                <span>KB</span>
+              </label>
+              {maxBytesError ? (
+                <small className={styles.fieldError}>{maxBytesError}</small>
+              ) : null}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -380,23 +487,6 @@ export function SettingsSecuritySection() {
               })}
             </div>
           )}
-        </div>
-      </div>
-
-      <div className={styles.row}>
-        <div className={styles.label}>
-          保存安全防护
-          <small>保存后下个请求立即生效，无需重启；原值只在内存中，日志和用量记录只保留命中类型与次数</small>
-        </div>
-        <div className={styles.control}>
-          <Button
-            type="button"
-            size="sm" variant="secondary"
-            disabled={securityControlsDisabled}
-            onClick={() => void handleSaveSecurity()}
-          >
-            {securitySaving ? '保存中…' : '保存安全防护'}
-          </Button>
         </div>
       </div>
 

@@ -59,6 +59,12 @@
   color: var(--ax-color-warning) !important;
 }
 
+.fieldError {
+  color: var(--ax-color-danger);
+  font-size: var(--ax-font-size-extra-small);
+  line-height: 1.4;
+}
+
 @media (max-width: 900px) {
   .apiHead {
     flex-wrap: wrap;

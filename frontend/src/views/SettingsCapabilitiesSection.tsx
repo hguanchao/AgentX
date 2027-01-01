@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import {
   fetchCapabilities,
@@ -104,6 +104,90 @@ const TIMEOUT_OPTIONS = [
 ]
 const RESULT_COUNT_OPTIONS = [3, 6, 10, 15, 20]
 
+function createSearchApiId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `search-${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
+  }
+  return `search-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function parseApiKeys(raw: string): string[] {
+  return raw
+    .split(/[\n,]/)
+    .map((key) => key.trim())
+    .filter(Boolean)
+}
+
+function validateSearchApiUrl(raw: string): string | null {
+  const value = raw.trim()
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname) {
+      return '地址需为 http/https 地址'
+    }
+    return null
+  } catch {
+    return '地址需为 http/https 地址'
+  }
+}
+
+function validateSearchApiKeys(raw: string): string | null {
+  if (parseApiKeys(raw).some((key) => /[\u0000-\u001f\u007f]/.test(key))) {
+    return 'API Key 不能包含控制字符'
+  }
+  return null
+}
+
+function searchApiValidation(api: SearchApiDraft): {
+  baseUrl: string | null
+  newKeys: string | null
+} {
+  return {
+    baseUrl: validateSearchApiUrl(api.baseUrl),
+    newKeys: validateSearchApiKeys(api.newKeys),
+  }
+}
+
+function hasSearchApiValidationError(draft: Draft): boolean {
+  return draft.search.apis.some((api) => {
+    const errors = searchApiValidation(api)
+    return errors.baseUrl !== null || errors.newKeys !== null
+  })
+}
+
+function buildCapabilitiesPayload(draft: Draft): CapabilitiesUpdateInput {
+  const apis: SearchApiUpdate[] = draft.search.apis.map((api) => {
+    const keys = parseApiKeys(api.newKeys)
+    return {
+      id: api.id,
+      kind: api.kind,
+      name: api.name,
+      baseUrl: api.baseUrl,
+      enabled: api.enabled,
+      ...(keys.length > 0 ? { apiKeys: keys } : {}),
+      ...(api.clearApiKeys ? { clearApiKeys: true } : {}),
+    }
+  })
+  return {
+    vision: draft.vision,
+    image: draft.image,
+    video: draft.video,
+    speechToText: draft.speechToText,
+    textToSpeech: draft.textToSpeech,
+    imageResolution: draft.imageResolution,
+    imageTimeoutSecs: draft.imageTimeoutSecs,
+    search: {
+      prefer: draft.search.prefer,
+      provider: draft.search.provider,
+      nativeModels: draft.search.nativeModels,
+      resultCount: draft.search.resultCount,
+      webContentLimit: draft.search.webContentLimit,
+      apis,
+    },
+  }
+}
+
 function providerChoiceToSelect(value: SearchProviderChoice): string {
   if (value === 'auto' || value === 'off') return value
   return `provider:${value.provider}`
@@ -169,17 +253,21 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
   const { showToast } = useToast()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [models, setModels] = useState<CapabilityModelOption[]>([])
-  const [initial, setInitial] = useState<string>('')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const draftRef = useRef<Draft | null>(null)
+  const saveTimerRef = useRef<number | null>(null)
+  const savingRef = useRef(false)
+  const pendingSaveRef = useRef(false)
+  const lastSavedRef = useRef('')
 
   const applyResponse = useCallback(
     (config: CapabilitiesConfigView, modelOptions: CapabilityModelOption[]) => {
       const next = toDraft(config)
+      draftRef.current = next
       setDraft(next)
       setModels(modelOptions)
-      setInitial(JSON.stringify(next))
+      lastSavedRef.current = JSON.stringify(buildCapabilitiesPayload(next))
     },
     [],
   )
@@ -201,23 +289,115 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
     void load()
   }, [load])
 
-  const dirty = draft !== null && JSON.stringify(draft) !== initial
+  useEffect(
+    () => () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+    },
+    [],
+  )
 
-  const patchDraft = (patch: Partial<Draft>) => {
-    setDraft((current) => (current ? { ...current, ...patch } : current))
+  const applyDraft = (next: Draft) => {
+    draftRef.current = next
+    setDraft(next)
   }
 
-  const patchSearch = (patch: Partial<Draft['search']>) => {
-    setDraft((current) =>
-      current ? { ...current, search: { ...current.search, ...patch } } : current,
-    )
+  async function saveNow() {
+    const current = draftRef.current
+    if (!current || hasSearchApiValidationError(current)) return
+    const payload = buildCapabilitiesPayload(current)
+    const signature = JSON.stringify(payload)
+    if (signature === lastSavedRef.current) return
+    if (savingRef.current) {
+      pendingSaveRef.current = true
+      return
+    }
+    savingRef.current = true
+    const snapshot = current
+    try {
+      const response = await updateCapabilities(payload)
+      setModels(response.models)
+      const serverDraft = toDraft(response.config)
+      lastSavedRef.current = JSON.stringify(buildCapabilitiesPayload(serverDraft))
+      const latest = draftRef.current
+      if (!latest) return
+      if (JSON.stringify(latest) === JSON.stringify(snapshot)) {
+        applyDraft(serverDraft)
+      } else {
+        const snapshotById = new Map(snapshot.search.apis.map((api) => [api.id, api]))
+        const serverById = new Map(response.config.search.apis.map((api) => [api.id, api]))
+        const mergedApis = latest.search.apis.map((api) => {
+          const saved = serverById.get(api.id)
+          const snap = snapshotById.get(api.id)
+          if (!saved || !snap) return api
+          return {
+            ...api,
+            apiKeyPreviews: saved.apiKeyPreviews,
+            apiKeyCount: saved.apiKeyCount,
+            newKeys: snap.newKeys === api.newKeys ? '' : api.newKeys,
+            clearApiKeys: snap.clearApiKeys === api.clearApiKeys ? false : api.clearApiKeys,
+          }
+        })
+        applyDraft({ ...latest, search: { ...latest.search, apis: mergedApis } })
+        pendingSaveRef.current = true
+      }
+      showToast('success', '模型能力已保存，立即生效')
+    } catch (err) {
+      showToast('error', `模型能力保存失败：${errorText(err)}`)
+    } finally {
+      savingRef.current = false
+      if (pendingSaveRef.current) {
+        pendingSaveRef.current = false
+        void saveNow()
+      }
+    }
+  }
+
+  const scheduleSave = (delay = 0) => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    if (delay <= 0) {
+      void saveNow()
+      return
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null
+      void saveNow()
+    }, delay)
+  }
+
+  const flushSave = () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    void saveNow()
+  }
+
+  const patchDraft = (patch: Partial<Draft>, delay = 0) => {
+    const current = draftRef.current
+    if (!current) return
+    applyDraft({ ...current, ...patch })
+    scheduleSave(delay)
+  }
+
+  const patchSearch = (patch: Partial<Draft['search']>, delay = 0) => {
+    const current = draftRef.current
+    if (!current) return
+    applyDraft({ ...current, search: { ...current.search, ...patch } })
+    scheduleSave(delay)
   }
 
   const addApi = () => {
-    if (!draft) return
+    const current = draftRef.current
+    if (!current) return
     const kind = API_KINDS[0]!
     const api: SearchApiDraft = {
-      id: '',
+      id: createSearchApiId(),
       kind: kind.value,
       name: kind.defaultName,
       baseUrl: '',
@@ -227,29 +407,58 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
       newKeys: '',
       clearApiKeys: false,
     }
-    patchSearch({ apis: [...draft.search.apis, api] })
+    applyDraft({
+      ...current,
+      search: { ...current.search, apis: [...current.search.apis, api] },
+    })
+    scheduleSave(0)
   }
 
-  const updateApi = (index: number, patch: Partial<SearchApiDraft>) => {
-    if (!draft) return
-    const apis = draft.search.apis.map((api, i) => (i === index ? { ...api, ...patch } : api))
-    patchSearch({ apis })
+  const updateApi = (index: number, patch: Partial<SearchApiDraft>, delay = 0) => {
+    const current = draftRef.current
+    if (!current) return
+    const apis = current.search.apis.map((api, i) => (i === index ? { ...api, ...patch } : api))
+    applyDraft({ ...current, search: { ...current.search, apis } })
+    scheduleSave(delay)
   }
 
   const removeApi = (index: number) => {
-    if (!draft) return
-    patchSearch({ apis: draft.search.apis.filter((_, i) => i !== index) })
+    const current = draftRef.current
+    if (!current) return
+    applyDraft({
+      ...current,
+      search: {
+        ...current.search,
+        apis: current.search.apis.filter((_, i) => i !== index),
+      },
+    })
+    scheduleSave(0)
   }
 
   const moveApi = (index: number, delta: -1 | 1) => {
-    if (!draft) return
+    const current = draftRef.current
+    if (!current) return
     const next = index + delta
-    if (next < 0 || next >= draft.search.apis.length) return
-    const apis = [...draft.search.apis]
+    if (next < 0 || next >= current.search.apis.length) return
+    const apis = [...current.search.apis]
     const [item] = apis.splice(index, 1)
     if (!item) return
     apis.splice(next, 0, item)
-    patchSearch({ apis })
+    applyDraft({ ...current, search: { ...current.search, apis } })
+    scheduleSave(0)
+  }
+
+  const handleApiFieldBlur = (index: number) => {
+    const current = draftRef.current
+    const api = current?.search.apis[index]
+    if (!api) return
+    const errors = searchApiValidation(api)
+    const error = errors.baseUrl ?? errors.newKeys
+    if (error) {
+      showToast('error', `搜索 API 保存失败：${error}`)
+      return
+    }
+    flushSave()
   }
 
   const providerOptions = useMemo(() => {
@@ -261,58 +470,13 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
     return [...map.entries()]
   }, [models])
 
+  const apiValidations = useMemo(
+    () => (draft ? draft.search.apis.map((api) => searchApiValidation(api)) : []),
+    [draft],
+  )
+
   const selectedSearchProvider =
     draft && typeof draft.search.provider === 'object' ? draft.search.provider.provider : null
-
-  const handleSave = async () => {
-    if (!draft) return
-    setSaving(true)
-    try {
-      const apis: SearchApiUpdate[] = draft.search.apis.map((api) => {
-        const keys = api.newKeys
-          .split(/[\n,]/)
-          .map((key) => key.trim())
-          .filter(Boolean)
-        return {
-          id: api.id,
-          kind: api.kind,
-          name: api.name,
-          baseUrl: api.baseUrl,
-          enabled: api.enabled,
-          ...(keys.length > 0 ? { apiKeys: keys } : {}),
-          ...(api.clearApiKeys ? { clearApiKeys: true } : {}),
-        }
-      })
-      const payload: CapabilitiesUpdateInput = {
-        vision: draft.vision,
-        image: draft.image,
-        video: draft.video,
-        speechToText: draft.speechToText,
-        textToSpeech: draft.textToSpeech,
-        imageResolution: draft.imageResolution,
-        imageTimeoutSecs: draft.imageTimeoutSecs,
-        search: {
-          prefer: draft.search.prefer,
-          provider: draft.search.provider,
-          nativeModels: draft.search.nativeModels,
-          resultCount: draft.search.resultCount,
-          webContentLimit: draft.search.webContentLimit,
-          apis,
-        },
-      }
-      const response = await updateCapabilities(payload)
-      applyResponse(response.config, response.models)
-      showToast('success', '模型能力设置已保存，立即生效')
-    } catch (err) {
-      showToast('error', `保存模型能力失败：${errorText(err)}`)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const reset = () => {
-    if (initial) setDraft(JSON.parse(initial) as Draft)
-  }
 
   const mcpBase = `${gatewayUrl.replace(/\/+$/, '')}/mcp/agentx`
 
@@ -321,7 +485,6 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
       id="capabilities"
       title="模型能力"
       hint="识图、生图、视频生成、语音与联网搜索的默认模型和本地 MCP 服务地址"
-      badge="需保存"
     >
       {loading ? (
         <div className={viewStyles.row}>
@@ -532,6 +695,7 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
           ) : (
             draft.search.apis.map((api, index) => {
               const meta = API_KINDS.find((item) => item.value === api.kind) ?? API_KINDS[0]!
+              const validation = apiValidations[index]
               return (
                 <div key={`${api.id}-${index}`} className={styles.apiBlock}>
                   <div className={styles.apiHead}>
@@ -610,7 +774,11 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                         value={api.name}
                         aria-label="搜索 API 名称"
                         placeholder={meta.defaultName}
-                        onChange={(event) => updateApi(index, { name: event.target.value })}
+                        onChange={(event) => updateApi(index, { name: event.target.value }, 600)}
+                        onBlur={() => handleApiFieldBlur(index)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') event.currentTarget.blur()
+                        }}
                       />
                     </label>
                     <label className={`${styles.field} ${styles.fieldFull}`}>
@@ -618,11 +786,19 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                       <Input
                         size="sm" mono
                         value={api.baseUrl}
+                        invalid={Boolean(validation?.baseUrl)}
                         aria-label="搜索 API 地址"
                         placeholder={meta.placeholder}
                         spellCheck={false}
-                        onChange={(event) => updateApi(index, { baseUrl: event.target.value })}
+                        onChange={(event) => updateApi(index, { baseUrl: event.target.value }, 600)}
+                        onBlur={() => handleApiFieldBlur(index)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') event.currentTarget.blur()
+                        }}
                       />
+                      {validation?.baseUrl ? (
+                        <small className={styles.fieldError}>{validation.baseUrl}</small>
+                      ) : null}
                     </label>
                     <div className={`${styles.field} ${styles.fieldFull}`}>
                       <span className={styles.fieldLabel}>API Key</span>
@@ -630,6 +806,7 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                         size="sm" mono
                         type="password"
                         value={api.newKeys}
+                        invalid={Boolean(validation?.newKeys)}
                         aria-label={`${meta.label} API Key`}
                         placeholder={
                           api.clearApiKeys || api.apiKeyCount === 0
@@ -638,8 +815,15 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                         }
                         autoComplete="off"
                         spellCheck={false}
-                        onChange={(event) => updateApi(index, { newKeys: event.target.value })}
+                        onChange={(event) => updateApi(index, { newKeys: event.target.value }, 600)}
+                        onBlur={() => handleApiFieldBlur(index)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') event.currentTarget.blur()
+                        }}
                       />
+                      {validation?.newKeys ? (
+                        <small className={styles.fieldError}>{validation.newKeys}</small>
+                      ) : null}
                       <div className={styles.keyRow}>
                         {api.apiKeyCount > 0 && !api.clearApiKeys ? (
                           <span>已保存 {api.apiKeyCount} 个 Key：{api.apiKeyPreviews.join('、')}</span>
@@ -742,33 +926,6 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               </div>
             </div>
           ))}
-
-          <div className={viewStyles.row}>
-            <div className={viewStyles.label}>
-              保存模型能力
-              <small>
-                {dirty ? '有未保存的修改，保存后立即生效' : '所有修改已保存，保存后立即生效'}
-              </small>
-            </div>
-            <div className={viewStyles.control}>
-              <Button
-                type="button"
-                size="sm" variant="secondary"
-                disabled={!dirty || saving}
-                onClick={reset}
-              >
-                撤销
-              </Button>
-              <Button
-                type="button"
-                size="sm" variant="secondary"
-                disabled={!dirty || saving}
-                onClick={() => void handleSave()}
-              >
-                {saving ? '保存中…' : '保存模型能力'}
-              </Button>
-            </div>
-          </div>
         </>
       ) : null}
     </Section>

@@ -224,6 +224,26 @@
   font-size: var(--ax-font-size-extra-small);
 }
 
+.thresholdFields {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 14px;
+}
+
+.thresholdField {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.fieldError {
+  color: var(--ax-color-danger);
+  font-size: var(--ax-font-size-extra-small);
+  line-height: 1.4;
+}
+
 
 
 
