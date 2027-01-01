@@ -577,6 +577,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                         const cost = estimateRequestCost(record, providers)
                         const cacheRate = requestCacheHitRate(record)
                         const success = record.status >= 200 && record.status < 300
+                        const showCost = cost && (success || cost.value > 0)
                         const protocol = protocolLabel(meta.protocol)
                         return (
                           <tr
@@ -695,9 +696,15 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                             </td>
                             <td
                               className={styles.num}
-                              title={cost ? '按当前模型价格估算' : '未配置模型价格'}
+                              title={
+                                showCost
+                                  ? '按当前模型价格估算'
+                                  : success
+                                    ? '未配置模型价格'
+                                    : '失败请求未产生计费'
+                              }
                             >
-                              {cost ? (
+                              {showCost ? (
                                 <span className={styles.costText}>{formatCost(cost.value)}</span>
                               ) : (
                                 <span className={styles.muted}>—</span>
@@ -705,33 +712,45 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                             </td>
                             <td>
                               <div className={styles.statusCell}>
-                                <span
-                                  className={`${styles.statusChip} ${
-                                    success ? styles.statusOk : styles.statusFail
-                                  }`}
-                                  title={record.error ?? `HTTP ${record.status}`}
-                                >
-                                  <i className={styles.statusDot} aria-hidden="true" />
-                                  {success ? '成功' : '失败'}
-                                </span>
-                                {record.security &&
-                                record.security.masked +
-                                  record.security.warned +
-                                  record.security.blocked >
-                                  0 ? (
+                                <div className={styles.statusMain}>
                                   <span
-                                    className={styles.protectionBadge}
-                                    title={(record.security.hits ?? [])
-                                      .map(
-                                        (hit) =>
-                                          `${hit.kind} × ${hit.count}（${hit.action}）`,
-                                      )
-                                      .join('\n')}
+                                    className={`${styles.statusChip} ${
+                                      success ? styles.statusOk : styles.statusFail
+                                    }`}
+                                    title={record.error ?? `HTTP ${record.status}`}
                                   >
-                                    防护{' '}
-                                    {record.security.masked +
-                                      record.security.warned +
-                                      record.security.blocked}
+                                    <i className={styles.statusDot} aria-hidden="true" />
+                                    {success ? '成功' : '失败'}
+                                  </span>
+                                  {!success ? (
+                                    <span className={styles.statusCode}>
+                                      {record.status > 0 ? `HTTP ${record.status}` : '无响应'}
+                                    </span>
+                                  ) : null}
+                                  {record.security &&
+                                  record.security.masked +
+                                    record.security.warned +
+                                    record.security.blocked >
+                                    0 ? (
+                                    <span
+                                      className={styles.protectionBadge}
+                                      title={(record.security.hits ?? [])
+                                        .map(
+                                          (hit) =>
+                                            `${hit.kind} × ${hit.count}（${hit.action}）`,
+                                        )
+                                        .join('\n')}
+                                    >
+                                      防护{' '}
+                                      {record.security.masked +
+                                        record.security.warned +
+                                        record.security.blocked}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {!success && record.error ? (
+                                  <span className={styles.statusError} title={record.error}>
+                                    {record.error}
                                   </span>
                                 ) : null}
                               </div>

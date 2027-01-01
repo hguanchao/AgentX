@@ -929,7 +929,7 @@
 }
 
 .colStatus {
-  width: 96px;
+  width: 176px;
 }
 
 .reqTable th {
@@ -1183,10 +1183,40 @@
 }
 
 .statusCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.statusMain {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
+  min-width: 0;
   white-space: nowrap;
+}
+
+.statusCode {
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.statusError {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-caption);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .protectionBadge {
