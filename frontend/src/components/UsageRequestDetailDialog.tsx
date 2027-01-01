@@ -34,13 +34,14 @@ export function UsageRequestDetailDialog({
   const [diagError, setDiagError] = useState<string | null>(null)
   const [diagTab, setDiagTab] = useState<
     'requestHeaders' | 'upstreamHeaders' | 'requestBody' | 'responseHeaders' | 'responseBody'
-  >('requestHeaders')
+  >(record?.error ? 'responseBody' : 'requestHeaders')
 
   const requestId = record?.requestId
+  const failed = Boolean(record?.error)
   useEffect(() => {
     setDiagnostics(null)
     setDiagError(null)
-    setDiagTab('requestHeaders')
+    setDiagTab(failed ? 'responseBody' : 'requestHeaders')
     if (!requestId) {
       setDiagLoading(false)
       return
@@ -60,7 +61,7 @@ export function UsageRequestDetailDialog({
     return () => {
       cancelled = true
     }
-  }, [requestId])
+  }, [requestId, failed])
 
   if (!record) return null
   const success = record.status >= 200 && record.status < 300
@@ -126,6 +127,9 @@ export function UsageRequestDetailDialog({
       : diagTab === 'responseBody'
         ? diagnostics?.responseBodyTruncated
         : false
+  const responseError = diagTab === 'responseBody' && failed
+  const displayedBody =
+    diagTab === 'responseBody' && !bodyText && record.error ? record.error : bodyText
 
   return (
     <Dialog.Root
@@ -354,13 +358,33 @@ export function UsageRequestDetailDialog({
                 <span className={styles.diagHint}>仅保存在本机 · 保留最近 300 条</span>
               </div>
               {!record.requestId ? (
-                <p className={styles.diagEmpty}>该请求为旧记录，没有排查信息。</p>
+                <>
+                  {record.error ? (
+                    <div className={`${styles.diagPanel} ${styles.diagPanelError}`}>
+                      <pre className={`${styles.diagCode} ${styles.diagCodeError}`}>
+                        {record.error}
+                      </pre>
+                    </div>
+                  ) : null}
+                  <p className={styles.diagEmpty}>该请求为旧记录，没有请求头等其他排查信息。</p>
+                </>
               ) : diagLoading ? (
                 <p className={styles.diagEmpty}>正在读取排查信息…</p>
               ) : diagError ? (
                 <p className={styles.diagError}>读取排查信息失败：{diagError}</p>
               ) : !diagnostics ? (
-                <p className={styles.diagEmpty}>排查信息已过期或被清理（仅保留最近 300 条请求）。</p>
+                <>
+                  {record.error ? (
+                    <div className={`${styles.diagPanel} ${styles.diagPanelError}`}>
+                      <pre className={`${styles.diagCode} ${styles.diagCodeError}`}>
+                        {record.error}
+                      </pre>
+                    </div>
+                  ) : null}
+                  <p className={styles.diagEmpty}>
+                    其余排查信息已过期或被清理（仅保留最近 300 条请求）。
+                  </p>
+                </>
               ) : (
                 <>
                   <div className={styles.diagUrlRow}>
@@ -390,7 +414,13 @@ export function UsageRequestDetailDialog({
                       </button>
                     ))}
                   </div>
-                  <div className={styles.diagPanel}>
+                  <div
+                    className={
+                      responseError
+                        ? `${styles.diagPanel} ${styles.diagPanelError}`
+                        : styles.diagPanel
+                    }
+                  >
                     {activeHeaders ? (
                       activeHeaders.length > 0 ? (
                         <div className={styles.diagHeaders}>
@@ -417,11 +447,27 @@ export function UsageRequestDetailDialog({
                                 ? '流式响应预览（原始 SSE）'
                                 : '上游响应体'}
                           </span>
-                          {bodyTruncated ? (
-                            <span className={styles.diagTruncated}>仅显示前 8KB</span>
-                          ) : null}
+                          <span className={styles.diagBodyMetaEnd}>
+                            {responseError ? (
+                              <span className={styles.diagErrorTag}>
+                                <TriangleAlert size={11} strokeWidth={2} aria-hidden="true" />
+                                请求失败
+                              </span>
+                            ) : null}
+                            {bodyTruncated ? (
+                              <span className={styles.diagTruncated}>仅显示前 8KB</span>
+                            ) : null}
+                          </span>
                         </div>
-                        <pre className={styles.diagCode}>{bodyText || '（空）'}</pre>
+                        <pre
+                          className={
+                            responseError
+                              ? `${styles.diagCode} ${styles.diagCodeError}`
+                              : styles.diagCode
+                          }
+                        >
+                          {displayedBody || '（空）'}
+                        </pre>
                       </>
                     )}
                   </div>
@@ -467,15 +513,6 @@ export function UsageRequestDetailDialog({
               </section>
             ) : null}
 
-            {record.error ? (
-              <section className={styles.errorBlock}>
-                <div className={styles.errorHead}>
-                  <TriangleAlert size={14} strokeWidth={1.9} aria-hidden="true" />
-                  <h3 className={styles.errorTitle}>错误信息</h3>
-                </div>
-                <p className={styles.errorText}>{record.error}</p>
-              </section>
-            ) : null}
           </div>
         </Dialog.Content>
       </Dialog.Portal>
