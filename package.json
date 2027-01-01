@@ -4,7 +4,8 @@
   "scripts": {
     "build": "node scripts/check-ui-conventions.mjs && pnpm --dir frontend build",
     "check:ui": "node scripts/check-ui-conventions.mjs",
-    "desktop": "tauri"
+    "clean": "node scripts/desktop-build.mjs clean all",
+    "desktop": "node scripts/desktop-build.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

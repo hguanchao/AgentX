@@ -37,15 +37,23 @@ AgentX/
 pnpm install
 pnpm --dir frontend install
 
-# 开发模式：自动起 Vite(1420) + 编译并打开 AgentX 窗口（Tauri WebView 专用）
+# 开发模式：先清空 debug 产物再编译并打开 AgentX 窗口（热重载阶段保持增量编译）
 pnpm desktop dev
 
-# 仅构建前端资源
+# 仅构建前端资源（Vite 构建前自动清空 frontend/dist）
 pnpm build
 
-# 打包安装包/可执行文件（产物在 Cargo target 目录的 release/bundle/）
+# 打包 release：先清空 release 产物再构建
 pnpm desktop build
+
+# 打包 debug：先清空 debug 产物再构建
+pnpm desktop build --debug
+
+# 清空全部构建产物（debug + release）
+pnpm clean
 ```
+
+- Rust/Tauri 构建产物位于项目根目录 `debug/` 与 `release/`，分别通过目录联接到 `target/debug`、`target/release`；每次执行 `pnpm desktop dev` 或 `pnpm desktop build` 会先清空对应目录再全量构建，避免旧产物残留。`cargo clean` 只会清理 `target/`，不会影响项目文件。
 
 - 网关默认监听 `http://127.0.0.1:3426`，由 Tauri 主进程内嵌启动；端口已被占用时复用已有实例。
 - 客户端调用 `/v1/*` 与 `/v1beta/*` 需携带网关 API Key（支持 `Authorization: Bearer`、`x-api-key`、`x-goog-api-key`，Gemini 也支持 `?key=`）。首次启动自动生成并写入 `config.json` 的 `gateway.apiKey`，在网关页可复制或重新生成，重新生成后需保存配置生效。

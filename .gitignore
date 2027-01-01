@@ -1,6 +1,9 @@
 # Rust
 /target
 **/target
+# Project-root artifact junctions (-> target/debug, target/release)
+/debug
+/release
 
 # Tauri generated schemas
 src-tauri/gen/
