@@ -218,6 +218,15 @@ pub struct ProviderView {
     pub list_error: String,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub model_settings: HashMap<String, ProviderModelSettings>,
+    /// 发往上游的自定义请求头。
+    #[serde(default)]
+    pub headers: HashMap<String, String>,
+    /// 合并进上游请求体的额外 JSON 字段。
+    #[serde(default)]
+    pub extra_body: HashMap<String, serde_json::Value>,
+    /// 发往上游时使用的客户端标识策略。
+    #[serde(default)]
+    pub client_identity: agentx_core::ClientIdentity,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]

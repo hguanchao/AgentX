@@ -1,3 +1,4 @@
+import type { ClientIdentity } from './client'
 import { apiFetch } from './http'
 
 export interface PluginProviderMethod {
@@ -101,6 +102,9 @@ export interface PluginProviderInfo {
   accounts: PluginProviderAccount[]
   models: PluginProviderModel[]
   modelSettings?: Record<string, PluginProviderModelSettings>
+  headers?: Record<string, string>
+  extraBody?: Record<string, unknown>
+  clientIdentity?: ClientIdentity
   listError: string
 }
 
@@ -221,6 +225,21 @@ export function updatePluginProviderModelSettings(
   return apiFetch<PluginProvidersCatalog>(
     '/api/plugin-providers/model-settings',
     { method: 'POST', body: JSON.stringify({ provider, model, settings }) },
+    30_000,
+  )
+}
+
+export function updatePluginProviderAdvanced(
+  provider: string,
+  input: {
+    headers: Record<string, string>
+    extraBody: Record<string, unknown>
+    clientIdentity: ClientIdentity
+  },
+): Promise<PluginProvidersCatalog> {
+  return apiFetch<PluginProvidersCatalog>(
+    '/api/plugin-providers/advanced',
+    { method: 'POST', body: JSON.stringify({ provider, ...input }) },
     30_000,
   )
 }

@@ -1,5 +1,7 @@
 //! Management API for 「供应商接入」 (OpenCode provider/auth) plugins.
 
+use std::collections::HashMap;
+
 use axum::extract::{Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -36,6 +38,7 @@ pub(crate) fn add_routes(router: Router<AppState>) -> Router<AppState> {
             post(set_provider_model_settings),
         )
         .route("/api/plugin-providers/auto-checkin", post(set_auto_checkin))
+        .route("/api/plugin-providers/advanced", post(set_provider_advanced))
         .route("/api/plugin-providers/enabled", post(set_provider_enabled))
         .route("/api/plugin-providers/reorder", post(reorder_providers))
         .route("/api/plugin-providers/usage", get(provider_usage))
@@ -365,6 +368,37 @@ async fn set_auto_checkin(
         .providers()
         .set_provider_auto_checkin(input.provider.trim(), input.enabled)
         .map_err(ApiError::bad_request)?;
+    Ok(Json(catalog))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderAdvancedInput {
+    provider: String,
+    #[serde(default)]
+    headers: HashMap<String, String>,
+    #[serde(default)]
+    extra_body: HashMap<String, Value>,
+    #[serde(default)]
+    client_identity: Option<agentx_core::ClientIdentity>,
+}
+
+async fn set_provider_advanced(
+    State(state): State<AppState>,
+    Json(input): Json<ProviderAdvancedInput>,
+) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
+    let catalog = state
+        .inner
+        .plugins
+        .providers()
+        .set_provider_advanced(
+            input.provider.trim(),
+            input.headers,
+            input.extra_body,
+            input.client_identity.unwrap_or_default(),
+        )
+        .map_err(ApiError::bad_request)?;
+    super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(catalog))
 }
 

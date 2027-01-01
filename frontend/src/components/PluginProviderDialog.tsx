@@ -9,6 +9,7 @@ import {
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   ExternalLink,
   LoaderCircle,
@@ -29,8 +30,10 @@ import {
   refreshPluginProviders,
   setPluginProviderAutoCheckin,
   signOutPluginProvider,
+  updatePluginProviderAdvanced,
   updatePluginProviderModelSettings,
   updatePluginProviderModels,
+  type ClientIdentity,
   type PluginProviderAccount,
   type PluginProviderCheckinRecord,
   type PluginProviderInfo,
@@ -52,9 +55,18 @@ import {
   MenuItem,
   MenuSeparator,
   Switch,
+  Tooltip,
   useToast,
 } from '@/ui'
+import { ProviderAdvancedFields } from '@/components/ProviderAdvancedFields'
 import { groupModelsByKindAndMaker, modelGroupFor } from '@/utils/modelGroups'
+import {
+  collectExtraBody,
+  collectHeaders,
+  formatExtraBody,
+  rowsFromHeaders,
+  type HeaderRow,
+} from '@/utils/providerAdvanced'
 import { lookupModelsDev } from '@/utils/modelsDev'
 import { copyText } from '@/utils/clipboard'
 import { errorText } from '@/utils/errors'
@@ -131,12 +143,50 @@ export function PluginProviderDialog({
   const [modelSettingsSaving, setModelSettingsSaving] = useState(false)
   const [usage, setUsage] = useState<Record<string, UsageState>>({})
   const [busy, setBusy] = useState<string | null>(null)
+  const [clientIdentity, setClientIdentity] = useState<ClientIdentity>('passthrough')
+  const [headersRows, setHeadersRows] = useState<HeaderRow[]>([])
+  const [extraBodyText, setExtraBodyText] = useState('')
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [advancedInitial, setAdvancedInitial] = useState<string | null>(null)
+  const nextRowKey = useRef(0)
   const usageRunRef = useRef(0)
 
   const accountSignature = (provider?.accounts ?? []).map((account) => account.key).join('|')
   const modelsSignature = (provider?.models ?? [])
     .map((model) => `${model.id}:${model.selected === false ? 0 : 1}`)
     .join('|')
+
+  const savedAdvancedSignature = useMemo(
+    () =>
+      JSON.stringify({
+        clientIdentity: provider?.clientIdentity ?? 'passthrough',
+        headers: Object.entries(provider?.headers ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+        extraBody: Object.fromEntries(
+          Object.entries(provider?.extraBody ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+        ),
+      }),
+    [provider?.clientIdentity, provider?.headers, provider?.extraBody],
+  )
+
+  // Reset advanced drafts on open / provider switch and after saved values change.
+  useEffect(() => {
+    if (!provider) return
+    const rows = rowsFromHeaders(provider.headers, () => nextRowKey.current++)
+    const identity = provider.clientIdentity ?? 'passthrough'
+    const extraText = formatExtraBody(provider.extraBody)
+    setClientIdentity(identity)
+    setHeadersRows(rows)
+    setExtraBodyText(extraText)
+    setAdvancedInitial(
+      JSON.stringify({
+        clientIdentity: identity,
+        headers: rows.map((row) => [row.name, row.value]),
+        extraBodyText: extraText,
+      }),
+    )
+    setAdvancedOpen(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providerId, open, savedAdvancedSignature])
 
   // Reset drafts only when another provider is opened.
   useEffect(() => {
@@ -241,7 +291,13 @@ export function PluginProviderDialog({
     (selectedModels.size !== selectedModelsFromProvider.size ||
       [...selectedModels].some((id) => !selectedModelsFromProvider.has(id)))
   const autoDirty = Boolean(provider?.autoCheckin) !== autoCheckin
-  const dirty = modelsDirty || autoDirty
+  const advancedSnapshot = JSON.stringify({
+    clientIdentity,
+    headers: headersRows.map((row) => [row.name, row.value]),
+    extraBodyText,
+  })
+  const advancedDirty = advancedInitial !== null && advancedSnapshot !== advancedInitial
+  const dirty = modelsDirty || autoDirty || advancedDirty
   const pendingCheckinCount =
     provider?.accounts.filter((account) => !isCheckinDone(account.checkinRecord)).length ?? 0
 
@@ -462,6 +518,28 @@ export function PluginProviderDialog({
 
   const handleSave = async () => {
     if (busy || !dirty) return
+    let advancedPayload: {
+      headers: Record<string, string>
+      extraBody: Record<string, unknown>
+      clientIdentity: ClientIdentity
+    } | null = null
+    if (advancedDirty) {
+      const headersResult = collectHeaders(headersRows)
+      if (!headersResult.ok) {
+        showToast('error', headersResult.error)
+        return
+      }
+      const extraResult = collectExtraBody(extraBodyText)
+      if (!extraResult.ok) {
+        showToast('error', extraResult.error)
+        return
+      }
+      advancedPayload = {
+        headers: headersResult.value,
+        extraBody: extraResult.value,
+        clientIdentity,
+      }
+    }
     setBusy('save')
     try {
       let latestCatalog: PluginProvidersCatalog | null = null
@@ -477,6 +555,11 @@ export function PluginProviderDialog({
       }
       if (autoDirty) {
         latestCatalog = await setPluginProviderAutoCheckin(provider.id, autoCheckin)
+        latestProvider = latestCatalog.providers.find((item) => item.id === provider.id) ?? latestProvider
+        onCatalog(latestCatalog)
+      }
+      if (advancedPayload) {
+        latestCatalog = await updatePluginProviderAdvanced(provider.id, advancedPayload)
         latestProvider = latestCatalog.providers.find((item) => item.id === provider.id) ?? latestProvider
         onCatalog(latestCatalog)
       }
@@ -934,15 +1017,73 @@ export function PluginProviderDialog({
               )}
             </section>
 
+            <section className={styles.section}>
+              <div
+                className={providerStyles.advancedToggle}
+                role="button"
+                tabIndex={0}
+                aria-expanded={advancedOpen}
+                aria-controls="pluginAdvancedBody"
+                onClick={() => setAdvancedOpen((value) => !value)}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    setAdvancedOpen((value) => !value)
+                  }
+                }}
+              >
+                <div className={styles.sectionTitleRow}>
+                  <span className={styles.sectionTitle}>高级设置</span>
+                  <Tooltip
+                    text="客户端标识、自定义请求头、额外请求体。"
+                    label="高级设置说明"
+                  />
+                </div>
+                <ChevronDown
+                  size={16}
+                  className={providerStyles.advancedChevron}
+                  data-open={advancedOpen}
+                  aria-hidden="true"
+                />
+              </div>
+              {advancedOpen ? (
+                <div id="pluginAdvancedBody">
+                  <ProviderAdvancedFields
+                    clientIdentity={clientIdentity}
+                    onClientIdentityChange={setClientIdentity}
+                    headers={headersRows}
+                    onAddHeader={() =>
+                      setHeadersRows((rows) => [
+                        ...rows,
+                        { key: nextRowKey.current++, name: '', value: '' },
+                      ])
+                    }
+                    onUpdateHeader={(key, patch) =>
+                      setHeadersRows((rows) =>
+                        rows.map((row) => (row.key === key ? { ...row, ...patch } : row)),
+                      )
+                    }
+                    onRemoveHeader={(key) =>
+                      setHeadersRows((rows) => rows.filter((row) => row.key !== key))
+                    }
+                    extraBodyText={extraBodyText}
+                    onExtraBodyTextChange={setExtraBodyText}
+                  />
+                </div>
+              ) : null}
+            </section>
           </DialogBody>
 
           <DialogFooter>
             <span className={styles.footerHint}>
               {provider.autoCheckin && autoCheckin
                 ? '每日自动签到已开启，保存后按北京时间每日执行一次'
-                : models.length > 0
-                  ? '模型选择保存后生效'
-                  : ''}
+                : advancedDirty && !modelsDirty && !autoDirty
+                  ? '高级设置保存后生效'
+                  : models.length > 0
+                    ? '模型选择保存后生效'
+                    : ''}
             </span>
             <div className={styles.footerActions}>
               <Button variant="secondary" disabled={busy === 'save'} onClick={onClose}>

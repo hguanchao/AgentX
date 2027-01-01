@@ -117,6 +117,7 @@ dependencies = [
 name = "agentx-plugins"
 version = "0.1.0"
 dependencies = [
+ "agentx-core",
  "base64 0.22.1",
  "flate2",
  "reqwest 0.12.28",

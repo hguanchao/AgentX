@@ -26,6 +26,21 @@ const HOST_JS: &str = include_str!("../../assets/provider-host/host.js");
 const NODE_SHIM_JS: &str = include_str!("../../assets/provider-host/node-shim.mjs");
 const PI_JS: &str = include_str!("../../assets/provider-host/pi.js");
 
+/// Mirrors `RESERVED_EXTRA_BODY_KEYS` in `agentx-config`.
+const RESERVED_EXTRA_BODY_KEYS: &[&str] = &[
+    "model",
+    "messages",
+    "input",
+    "contents",
+    "system",
+    "systemInstruction",
+    "system_instruction",
+    "instructions",
+    "tools",
+    "stream",
+    "stream_options",
+];
+
 const WORKBUDDY_SPEC: &str = "@magpie-community/opencode-workbuddy-auth";
 const WORKBUDDY_FILES: &[(&str, &str)] = &[
     (
@@ -255,6 +270,15 @@ struct ProviderPrefs {
     /// Preferred display order for plugin providers.
     #[serde(default)]
     order: Vec<String>,
+    /// Provider id → custom upstream request headers.
+    #[serde(default)]
+    headers: HashMap<String, HashMap<String, String>>,
+    /// Provider id → extra JSON fields merged into upstream request bodies.
+    #[serde(default)]
+    extra_body: HashMap<String, HashMap<String, Value>>,
+    /// Provider id → fixed client User-Agent identity.
+    #[serde(default)]
+    client_identity: HashMap<String, agentx_core::ClientIdentity>,
 }
 
 #[derive(Clone)]
@@ -368,6 +392,21 @@ impl ProviderManager {
                 .model_settings
                 .get(&provider.id)
                 .cloned()
+                .unwrap_or_default();
+            provider.headers = prefs
+                .headers
+                .get(&provider.id)
+                .cloned()
+                .unwrap_or_default();
+            provider.extra_body = prefs
+                .extra_body
+                .get(&provider.id)
+                .cloned()
+                .unwrap_or_default();
+            provider.client_identity = prefs
+                .client_identity
+                .get(&provider.id)
+                .copied()
                 .unwrap_or_default();
             for account in &mut provider.accounts {
                 let key = checkin_key(&provider.id, &account.key);
@@ -868,6 +907,41 @@ impl ProviderManager {
             next.auto_checkin.insert(provider_id.to_string(), true);
         } else {
             next.auto_checkin.remove(provider_id);
+        }
+        self.commit_prefs(&next)?;
+        self.refresh_catalog_preferences();
+        Ok(self.catalog())
+    }
+
+    /// Saves provider-level advanced request settings for one subscription provider.
+    pub fn set_provider_advanced(
+        &self,
+        provider_id: &str,
+        headers: HashMap<String, String>,
+        extra_body: HashMap<String, Value>,
+        client_identity: agentx_core::ClientIdentity,
+    ) -> Result<ProviderCatalog, String> {
+        if self.provider(provider_id).is_none() {
+            return Err(format!("未找到插件供应商：{provider_id}"));
+        }
+        let headers = clean_advanced_headers(headers)?;
+        let extra_body = clean_advanced_extra_body(extra_body)?;
+        let mut next = self.prefs_snapshot();
+        if headers.is_empty() {
+            next.headers.remove(provider_id);
+        } else {
+            next.headers.insert(provider_id.to_string(), headers);
+        }
+        if extra_body.is_empty() {
+            next.extra_body.remove(provider_id);
+        } else {
+            next.extra_body.insert(provider_id.to_string(), extra_body);
+        }
+        if client_identity == agentx_core::ClientIdentity::Passthrough {
+            next.client_identity.remove(provider_id);
+        } else {
+            next.client_identity
+                .insert(provider_id.to_string(), client_identity);
         }
         self.commit_prefs(&next)?;
         self.refresh_catalog_preferences();
@@ -1538,6 +1612,70 @@ fn entries_signature(entries: &[ProviderEntry]) -> String {
         .join("\n")
 }
 
+fn clean_advanced_headers(
+    headers: HashMap<String, String>,
+) -> Result<HashMap<String, String>, String> {
+    let mut out = HashMap::new();
+    let mut seen = std::collections::HashSet::new();
+    for (raw_name, raw_value) in headers {
+        let name = raw_name.trim().to_string();
+        let value = raw_value.trim().to_string();
+        if name.is_empty() {
+            continue;
+        }
+        if !is_valid_header_name(&name) {
+            return Err(format!("请求头名称「{name}」格式无效"));
+        }
+        if !is_valid_header_value(&value) {
+            return Err(format!("请求头「{name}」的值包含不支持的字符"));
+        }
+        if !seen.insert(name.to_ascii_lowercase()) {
+            return Err(format!("请求头「{name}」重复"));
+        }
+        out.insert(name, value);
+    }
+    Ok(out)
+}
+
+fn clean_advanced_extra_body(
+    extra: HashMap<String, Value>,
+) -> Result<HashMap<String, Value>, String> {
+    let mut out = HashMap::new();
+    for (raw_key, value) in extra {
+        let forced = raw_key.starts_with('!');
+        let key = raw_key.strip_prefix('!').unwrap_or(&raw_key).trim();
+        if key.is_empty() {
+            return Err("额外请求体字段名不能为空".to_string());
+        }
+        if RESERVED_EXTRA_BODY_KEYS
+            .iter()
+            .any(|reserved| reserved.eq_ignore_ascii_case(key))
+        {
+            return Err(format!("额外请求体不能包含受控字段「{key}」"));
+        }
+        out.insert(
+            if forced {
+                format!("!{key}")
+            } else {
+                key.to_string()
+            },
+            value,
+        );
+    }
+    Ok(out)
+}
+
+fn is_valid_header_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+}
+
+fn is_valid_header_value(value: &str) -> bool {
+    value.chars().all(|c| c == '\t' || (' '..='~').contains(&c))
+}
+
 fn load_prefs(path: &Path) -> ProviderPrefs {
     fs::read_to_string(path)
         .ok()
@@ -1773,6 +1911,91 @@ mod tests {
         let mut providers = parse_providers(&listing);
         after_restart.apply_preferences(&mut providers);
         assert!(providers[0].accounts[0].lapsed.is_none());
+    }
+
+    #[test]
+    fn provider_advanced_settings_apply_persist_and_validate() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = ProviderManager::new(dir.path().to_path_buf());
+        let listing = json!([{
+            "id": "demo",
+            "name": "Demo",
+            "signedIn": true,
+            "accounts": [{ "key": "demo", "type": "oauth" }]
+        }]);
+        let seed = |manager: &ProviderManager| {
+            manager.set_catalog(ProviderCatalog {
+                state: "ready".into(),
+                providers: parse_providers(&listing),
+                ..Default::default()
+            });
+        };
+        seed(&manager);
+        let catalog = manager
+            .set_provider_advanced(
+                "demo",
+                HashMap::from([("X-Trace".into(), " on ".into())]),
+                HashMap::from([("service_tier".into(), json!("flex"))]),
+                agentx_core::ClientIdentity::ZCode,
+            )
+            .unwrap();
+        let provider = &catalog.providers[0];
+        assert_eq!(
+            provider.headers.get("X-Trace").map(String::as_str),
+            Some("on")
+        );
+        assert_eq!(provider.extra_body.get("service_tier"), Some(&json!("flex")));
+        assert_eq!(provider.client_identity, agentx_core::ClientIdentity::ZCode);
+
+        // A fresh manager reads the same values from provider-prefs.json.
+        let reloaded = ProviderManager::new(dir.path().to_path_buf());
+        let mut providers = parse_providers(&listing);
+        reloaded.apply_preferences(&mut providers);
+        assert_eq!(
+            providers[0].headers.get("X-Trace").map(String::as_str),
+            Some("on")
+        );
+        assert_eq!(
+            providers[0].extra_body.get("service_tier"),
+            Some(&json!("flex"))
+        );
+        assert_eq!(providers[0].client_identity, agentx_core::ClientIdentity::ZCode);
+
+        seed(&reloaded);
+        let err = reloaded
+            .set_provider_advanced(
+                "demo",
+                HashMap::from([("Bad Header".into(), "x".into())]),
+                HashMap::new(),
+                agentx_core::ClientIdentity::Passthrough,
+            )
+            .unwrap_err();
+        assert!(err.contains("请求头名称"));
+        let err = reloaded
+            .set_provider_advanced(
+                "demo",
+                HashMap::new(),
+                HashMap::from([("model".into(), json!("other"))]),
+                agentx_core::ClientIdentity::Passthrough,
+            )
+            .unwrap_err();
+        assert!(err.contains("受控字段"));
+
+        // Clearing everything removes the saved overrides.
+        let cleared = reloaded
+            .set_provider_advanced(
+                "demo",
+                HashMap::new(),
+                HashMap::new(),
+                agentx_core::ClientIdentity::Passthrough,
+            )
+            .unwrap();
+        assert!(cleared.providers[0].headers.is_empty());
+        assert!(cleared.providers[0].extra_body.is_empty());
+        assert_eq!(
+            cleared.providers[0].client_identity,
+            agentx_core::ClientIdentity::Passthrough
+        );
     }
 
     #[test]

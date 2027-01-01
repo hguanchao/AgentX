@@ -14,8 +14,8 @@ use std::time::Duration;
 use agentx_config::{AppConfig, ModelSettings, ProviderConfig, MODEL_REASONING_EFFORTS};
 use agentx_core::Protocol;
 use agentx_plugins::provider::{
-    model_protocol, npm_base, HostMessage, PluginProtocol, ProviderCatalog, ProviderHost,
-    ProviderModelSettings, ProviderModelView, ProviderView,
+    model_protocol, npm_base, HostMessage, PluginProtocol, ProviderAccountView, ProviderCatalog,
+    ProviderHost, ProviderModelSettings, ProviderModelView, ProviderView,
 };
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
@@ -318,9 +318,9 @@ fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<Provide
                 model_settings,
                 enabled: true,
                 accent: "#6E73F7".to_string(),
-                headers: std::collections::HashMap::new(),
-                extra_body: std::collections::HashMap::new(),
-                client_identity: agentx_core::ClientIdentity::Passthrough,
+                headers: provider.headers.clone(),
+                extra_body: provider.extra_body.clone(),
+                client_identity: provider.client_identity,
             });
         }
     }
@@ -508,11 +508,29 @@ pub(crate) async fn plugin_fetch(
         base.trim_end_matches('/'),
         tail.trim_start_matches('/')
     );
-    let mut headers = serde_json::Map::new();
+    let mut outbound_headers: Vec<(String, String)> = Vec::new();
     if let Some(content_type) = content_type {
-        headers.insert("content-type".into(), json!(content_type));
+        outbound_headers.push(("content-type".into(), content_type.to_string()));
     }
-    headers.insert("accept".into(), json!("*/*"));
+    outbound_headers.push(("accept".into(), "*/*".into()));
+    for (name, value) in &provider.headers {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        outbound_headers.retain(|(existing, _)| !existing.eq_ignore_ascii_case(trimmed));
+        outbound_headers.push((trimmed.to_ascii_lowercase(), value.trim().to_string()));
+    }
+    crate::client_identity::apply_client_identity(
+        &mut outbound_headers,
+        &provider.headers,
+        provider.client_identity,
+        None,
+    );
+    let headers: serde_json::Map<String, Value> = outbound_headers
+        .into_iter()
+        .map(|(name, value)| (name, Value::String(value)))
+        .collect();
     let api_id = if model.api_id.trim().is_empty() {
         model.id.clone()
     } else {
@@ -958,6 +976,53 @@ mod tests {
                 PluginProtocol::Chat
             ),
             "https://api.example.com"
+        );
+    }
+
+    #[test]
+    fn virtual_providers_carry_advanced_settings() {
+        let provider = ProviderView {
+            id: "demo".into(),
+            name: "Demo".into(),
+            npm: "@ai-sdk/openai-compatible".into(),
+            signed_in: true,
+            enabled: true,
+            accounts: vec![ProviderAccountView {
+                key: "acc".into(),
+                ..Default::default()
+            }],
+            models: vec![ProviderModelView {
+                id: "m1".into(),
+                api_id: "m1".into(),
+                npm: "@ai-sdk/openai-compatible".into(),
+                selected: true,
+                protocol: "chat".into(),
+                ..Default::default()
+            }],
+            headers: std::collections::HashMap::from([("X-Trace".into(), "on".into())]),
+            extra_body: std::collections::HashMap::from([("service_tier".into(), json!("flex"))]),
+            client_identity: agentx_core::ClientIdentity::Codex,
+            ..Default::default()
+        };
+        let catalog = ProviderCatalog {
+            state: "ready".into(),
+            providers: vec![provider],
+            ..Default::default()
+        };
+        let virtuals = build_virtual_providers(&catalog, "http://127.0.0.1:1/bridge");
+        assert_eq!(virtuals.len(), 1);
+        let virtual_provider = &virtuals[0];
+        assert_eq!(
+            virtual_provider.headers.get("X-Trace").map(String::as_str),
+            Some("on")
+        );
+        assert_eq!(
+            virtual_provider.extra_body.get("service_tier"),
+            Some(&json!("flex"))
+        );
+        assert_eq!(
+            virtual_provider.client_identity,
+            agentx_core::ClientIdentity::Codex
         );
     }
 

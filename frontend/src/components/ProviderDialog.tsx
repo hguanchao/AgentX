@@ -60,13 +60,12 @@ import {
   DialogHeader,
   DialogIcon,
   Input,
-  Select,
   Switch,
-  Textarea,
   Tooltip,
   useToast,
 } from '@/ui'
 import { ModelContextMenu } from '@/components/ModelContextMenu'
+import { ProviderAdvancedFields } from '@/components/ProviderAdvancedFields'
 import { copyText } from '@/utils/clipboard'
 import { errorText } from '@/utils/errors'
 import {
@@ -84,7 +83,11 @@ import {
 } from '@/utils/modelSettings'
 import { deriveProviderId } from '@/utils/providerId'
 import { baseUrlForProtocol } from '@/utils/providerUrl'
-import { CLIENT_IDENTITY_OPTIONS } from '@/constants/clientIdentity'
+import {
+  collectExtraBody,
+  collectHeaders,
+  type HeaderRow,
+} from '@/utils/providerAdvanced'
 import { PROTOCOL_LABELS, PROTOCOL_ORDER } from '@/constants/protocols'
 import type { Protocol } from '@/types'
 import styles from './ProviderDialog.module.css'
@@ -94,22 +97,7 @@ const TEST_CONCURRENCY = 3
 const TEST_LIMIT = 20
 const ID_RE = /^[a-z0-9][a-z0-9._-]*$/
 const URL_RE = /^https?:\/\/[^\s]+$/i
-const HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
-const HEADER_VALUE_RE = /^[\t\x20-\x7E]*$/
 const PRICE_RE = /^\d*(\.\d{0,4})?$/
-const RESERVED_EXTRA_KEYS = new Set([
-  'model',
-  'messages',
-  'input',
-  'contents',
-  'system',
-  'systeminstruction',
-  'system_instruction',
-  'instructions',
-  'tools',
-  'stream',
-  'stream_options',
-])
 
 const PROTOCOL_META: Record<Protocol, { placeholder: string; hint: string }> = {
   openai: {
@@ -138,12 +126,6 @@ interface MappingRow {
   key: number
   alias: string
   target: string
-}
-
-interface HeaderRow {
-  key: number
-  name: string
-  value: string
 }
 
 interface DraftKey {
@@ -203,51 +185,6 @@ function maskDraftKey(value: string): string {
   const trimmed = value.trim()
   if (trimmed.length <= 6) return '••••••'
   return `${trimmed.slice(0, 3)}••••••••${trimmed.slice(-4)}`
-}
-
-function collectHeaders(rows: HeaderRow[]): Result<Record<string, string>> {
-  const headers: Record<string, string> = {}
-  const seen = new Set<string>()
-  for (const row of rows) {
-    const name = row.name.trim()
-    const value = row.value.trim()
-    if (!name && !value) continue
-    if (!name) return { ok: false, error: '请求头名称不能为空' }
-    if (!HEADER_NAME_RE.test(name)) return { ok: false, error: `请求头名称「${name}」格式无效` }
-    if (!HEADER_VALUE_RE.test(value)) {
-      return { ok: false, error: `请求头「${name}」的值包含不支持的字符` }
-    }
-    const lower = name.toLowerCase()
-    if (seen.has(lower)) return { ok: false, error: `请求头「${name}」重复` }
-    seen.add(lower)
-    headers[name] = value
-  }
-  return { ok: true, value: headers }
-}
-
-function collectExtraBody(text: string): Result<Record<string, unknown>> {
-  const trimmed = text.trim()
-  if (!trimmed) return { ok: true, value: {} }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(trimmed)
-  } catch {
-    return { ok: false, error: '额外请求体 JSON 格式无效' }
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return { ok: false, error: '额外请求体必须是 JSON 对象' }
-  }
-  const out: Record<string, unknown> = {}
-  for (const [rawKey, value] of Object.entries(parsed as Record<string, unknown>)) {
-    const forced = rawKey.startsWith('!')
-    const key = (forced ? rawKey.slice(1) : rawKey).trim()
-    if (!key) return { ok: false, error: '额外请求体字段名不能为空' }
-    if (RESERVED_EXTRA_KEYS.has(key.toLowerCase())) {
-      return { ok: false, error: `额外请求体不能包含受控字段「${key}」` }
-    }
-    out[forced ? `!${key}` : key] = value
-  }
-  return { ok: true, value: out }
 }
 
 function collectModelMap(rows: MappingRow[]): Result<Record<string, string>> {
@@ -347,22 +284,6 @@ export function ProviderDialog({
   const protocolLabelId = useId()
 
   const protocolMeta = PROTOCOL_META[protocol]
-  const clientIdentityOptions = useMemo(
-    () =>
-      CLIENT_IDENTITY_OPTIONS.map((option) => ({
-        value: option.value,
-        label: option.label,
-        description: option.sample,
-      })),
-    [],
-  )
-  const clientIdentitySample = useMemo(
-    () =>
-      CLIENT_IDENTITY_OPTIONS.find((option) => option.value === clientIdentity)?.sample ??
-      CLIENT_IDENTITY_OPTIONS[0]?.sample ??
-      '',
-    [clientIdentity],
-  )
   const activeUrl = baseUrls[protocol] ?? ''
   const trimmedProviderId = providerId.trim()
   const idConflict =
@@ -1801,107 +1722,24 @@ export function ProviderDialog({
                   />
                 </div>
                 {advancedOpen ? (
-                  <div className={styles.advancedBody} id="advancedBody">
-                    <div className={styles.advancedBlock}>
-                      <div className={styles.blockHead}>
-                        <span className={styles.blockTitle}>客户端标识</span>
-                      </div>
-                      <Select
-                        value={clientIdentity}
-                        onChange={(value) => setClientIdentity(value as ClientIdentity)}
-                        label="客户端标识"
-                        options={clientIdentityOptions}
-                        size="sm"
-                        width="full"
-                      />
-                      <p
-                        className={styles.clientIdentitySample}
-                        title={clientIdentitySample}
-                      >
-                        {clientIdentitySample}
-                      </p>
-                      <p className={styles.clientIdentityHint}>
-                        透传时发送调用方 Agent 的 User-Agent；选择客户端时固定发送对应客户端的
-                        User-Agent。自定义请求头中的 User-Agent 优先。
-                      </p>
-                    </div>
-                    <div className={styles.advancedBlock}>
-                      <div className={styles.blockHead}>
-                        <span className={styles.blockTitle}>自定义请求头</span>
-                        <Button
-                          type="button"
-                           variant="link" size="sm"
-                          onClick={() =>
-                            setHeadersRows((rows) => [
-                              ...rows,
-                              { key: nextRowKey.current++, name: '', value: '' },
-                            ])
-                          }
-                        >
-                          <Plus size={12} aria-hidden="true" />
-                          添加请求头
-                        </Button>
-                      </div>
-                      {headersRows.length === 0 ? (
-                        <div className={styles.emptyRow}>暂未配置自定义请求头</div>
-                      ) : (
-                        <div className={styles.headerRows}>
-                          {headersRows.map((row) => (
-                            <div key={row.key} className={styles.editRow}>
-                              <Input
-                                size="sm"
-                                className={styles.editInput}
-                                value={row.name}
-                                onChange={(event) =>
-                                  updateHeaderRow(row.key, { name: event.target.value })
-                                }
-                                placeholder="请求头名称"
-                                aria-label="请求头名称"
-                                spellCheck={false}
-                              />
-                              <Input
-                                size="sm"
-                                className={styles.editInput}
-                                value={row.value}
-                                onChange={(event) =>
-                                  updateHeaderRow(row.key, { value: event.target.value })
-                                }
-                                placeholder="请求头值"
-                                aria-label="请求头值"
-                                spellCheck={false}
-                              />
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                iconOnly
-                                onClick={() =>
-                                  setHeadersRows((rows) =>
-                                    rows.filter((item) => item.key !== row.key),
-                                  )
-                                }
-                                aria-label="删除请求头"
-                              >
-                                <X size={14} strokeWidth={1.8} aria-hidden="true" />
-                              </Button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className={styles.advancedBlock}>
-                      <div className={styles.blockHead}>
-                        <span className={styles.blockTitle}>额外请求体</span>
-                      </div>
-                      <Textarea
-                        mono
-                        value={extraBodyText}
-                        onChange={(event) => setExtraBodyText(event.target.value)}
-                        placeholder={'{\n  "service_tier": "flex"\n}'}
-                        rows={3}
-                        spellCheck={false}
-                        aria-label="额外请求体 JSON"
-                      />
-                    </div>
+                  <div id="advancedBody">
+                    <ProviderAdvancedFields
+                      clientIdentity={clientIdentity}
+                      onClientIdentityChange={setClientIdentity}
+                      headers={headersRows}
+                      onAddHeader={() =>
+                        setHeadersRows((rows) => [
+                          ...rows,
+                          { key: nextRowKey.current++, name: '', value: '' },
+                        ])
+                      }
+                      onUpdateHeader={updateHeaderRow}
+                      onRemoveHeader={(key) =>
+                        setHeadersRows((rows) => rows.filter((item) => item.key !== key))
+                      }
+                      extraBodyText={extraBodyText}
+                      onExtraBodyTextChange={setExtraBodyText}
+                    />
                   </div>
                 ) : null}
               </section>
