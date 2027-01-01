@@ -19,7 +19,7 @@ import {
 import { PluginIcon } from '@/components/PluginIcon'
 import { PluginProviderDialog } from '@/components/PluginProviderDialog'
 import { PluginSignInDialog } from '@/components/PluginSignInDialog'
-import { useToast } from '@/ui'
+import { Button, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { pluginSpecPackage, providerIconValue } from '@/utils/pluginIcons'
 import { providerSignInExpired } from '@/utils/pluginProvider'
@@ -238,9 +238,9 @@ export function PluginProvidersSection({
           {pendingProviders.length > 0 ? (
             <span className={styles.headStats}>{pendingProviders.length} 个待登录</span>
           ) : null}
-          <button
+          <Button
             type="button"
-            className={styles.ghostBtn}
+             variant="secondary" size="xs"
             onClick={() => void handleRefreshAll()}
             disabled={refreshing !== null || state === 'starting'}
           >
@@ -251,7 +251,7 @@ export function PluginProvidersSection({
               aria-hidden="true"
             />
             刷新
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -261,16 +261,16 @@ export function PluginProvidersSection({
         <div className={styles.errorBox} role="alert">
           <TriangleAlert size={14} strokeWidth={1.9} aria-hidden="true" />
           <span>读取订阅供应商失败：{loadError}</span>
-          <button
+          <Button
             type="button"
-            className={styles.ghostBtn}
+             variant="secondary" size="xs"
             onClick={() => {
               setLoading(true)
               void load()
             }}
           >
             重试
-          </button>
+          </Button>
         </div>
       ) : state === 'starting' || state === 'unloaded' ? (
         <div className={styles.loadingBox}>
@@ -282,9 +282,9 @@ export function PluginProvidersSection({
           <TriangleAlert size={14} strokeWidth={1.9} aria-hidden="true" />
           <div className={styles.errorText}>
             <span>加载订阅供应商失败：{catalog?.error ?? '未知错误'}</span>
-            <button
+            <Button
               type="button"
-              className={styles.ghostBtn}
+               variant="secondary" size="xs"
               onClick={() => void handleRefreshAll()}
               disabled={refreshing !== null}
             >
@@ -294,7 +294,7 @@ export function PluginProvidersSection({
                 <RefreshCw size={12} strokeWidth={1.9} aria-hidden="true" />
               )}
               重试
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
@@ -383,9 +383,9 @@ export function PluginProvidersSection({
                       </div>
                       <div className={styles.cardActions}>
                         {provider.signedIn ? (
-                          <button
+                          <Button
                             type="button"
-                            className={styles.ghostBtn}
+                             variant="secondary" size="xs"
                             onClick={() => void handleRefreshProvider(provider)}
                             disabled={refreshing !== null}
                           >
@@ -396,17 +396,17 @@ export function PluginProvidersSection({
                               aria-hidden="true"
                             />
                             刷新模型
-                          </button>
+                          </Button>
                         ) : null}
                         {provider.methods.length > 0 ? (
-                          <button
+                          <Button
                             type="button"
-                            className={styles.loginBtn}
+                             variant="soft" size="xs"
                             onClick={() => setSignInTarget(provider)}
                           >
                             <LogIn size={13} strokeWidth={2} aria-hidden="true" />
                             {provider.signedIn ? '添加账号' : '登录'}
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     </div>
@@ -429,9 +429,9 @@ export function PluginProvidersSection({
                               {account.key !== account.label && account.key !== account.accountId ? (
                                 <code className={styles.accountKey}>{account.key}</code>
                               ) : null}
-                              <button
+                              <Button
                                 type="button"
-                                className={`${styles.ghostBtn} ${styles.dangerBtn}`}
+                                 variant="danger-soft" size="xs"
                                 onClick={() => void handleSignOut(provider, account.key, account.label || account.key)}
                                 disabled={signingOut !== null}
                               >
@@ -441,7 +441,7 @@ export function PluginProvidersSection({
                                   <LogOut size={12} strokeWidth={1.9} aria-hidden="true" />
                                 )}
                                 退出
-                              </button>
+                              </Button>
                             </div>
                           )
                         })}

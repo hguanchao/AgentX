@@ -22,7 +22,7 @@ import {
   type PluginSignInAuthorize,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { Button, Dialog, DialogBody, DialogFooter, DialogHeader } from '@/ui'
+import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, Input } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { localizeSignInLabel } from '@/utils/pluginProvider'
 import styles from './PluginProvidersSection.module.css'
@@ -385,8 +385,7 @@ export function PluginSignInDialog({
                     })}
                   </div>
                 ) : (
-                  <input
-                    className={styles.textInput}
+                  <Input size="md"
                     value={step.answer}
                     onChange={(event) => setStep({ ...step, answer: event.target.value, error: null })}
                     placeholder={step.prompt.placeholder ?? '请输入'}
@@ -418,7 +417,7 @@ export function PluginSignInDialog({
                 </p>
                 {!step.method.keyless ? (
                   <div className={styles.secretWrap}>
-                    <input
+                    <Input size="md"
                       className={styles.textInput}
                       type={step.reveal ? 'text' : 'password'}
                       value={step.value}
@@ -435,9 +434,9 @@ export function PluginSignInDialog({
                         }
                       }}
                     />
-                    <button
+                    <Button
                       type="button"
-                      className={styles.revealBtn}
+                       variant="ghost" size="xs" iconOnly
                       onClick={() => setStep({ ...step, reveal: !step.reveal })}
                       aria-label={step.reveal ? '隐藏 API Key' : '显示 API Key'}
                     >
@@ -446,7 +445,7 @@ export function PluginSignInDialog({
                       ) : (
                         <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
                       )}
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
                 {step.error ? (
@@ -478,8 +477,7 @@ export function PluginSignInDialog({
                 ) : (
                   <p className={styles.modalHint}>在浏览器完成授权后，将页面显示的授权码粘贴到下方。</p>
                 )}
-                <input
-                  className={styles.textInput}
+                <Input size="md"
                   value={step.code}
                   onChange={(event) => setStep({ ...step, code: event.target.value, error: null })}
                   placeholder="粘贴授权码或回调地址"

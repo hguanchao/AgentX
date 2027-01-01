@@ -61,71 +61,6 @@
   white-space: nowrap;
 }
 
-.ghostBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-small);
-  background: var(--ax-bg-color);
-  color: var(--ax-text-color-regular);
-  font-size: var(--ax-font-size-extra-small);
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  transition:
-    border-color 0.16s ease,
-    background 0.16s ease,
-    color 0.16s ease;
-}
-
-.ghostBtn:hover:not(:disabled) {
-  border-color: var(--ax-border-color);
-  background: var(--ax-fill-color-light);
-  color: var(--ax-text-color-primary);
-}
-
-.ghostBtn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.dangerBtn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, #e5484d 42%, transparent);
-  background: color-mix(in srgb, #e5484d 10%, transparent);
-  color: #d93a3f;
-}
-
-.loginBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid color-mix(in srgb, var(--ax-color-primary) 34%, transparent);
-  border-radius: var(--ax-border-radius-small);
-  background: var(--ax-nav-active-bg);
-  color: var(--ax-color-primary);
-  font-size: var(--ax-font-size-extra-small);
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
-}
-
-.loginBtn:hover {
-  border-color: var(--ax-color-primary);
-  background: var(--ax-color-primary);
-  color: var(--ax-color-white);
-}
-
 .spin {
   animation: plugin-provider-spin 0.9s linear infinite;
 }
@@ -429,13 +364,6 @@
   color: var(--ax-text-color-secondary);
 }
 
-.accountRow .ghostBtn {
-  margin-left: auto;
-  height: 25px;
-  padding: 0 8px;
-  font-size: var(--ax-font-size-extra-small);
-}
-
 .cardWarn {
   display: flex;
   align-items: center;
@@ -499,23 +427,6 @@
   font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.expandBtn {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ax-text-color-secondary);
-  font-size: var(--ax-font-size-extra-small);
-  line-height: 1.5;
-}
-
-.expandBtn:hover {
-  color: var(--ax-text-color-primary);
 }
 
 /* ===== Sign-in dialog ===== */
@@ -676,58 +587,10 @@
   font-size: var(--ax-font-size-caption);
 }
 
-.textInput {
-  width: 100%;
-  height: 36px;
-  padding: 0 11px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-base);
-  background: var(--ax-bg-color);
-  color: var(--ax-text-color-primary);
-  font-size: var(--ax-font-size-small);
-  line-height: 1.4;
-  outline: none;
-  transition:
-    border-color 0.16s ease,
-    box-shadow 0.16s ease;
-}
-
-.textInput:focus {
-  border-color: color-mix(in srgb, var(--ax-color-primary) 58%, var(--ax-border-color-light));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ax-color-primary) 14%, transparent);
-}
-
-.textInput::placeholder {
-  color: var(--ax-text-color-secondary);
-}
-
 .secretWrap {
   position: relative;
   display: flex;
   align-items: center;
-}
-
-.secretWrap .textInput {
-  padding-right: 38px;
-}
-
-.revealBtn {
-  position: absolute;
-  right: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--ax-border-radius-extra-small);
-  background: transparent;
-  color: var(--ax-text-color-secondary);
-}
-
-.revealBtn:hover {
-  background: var(--ax-fill-color-light);
-  color: var(--ax-text-color-primary);
 }
 
 .urlRow {
@@ -789,3 +652,11 @@
   gap: 7px;
 }
 
+.textInput {
+  padding-right: 38px;
+}
+
+.revealBtn {
+  position: absolute;
+  right: 4px;
+}

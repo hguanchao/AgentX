@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { Download, FolderOpen, Trash2, Upload } from 'lucide-react'
+import { Download, FolderOpen, Monitor, Moon, Sun, Trash2, Upload } from 'lucide-react'
 import {
   clearUsage,
   exportConfigBackup,
@@ -14,8 +14,7 @@ import {
 import { ClaudeLogo, CodexLogo, QoderLogo } from '@/components/BrandLogos'
 import { CopyButton } from '@/components/CopyButton'
 import { Section, Segmented } from '@/components/SettingsControls'
-import { ThemeSwitch } from '@/components/ThemeSwitch'
-import { Switch, Tabs, useToast } from '@/ui'
+import { Button, Input, Switch, Tabs, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import type { ThemeMode } from '@/types'
 import { SettingsCapabilitiesSection } from './SettingsCapabilitiesSection'
@@ -494,7 +493,40 @@ export function SettingsView({
             <small>{THEME_DESCRIPTIONS[themeMode]}</small>
           </div>
           <div className={styles.control}>
-            <ThemeSwitch value={themeMode} onChange={onThemeChange} />
+            <Tabs
+              label="主题"
+              value={themeMode}
+              onChange={onThemeChange}
+              options={[
+                {
+                  value: 'system',
+                  label: (
+                    <>
+                      <Monitor size={14} strokeWidth={1.8} aria-hidden="true" />
+                      <span>系统</span>
+                    </>
+                  ),
+                },
+                {
+                  value: 'light',
+                  label: (
+                    <>
+                      <Sun size={14} strokeWidth={1.8} aria-hidden="true" />
+                      <span>浅色</span>
+                    </>
+                  ),
+                },
+                {
+                  value: 'dark',
+                  label: (
+                    <>
+                      <Moon size={14} strokeWidth={1.8} aria-hidden="true" />
+                      <span>深色</span>
+                    </>
+                  ),
+                },
+              ]}
+            />
           </div>
         </div>
         <div className={styles.row}>
@@ -602,33 +634,33 @@ export function SettingsView({
             {confirmingClear ? (
               <>
                 <span className={styles.confirmText}>确认清空？</span>
-                <button
+                <Button
                   type="button"
-                  className={`${styles.actionBtn} ${styles.dangerSolid}`}
+                  size="sm" variant="danger"
                   disabled={clearingUsage}
                   onClick={() => void handleClearUsage()}
                 >
                   {clearingUsage ? '清空中…' : '确认清空'}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className={styles.actionBtn}
+                  size="sm" variant="secondary"
                   disabled={clearingUsage}
                   onClick={() => setConfirmingClear(false)}
                 >
                   取消
-                </button>
+                </Button>
               </>
             ) : (
-              <button
+              <Button
                 type="button"
-                className={`${styles.actionBtn} ${styles.dangerBtn}`}
+                size="sm" variant="danger-soft"
                 disabled={controlsDisabled || clearingUsage}
                 onClick={() => setConfirmingClear(true)}
               >
                 <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
                 清空记录
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -659,8 +691,10 @@ export function SettingsView({
               <small>支持 http://、https://、socks5:// 或 socks5h://，填写完成后自动保存，重启 AgentX 生效</small>
             </div>
             <div className={styles.control}>
-              <input
+              <Input
                 type="url"
+                size="sm"
+                mono
                 className={styles.proxyInput}
                 value={proxyUrlDraft}
                 placeholder="http://127.0.0.1:7890"
@@ -735,43 +769,43 @@ export function SettingsView({
                 <span className={`${styles.confirmText} ${styles.backupConfirmText}`}>
                   将覆盖当前配置，需重启生效
                 </span>
-                <button
+                <Button
                   type="button"
-                  className={`${styles.actionBtn} ${styles.dangerSolid}`}
+                  size="sm" variant="danger"
                   disabled={importingBackup}
                   onClick={() => void handleConfirmImport()}
                 >
                   {importingBackup ? '导入中…' : '确认导入'}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className={styles.actionBtn}
+                  size="sm" variant="secondary"
                   disabled={importingBackup}
                   onClick={() => setPendingImport(null)}
                 >
                   取消
-                </button>
+                </Button>
               </>
             ) : (
               <>
-                <button
+                <Button
                   type="button"
-                  className={styles.actionBtn}
+                  size="sm" variant="secondary"
                   disabled={exportingBackup || importingBackup}
                   onClick={() => void handleExportBackup()}
                 >
                   <Download size={13} strokeWidth={1.8} aria-hidden="true" />
                   {exportingBackup ? '导出中…' : '导出备份'}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className={styles.actionBtn}
+                  size="sm" variant="secondary"
                   disabled={exportingBackup || importingBackup}
                   onClick={() => importInputRef.current?.click()}
                 >
                   <Upload size={13} strokeWidth={1.8} aria-hidden="true" />
                   导入备份
-                </button>
+                </Button>
                 <input
                   ref={importInputRef}
                   type="file"
@@ -791,14 +825,14 @@ export function SettingsView({
             <small className={styles.pathText}>{configPath || '—'}</small>
           </div>
           <div className={styles.control}>
-            <button
+            <Button
               type="button"
-              className={styles.actionBtn}
+              size="sm" variant="secondary"
               onClick={() => void handleOpenDirectory('config')}
             >
               <FolderOpen size={13} strokeWidth={1.8} aria-hidden="true" />
               打开目录
-            </button>
+            </Button>
           </div>
         </div>
         <div className={styles.row}>
@@ -807,14 +841,14 @@ export function SettingsView({
             <small className={styles.pathText}>{dataDir || '—'}</small>
           </div>
           <div className={styles.control}>
-            <button
+            <Button
               type="button"
-              className={styles.actionBtn}
+              size="sm" variant="secondary"
               onClick={() => void handleOpenDirectory('data')}
             >
               <FolderOpen size={13} strokeWidth={1.8} aria-hidden="true" />
               打开目录
-            </button>
+            </Button>
           </div>
         </div>
         <div className={styles.row}>

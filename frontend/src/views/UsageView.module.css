@@ -1178,30 +1178,6 @@
   font-size: var(--ax-font-size-extra-small);
 }
 
-.loadMoreBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-small);
-  background: var(--ax-bg-color-soft);
-  color: var(--ax-text-color-primary);
-  font-size: var(--ax-font-size-extra-small);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.loadMoreBtn:hover:not(:disabled) {
-  background: var(--ax-fill-color-light);
-}
-
-.loadMoreBtn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 .tableEmpty .loadMoreBtn {
   margin-top: 4px;
 }

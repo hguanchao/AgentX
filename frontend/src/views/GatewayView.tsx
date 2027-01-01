@@ -18,7 +18,7 @@ import {
   type SettingsPayload,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { useToast } from '@/ui'
+import { Button, Input, useToast } from '@/ui'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
 import type { Protocol } from '@/types'
 import { gatewayRootUrl } from '@/utils/address'
@@ -548,9 +548,9 @@ export function GatewayView({
                   {apiKey ? (showApiKey ? apiKey : maskSecret(apiKey)) : '正在读取…'}
                 </code>
                 {apiKey ? (
-                  <button
+                  <Button
                     type="button"
-                    className={styles.iconBtn}
+                     variant="ghost" size="xs" iconOnly
                     aria-label={showApiKey ? '隐藏密钥' : '显示密钥'}
                     title={showApiKey ? '隐藏密钥' : '显示密钥'}
                     onClick={() => setShowApiKey((value) => !value)}
@@ -560,7 +560,7 @@ export function GatewayView({
                     ) : (
                       <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
                     )}
-                  </button>
+                  </Button>
                 ) : null}
                 {apiKey ? <CopyButton value={apiKey} label="复制" /> : null}
               </div>
@@ -623,31 +623,32 @@ export function GatewayView({
             <p className={styles.cardSub}>来自已启用供应商的模型与映射别名，点击即可设为上方示例模型。</p>
           </div>
           <div className={styles.headActions}>
-            <div className={styles.searchWrap}>
-              <Search size={14} className={styles.searchIcon} aria-hidden="true" />
-              <input
-                className={styles.search}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索模型或供应商"
-                aria-label="搜索可用模型"
-                spellCheck={false}
-              />
-              {query ? (
-                <button
-                  type="button"
-                  className={styles.clearSearch}
-                  onClick={() => setQuery('')}
-                  aria-label="清空搜索"
-                >
-                  <X size={12} strokeWidth={2} aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
+            <Input
+              size="sm"
+              wrapperClassName={styles.searchWrap}
+              prefix={<Search size={14} aria-hidden="true" />}
+              suffix={
+                query ? (
+                  <button
+                    type="button"
+                    className={styles.clearSearch}
+                    onClick={() => setQuery('')}
+                    aria-label="清空搜索"
+                  >
+                    <X size={12} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                ) : undefined
+              }
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜索模型或供应商"
+              aria-label="搜索可用模型"
+              spellCheck={false}
+            />
             {models.length > 0 && modelGroups.length > 1 && !searchingModels ? (
-              <button type="button" className={styles.secondaryBtn} onClick={toggleAllModelGroups}>
+              <Button type="button"  variant="secondary" size="lg" onClick={toggleAllModelGroups}>
                 {allGroupsExpanded ? '收起全部' : '展开全部'}
-              </button>
+              </Button>
             ) : null}
             {models.length > 0 ? (
               <CopyButton
@@ -667,16 +668,16 @@ export function GatewayView({
             <p className={styles.emptyText}>
               先添加并启用供应商，配置模型后即可在这里选择并接入客户端。
             </p>
-            <button type="button" className={styles.emptyBtn} onClick={onGoProviders}>
+            <Button type="button"  variant="secondary" size="md" className={styles.emptyBtn} onClick={onGoProviders}>
               去配置供应商
-            </button>
+            </Button>
           </div>
         ) : filteredModels.length === 0 ? (
           <div className={styles.noMatch}>
             没有匹配「{query.trim()}」的模型
-            <button type="button" className={styles.linkBtn} onClick={() => setQuery('')}>
+            <Button type="button"  variant="link" size="sm" onClick={() => setQuery('')}>
               清除搜索
-            </button>
+            </Button>
           </div>
         ) : (
           <div className={styles.modelGroups}>
@@ -755,9 +756,7 @@ export function GatewayView({
           <div className={styles.settingsGrid}>
             <label className={styles.formField}>
               <span className={styles.formLabel}>监听地址</span>
-              <input
-                className={styles.input}
-                value={bindDraft}
+              <Input size="md" value={bindDraft}
                 onChange={(event) => setBindDraft(event.target.value)}
                 aria-label="监听地址"
                 spellCheck={false}
@@ -767,9 +766,7 @@ export function GatewayView({
             </label>
             <label className={styles.formField}>
               <span className={styles.formLabel}>监听端口</span>
-              <input
-                className={styles.input}
-                value={portDraft}
+              <Input size="md" value={portDraft}
                 onChange={(event) => setPortDraft(event.target.value)}
                 inputMode="numeric"
                 aria-label="监听端口"
@@ -780,9 +777,7 @@ export function GatewayView({
             </label>
             <label className={styles.formField}>
               <span className={styles.formLabel}>请求超时（秒）</span>
-              <input
-                className={styles.input}
-                value={timeoutDraft}
+              <Input size="md" value={timeoutDraft}
                 onChange={(event) => setTimeoutDraft(event.target.value)}
                 inputMode="numeric"
                 aria-label="请求超时秒数"
@@ -810,15 +805,15 @@ export function GatewayView({
                 {apiKeyDraft || apiKey ? (
                   <CopyButton value={apiKeyDraft || apiKey} label="复制密钥" />
                 ) : null}
-                <button
+                <Button
                   type="button"
-                  className={styles.secondaryBtn}
+                   variant="secondary" size="lg"
                   onClick={handleRegenerateKey}
                   disabled={!settings}
                 >
                   <RefreshCw size={13} strokeWidth={1.8} aria-hidden="true" />
                   重新生成
-                </button>
+                </Button>
               </div>
             </div>
             <div className={styles.apiKeyValue}>
@@ -830,9 +825,9 @@ export function GatewayView({
                   : '正在读取…'}
               </code>
               {apiKeyDraft || apiKey ? (
-                <button
+                <Button
                   type="button"
-                  className={styles.iconBtn}
+                   variant="ghost" size="xs" iconOnly
                   aria-label={showApiKey ? '隐藏密钥' : '显示密钥'}
                   title={showApiKey ? '隐藏密钥' : '显示密钥'}
                   onClick={() => setShowApiKey((value) => !value)}
@@ -842,7 +837,7 @@ export function GatewayView({
                   ) : (
                     <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
                   )}
-                </button>
+                </Button>
               ) : null}
             </div>
           </div>
@@ -866,17 +861,17 @@ export function GatewayView({
           ) : null}
 
           <div className={styles.formActions}>
-            <button
+            <Button
               type="button"
-              className={styles.secondaryBtn}
+               variant="secondary" size="lg"
               disabled={!dirty || saving}
               onClick={resetDraft}
             >
               还原
-            </button>
-            <button type="submit" className={styles.primaryBtn} disabled={!dirty || saving}>
+            </Button>
+            <Button type="submit"  variant="primary" size="lg" disabled={!dirty || saving}>
               {saving ? '保存中…' : '保存配置'}
-            </button>
+            </Button>
           </div>
         </form>
       </section>

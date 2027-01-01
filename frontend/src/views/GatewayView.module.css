@@ -249,25 +249,6 @@
   overflow-wrap: anywhere;
 }
 
-.iconBtn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--ax-border-radius-extra-small);
-  color: var(--ax-text-color-secondary);
-  transition:
-    color 0.16s ease,
-    background 0.16s ease;
-}
-
-.iconBtn:hover {
-  background: var(--ax-fill-color-light);
-  color: var(--ax-text-color-primary);
-}
-
 .headActions {
   display: flex;
   align-items: center;
@@ -279,63 +260,6 @@
   position: relative;
   width: 230px;
   max-width: 100%;
-}
-
-.searchIcon {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  color: var(--ax-text-color-secondary);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.search {
-  width: 100%;
-  height: 34px;
-  padding: 0 30px 0 31px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-base);
-  outline: none;
-  background: var(--ax-bg-color-soft);
-  color: var(--ax-text-color-primary);
-  font-size: var(--ax-font-size-small);
-  transition:
-    border-color 0.18s ease,
-    box-shadow 0.18s ease;
-}
-
-.search::placeholder {
-  color: var(--ax-text-color-secondary);
-}
-
-.search:focus,
-.search:focus-visible {
-  outline: none;
-  border-color: var(--ax-color-primary);
-  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
-}
-
-.clearSearch {
-  position: absolute;
-  top: 50%;
-  right: 5px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--ax-border-radius-extra-small);
-  color: var(--ax-text-color-secondary);
-  transform: translateY(-50%);
-  transition:
-    color 0.18s ease,
-    background 0.18s ease;
-}
-
-.clearSearch:hover {
-  background: var(--ax-fill-color-light);
-  color: var(--ax-text-color-primary);
 }
 
 .modelGroups {
@@ -567,25 +491,6 @@
   line-height: 1.6;
 }
 
-.emptyBtn {
-  height: 32px;
-  margin-top: 6px;
-  padding: 0 12px;
-  border: 1px solid var(--ax-border-color);
-  border-radius: var(--ax-border-radius-small);
-  color: var(--ax-text-color-primary);
-  font-size: var(--ax-font-size-small);
-  font-weight: 500;
-  transition:
-    background 0.18s ease,
-    border-color 0.18s ease;
-}
-
-.emptyBtn:hover {
-  border-color: var(--ax-border-color);
-  background: var(--ax-fill-color-light);
-}
-
 .noMatch {
   display: flex;
   align-items: center;
@@ -594,16 +499,6 @@
   padding: 26px 18px;
   color: var(--ax-text-color-secondary);
   font-size: var(--ax-font-size-small);
-}
-
-.linkBtn {
-  color: var(--ax-color-primary);
-  font-size: var(--ax-font-size-small);
-  font-weight: 500;
-}
-
-.linkBtn:hover {
-  text-decoration: underline;
 }
 
 .settingsForm {
@@ -688,12 +583,6 @@
   flex-wrap: wrap;
 }
 
-.apiKeyActions .secondaryBtn {
-  height: 32px;
-  padding: 0 11px;
-  font-size: var(--ax-font-size-extra-small);
-}
-
 .apiKeyValue {
   display: flex;
   align-items: center;
@@ -746,50 +635,6 @@
   gap: 8px;
 }
 
-.primaryBtn,
-.secondaryBtn {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: var(--ax-border-radius-base);
-  font-size: var(--ax-font-size-small);
-  font-weight: 600;
-  white-space: nowrap;
-  transition:
-    filter 0.18s ease,
-    background 0.18s ease,
-    opacity 0.18s ease;
-}
-
-.primaryBtn {
-  background: var(--ax-color-primary);
-  color: var(--ax-color-white);
-  box-shadow: var(--ax-box-shadow-primary);
-}
-
-.primaryBtn:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-.secondaryBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 1px solid var(--ax-border-color);
-  color: var(--ax-text-color-regular);
-  font-weight: 500;
-}
-
-.secondaryBtn:hover:not(:disabled) {
-  background: var(--ax-fill-color-light);
-  color: var(--ax-text-color-primary);
-}
-
-.primaryBtn:disabled,
-.secondaryBtn:disabled {
-  opacity: 0.45;
-}
-
 @media (max-width: 900px) {
   .connectGrid,
   .settingsGrid {
@@ -799,4 +644,28 @@
   .stats {
     gap: 16px;
   }
+}
+
+.searchWrap {
+  width: 230px;
+  max-width: 100%;
+}
+
+.clearSearch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ax-border-radius-circle);
+  color: var(--ax-text-color-secondary);
+}
+
+.clearSearch:hover {
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
+}
+
+.emptyBtn {
+  margin-top: 6px;
 }

@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -43,11 +42,15 @@ import {
 import { PluginIcon } from '@/components/PluginIcon'
 import {
   Button,
+  ContextMenu,
   Dialog,
   DialogBody,
   DialogFooter,
   DialogHeader,
   DialogIcon,
+  Input,
+  MenuItem,
+  MenuSeparator,
   Switch,
   useToast,
 } from '@/ui'
@@ -568,9 +571,9 @@ export function PluginProviderDialog({
                 </div>
                 <div className={styles.sectionActions}>
                   {provider.checkin && provider.accounts.length > 1 && pendingCheckinCount > 0 ? (
-                    <button
+                    <Button
                       type="button"
-                      className={styles.ghostBtn}
+                       variant="secondary" size="xs"
                       disabled={busy !== null}
                       onClick={() => void handleCheckin()}
                     >
@@ -580,18 +583,18 @@ export function PluginProviderDialog({
                         <CheckCircle2 size={12} strokeWidth={1.9} aria-hidden="true" />
                       )}
                       全部签到
-                    </button>
+                    </Button>
                   ) : null}
                   {provider.methods.length > 0 ? (
-                    <button
+                    <Button
                       type="button"
-                      className={styles.primaryGhostBtn}
+                       variant="soft" size="xs"
                       disabled={busy !== null}
                       onClick={() => onAddAccount(provider)}
                     >
                       <LogIn size={12} strokeWidth={2} aria-hidden="true" />
                       {signedIn ? '添加账号' : '登录'}
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </div>
@@ -640,9 +643,9 @@ export function PluginProviderDialog({
                           </div>
                           <div className={styles.accountActions}>
                             {provider.checkin && !checkinDone && !signInExpired ? (
-                              <button
+                              <Button
                                 type="button"
-                                className={styles.ghostBtn}
+                                 variant="secondary" size="xs"
                                 disabled={busy !== null}
                                 onClick={() => void handleCheckin(account.key)}
                               >
@@ -652,23 +655,23 @@ export function PluginProviderDialog({
                                   <CheckCircle2 size={12} strokeWidth={1.9} aria-hidden="true" />
                                 )}
                                 {summary?.tone === 'error' ? '重试签到' : '签到'}
-                              </button>
+                              </Button>
                             ) : null}
                             {signInExpired && provider.methods.length > 0 ? (
-                              <button
+                              <Button
                                 type="button"
-                                className={styles.primaryGhostBtn}
+                                 variant="soft" size="xs"
                                 disabled={busy !== null}
                                 onClick={() => onAddAccount(provider)}
                               >
                                 <LogIn size={12} strokeWidth={2} aria-hidden="true" />
                                 重新登录
-                              </button>
+                              </Button>
                             ) : null}
                             {provider.usage ? (
-                              <button
+                              <Button
                                 type="button"
-                                className={styles.iconGhostBtn}
+                                 variant="secondary" size="xs" iconOnly
                                 disabled={busy !== null}
                                 aria-label={`刷新 ${providerAccountTitle(account)} 用量`}
                                 title="刷新用量"
@@ -684,11 +687,11 @@ export function PluginProviderDialog({
                                   }
                                   aria-hidden="true"
                                 />
-                              </button>
+                              </Button>
                             ) : null}
-                            <button
+                            <Button
                               type="button"
-                              className={`${styles.ghostBtn} ${styles.dangerBtn}`}
+                               variant="danger-soft" size="xs"
                               disabled={busy !== null}
                               onClick={() => void handleSignOut(account)}
                             >
@@ -698,7 +701,7 @@ export function PluginProviderDialog({
                                 <LogOut size={12} strokeWidth={1.9} aria-hidden="true" />
                               )}
                               退出
-                            </button>
+                            </Button>
                           </div>
                         </div>
 
@@ -835,9 +838,9 @@ export function PluginProviderDialog({
                   ) : null}
                 </div>
                 <div className={styles.sectionActions}>
-                  <button
+                  <Button
                     type="button"
-                    className={styles.ghostBtn}
+                     variant="secondary" size="xs"
                     disabled={busy !== null}
                     onClick={() => void handleRefreshModels()}
                   >
@@ -848,7 +851,7 @@ export function PluginProviderDialog({
                       aria-hidden="true"
                     />
                     重新获取模型
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -859,28 +862,28 @@ export function PluginProviderDialog({
               ) : (
                 <>
                   <div className={styles.modelToolbar}>
-                    <div className={styles.modelSearch}>
-                      <Search size={13} strokeWidth={1.8} aria-hidden="true" />
-                      <input
-                        value={modelQuery}
-                        onChange={(event) => setModelQuery(event.target.value)}
-                        placeholder={`筛选 ${models.length} 个模型…`}
-                        aria-label="筛选模型"
-                        spellCheck={false}
-                      />
-                    </div>
-                    <button
+                    <Input
+                      size="sm"
+                      wrapperClassName={styles.modelSearch}
+                      prefix={<Search size={13} strokeWidth={1.8} aria-hidden="true" />}
+                      value={modelQuery}
+                      onChange={(event) => setModelQuery(event.target.value)}
+                      placeholder={`筛选 ${models.length} 个模型…`}
+                      aria-label="筛选模型"
+                      spellCheck={false}
+                    />
+                    <Button
                       type="button"
-                      className={styles.ghostBtn}
+                       variant="secondary" size="xs"
                       onClick={() =>
                         setSelectedModels(new Set(filteredModels.map((model) => model.id)))
                       }
                     >
                       全选
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className={styles.ghostBtn}
+                       variant="secondary" size="xs"
                       onClick={() =>
                         setSelectedModels((prev) => {
                           const next = new Set(prev)
@@ -890,7 +893,7 @@ export function PluginProviderDialog({
                       }
                     >
                       清空
-                    </button>
+                    </Button>
                   </div>
                   {filteredModels.length === 0 ? (
                     <div className={styles.emptyBox}>
@@ -1021,37 +1024,35 @@ export function PluginProviderDialog({
                       <div className={providerStyles.msGrid2}>
                         <label className={providerStyles.msField}>
                           <span className={providerStyles.msFieldLabel}>上下文窗口</span>
-                          <span className={providerStyles.msInputWrap}>
-                            <input
-                              value={modelSettingsDraft.contextWindow}
-                              onChange={(event) =>
-                                updateModelSettingNumber('contextWindow', event.target.value)
-                              }
-                              inputMode="numeric"
-                              placeholder={
-                                models.find((item) => item.id === modelSettingsId)?.context
-                                  ? `默认 ${models.find((item) => item.id === modelSettingsId)?.context}`
-                                  : '如 128000'
-                              }
-                              autoComplete="off"
-                            />
-                            <span className={providerStyles.msUnit}>tokens</span>
-                          </span>
+                          <Input
+                            mono
+                            value={modelSettingsDraft.contextWindow}
+                            onChange={(event) =>
+                              updateModelSettingNumber('contextWindow', event.target.value)
+                            }
+                            inputMode="numeric"
+                            placeholder={
+                              models.find((item) => item.id === modelSettingsId)?.context
+                                ? `默认 ${models.find((item) => item.id === modelSettingsId)?.context}`
+                                : '如 128000'
+                            }
+                            autoComplete="off"
+                            suffix={<span className={providerStyles.msUnit}>tokens</span>}
+                          />
                         </label>
                         <label className={providerStyles.msField}>
                           <span className={providerStyles.msFieldLabel}>最大输出</span>
-                          <span className={providerStyles.msInputWrap}>
-                            <input
-                              value={modelSettingsDraft.maxOutput}
-                              onChange={(event) =>
-                                updateModelSettingNumber('maxOutput', event.target.value)
-                              }
-                              inputMode="numeric"
-                              placeholder="如 8192"
-                              autoComplete="off"
-                            />
-                            <span className={providerStyles.msUnit}>tokens</span>
-                          </span>
+                          <Input
+                            mono
+                            value={modelSettingsDraft.maxOutput}
+                            onChange={(event) =>
+                              updateModelSettingNumber('maxOutput', event.target.value)
+                            }
+                            inputMode="numeric"
+                            placeholder="如 8192"
+                            autoComplete="off"
+                            suffix={<span className={providerStyles.msUnit}>tokens</span>}
+                          />
                         </label>
                       </div>
                     </section>
@@ -1065,35 +1066,31 @@ export function PluginProviderDialog({
                       <div className={providerStyles.msGrid2}>
                         <label className={providerStyles.msField}>
                           <span className={providerStyles.msFieldLabel}>输入价格</span>
-                          <span className={providerStyles.msInputWrap}>
-                            <span className={providerStyles.msPrefix}>$</span>
-                            <input
-                              value={modelSettingsDraft.priceInput}
-                              onChange={(event) =>
-                                updateModelSettingNumber('priceInput', event.target.value)
-                              }
-                              inputMode="decimal"
-                              placeholder="0.00"
-                              autoComplete="off"
-                            />
-                            <span className={providerStyles.msUnit}>/ 1M</span>
-                          </span>
+                          <Input
+                            value={modelSettingsDraft.priceInput}
+                            onChange={(event) =>
+                              updateModelSettingNumber('priceInput', event.target.value)
+                            }
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            autoComplete="off"
+                            prefix={<span className={providerStyles.msPrefix}>$</span>}
+                            suffix={<span className={providerStyles.msUnit}>/ 1M</span>}
+                          />
                         </label>
                         <label className={providerStyles.msField}>
                           <span className={providerStyles.msFieldLabel}>输出价格</span>
-                          <span className={providerStyles.msInputWrap}>
-                            <span className={providerStyles.msPrefix}>$</span>
-                            <input
-                              value={modelSettingsDraft.priceOutput}
-                              onChange={(event) =>
-                                updateModelSettingNumber('priceOutput', event.target.value)
-                              }
-                              inputMode="decimal"
-                              placeholder="0.00"
-                              autoComplete="off"
-                            />
-                            <span className={providerStyles.msUnit}>/ 1M</span>
-                          </span>
+                          <Input
+                            value={modelSettingsDraft.priceOutput}
+                            onChange={(event) =>
+                              updateModelSettingNumber('priceOutput', event.target.value)
+                            }
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            autoComplete="off"
+                            prefix={<span className={providerStyles.msPrefix}>$</span>}
+                            suffix={<span className={providerStyles.msUnit}>/ 1M</span>}
+                          />
                         </label>
                       </div>
                     </section>
@@ -1184,14 +1181,14 @@ export function PluginProviderDialog({
 
                     <div className={styles.modelSettingsFooter}>
                       {provider.modelSettings?.[modelSettingsId] ? (
-                        <button
+                        <Button
                           type="button"
-                          className={styles.ghostBtn}
+                           variant="secondary" size="xs"
                           disabled={modelSettingsSaving}
                           onClick={() => void handleResetModelSettings()}
                         >
                           恢复默认
-                        </button>
+                        </Button>
                       ) : (
                         <span />
                       )}
@@ -1223,76 +1220,28 @@ function ModelMenu({
   onSettings: () => void
   onClose: () => void
 }) {
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ left: x, top: y })
-
-  useLayoutEffect(() => {
-    const menu = menuRef.current
-    if (!menu) return
-    const rect = menu.getBoundingClientRect()
-    const pad = 8
-    setPos({
-      left: Math.round(Math.min(Math.max(pad, x), window.innerWidth - rect.width - pad)),
-      top: Math.round(Math.min(Math.max(pad, y), window.innerHeight - rect.height - pad)),
-    })
-  }, [x, y, modelId])
-
-  useEffect(() => {
-    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({
-      preventScroll: true,
-    })
-    const onPointerDown = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node | null)) onClose()
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      onClose()
-    }
-    const dismiss = () => onClose()
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown, true)
-    window.addEventListener('scroll', dismiss, true)
-    window.addEventListener('resize', dismiss)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown, true)
-      window.removeEventListener('scroll', dismiss, true)
-      window.removeEventListener('resize', dismiss)
-    }
-  }, [onClose])
-
   return (
-    <div
-      ref={menuRef}
-      className={styles.contextMenu}
-      role="menu"
-      aria-label={`模型 ${modelId} 操作`}
-      style={{ left: pos.left, top: pos.top }}
-      onContextMenu={(event) => event.preventDefault()}
-    >
-      <button type="button" className={styles.ctxItem} role="menuitem" onClick={onCopy}>
+    <ContextMenu x={x} y={y} ariaLabel={`模型 ${modelId} 操作`} onClose={onClose}>
+      <MenuItem onClick={onCopy}>
         <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
         <span>复制模型 ID</span>
-      </button>
-      <button type="button" className={styles.ctxItem} role="menuitem" onClick={onToggle}>
+      </MenuItem>
+      <MenuItem onClick={onToggle}>
         {selected ? (
           <X size={14} strokeWidth={1.8} aria-hidden="true" />
         ) : (
           <Check size={14} strokeWidth={1.8} aria-hidden="true" />
         )}
         <span>{selected ? '取消选择此模型' : '选择此模型'}</span>
-      </button>
-      <div className={styles.ctxSep} role="separator" />
-      <button type="button" className={styles.ctxItem} role="menuitem" onClick={onSettings}>
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem onClick={onSettings}>
         <SlidersHorizontal size={14} strokeWidth={1.8} aria-hidden="true" />
         <span>模型设置</span>
-      </button>
-    </div>
+      </MenuItem>
+    </ContextMenu>
   )
 }
-
 function ModelChip({
   model,
   settings,

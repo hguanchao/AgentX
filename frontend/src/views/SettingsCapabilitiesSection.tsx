@@ -16,7 +16,7 @@ import {
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
 import { Section, Segmented, SettingsSelect } from '@/components/SettingsControls'
-import { Switch, useToast } from '@/ui'
+import { Button, Input, Switch, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import {
   CapabilityModelPicker,
@@ -337,9 +337,9 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
             <small>请确认本地网关服务正在运行</small>
           </div>
           <div className={viewStyles.control}>
-            <button type="button" className={viewStyles.actionBtn} onClick={() => void load()}>
+            <Button type="button" size="sm" variant="secondary" onClick={() => void load()}>
               重试
-            </button>
+            </Button>
           </div>
         </div>
       ) : draft ? (
@@ -516,10 +516,10 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               <small>按列表顺序回退；一个 API 可填多个 Key（逗号分隔），失败时尝试下一个 Key</small>
             </div>
             <div className={viewStyles.control}>
-              <button type="button" className={viewStyles.actionBtn} onClick={addApi}>
+              <Button type="button" size="sm" variant="secondary" onClick={addApi}>
                 <Plus size={13} strokeWidth={1.9} aria-hidden="true" />
                 添加搜索 API
-              </button>
+              </Button>
             </div>
           </div>
           {draft.search.apis.length === 0 ? (
@@ -542,37 +542,37 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                       </small>
                     </div>
                     <div className={viewStyles.control}>
-                      <button
+                      <Button
                         type="button"
-                        className={`${viewStyles.actionBtn} ${styles.iconBtn}`}
+                        size="sm" variant="secondary" iconOnly
                         aria-label="上移搜索 API"
                         disabled={index === 0}
                         onClick={() => moveApi(index, -1)}
                       >
                         <ArrowUp size={13} strokeWidth={1.8} aria-hidden="true" />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
-                        className={`${viewStyles.actionBtn} ${styles.iconBtn}`}
+                        size="sm" variant="secondary" iconOnly
                         aria-label="下移搜索 API"
                         disabled={index === draft.search.apis.length - 1}
                         onClick={() => moveApi(index, 1)}
                       >
                         <ArrowDown size={13} strokeWidth={1.8} aria-hidden="true" />
-                      </button>
+                      </Button>
                       <Switch
                         checked={api.enabled}
                         onChange={() => updateApi(index, { enabled: !api.enabled })}
                         label={`启用 ${api.name || meta.label}`}
                       />
-                      <button
+                      <Button
                         type="button"
-                        className={`${viewStyles.actionBtn} ${viewStyles.dangerBtn} ${styles.iconBtn}`}
+                        size="sm" variant="danger-soft" iconOnly
                         aria-label="删除搜索 API"
                         onClick={() => removeApi(index)}
                       >
                         <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                   <div className={styles.apiFields}>
@@ -605,8 +605,8 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                     </div>
                     <label className={styles.field}>
                       <span className={styles.fieldLabel}>名称</span>
-                      <input
-                        className={styles.input}
+                      <Input
+                        size="sm"
                         value={api.name}
                         aria-label="搜索 API 名称"
                         placeholder={meta.defaultName}
@@ -615,8 +615,8 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                     </label>
                     <label className={`${styles.field} ${styles.fieldFull}`}>
                       <span className={styles.fieldLabel}>API 地址</span>
-                      <input
-                        className={`${styles.input} ${styles.mono}`}
+                      <Input
+                        size="sm" mono
                         value={api.baseUrl}
                         aria-label="搜索 API 地址"
                         placeholder={meta.placeholder}
@@ -626,8 +626,8 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                     </label>
                     <div className={`${styles.field} ${styles.fieldFull}`}>
                       <span className={styles.fieldLabel}>API Key</span>
-                      <input
-                        className={`${styles.input} ${styles.mono}`}
+                      <Input
+                        size="sm" mono
                         type="password"
                         value={api.newKeys}
                         aria-label={`${meta.label} API Key`}
@@ -647,22 +647,22 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                           <span>尚未保存 API Key</span>
                         )}
                         {api.apiKeyCount > 0 && !api.clearApiKeys ? (
-                          <button
+                          <Button
                             type="button"
-                            className={styles.linkBtn}
+                            variant="link" size="sm"
                             onClick={() => updateApi(index, { clearApiKeys: true, newKeys: '' })}
                           >
                             清除已保存密钥
-                          </button>
+                          </Button>
                         ) : null}
                         {api.clearApiKeys ? (
-                          <button
+                          <Button
                             type="button"
-                            className={styles.linkBtn}
+                            variant="link" size="sm"
                             onClick={() => updateApi(index, { clearApiKeys: false })}
                           >
                             撤销清除
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     </div>
@@ -751,22 +751,22 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
               </small>
             </div>
             <div className={viewStyles.control}>
-              <button
+              <Button
                 type="button"
-                className={viewStyles.actionBtn}
+                size="sm" variant="secondary"
                 disabled={!dirty || saving}
                 onClick={reset}
               >
                 撤销
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={viewStyles.actionBtn}
+                size="sm" variant="secondary"
                 disabled={!dirty || saving}
                 onClick={() => void handleSave()}
               >
                 {saving ? '保存中…' : '保存模型能力'}
-              </button>
+              </Button>
             </div>
           </div>
         </>

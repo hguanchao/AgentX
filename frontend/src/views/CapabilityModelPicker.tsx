@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import type { CapabilityModelOption, CapabilityTarget } from '@/api/client'
+import { Input, PopoverPanel } from '@/ui'
 import { lookupModelsDev } from '@/utils/modelsDev'
 import styles from './CapabilityModelPicker.module.css'
 
@@ -454,9 +455,8 @@ export function CapabilityModelPicker({
       </button>
       {open && position
         ? createPortal(
-            <div
+            <PopoverPanel
               ref={popoverRef}
-              className={styles.popover}
               style={{
                 left: position.left,
                 top: position.top,
@@ -490,7 +490,8 @@ export function CapabilityModelPicker({
             >
               <div className={styles.searchBox}>
                 <Search size={14} strokeWidth={1.8} aria-hidden="true" />
-                <input
+                <Input
+                  bare
                   ref={searchRef}
                   className={styles.searchInput}
                   value={query}
@@ -545,7 +546,7 @@ export function CapabilityModelPicker({
                   </div>
                 ) : null}
               </div>
-            </div>,
+            </PopoverPanel>,
             document.body,
           )
         : null}

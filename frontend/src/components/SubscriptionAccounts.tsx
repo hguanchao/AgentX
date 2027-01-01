@@ -26,7 +26,7 @@ import {
   type SubscriptionKind,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { Switch } from '@/ui'
+import { Button, Input, Switch } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { formatTime } from '@/utils/format'
 import styles from './SubscriptionAccounts.module.css'
@@ -280,9 +280,9 @@ export function SubscriptionAccountsPanel({
             {accounts.length > 0 ? `（已启用 ${enabledCount} 个）` : ''}
           </p>
         </div>
-        <button
+        <Button
           type="button"
-          className={styles.addBtn}
+          size="sm" variant="secondary"
           onClick={() => void handleStart()}
           disabled={starting || completing || login?.state === 'waiting'}
         >
@@ -292,7 +292,7 @@ export function SubscriptionAccountsPanel({
             <Plus size={14} aria-hidden="true" />
           )}
           {starting ? '正在发起…' : '添加账号'}
-        </button>
+        </Button>
       </div>
 
       {login?.state === 'waiting' ? (
@@ -333,7 +333,8 @@ export function SubscriptionAccountsPanel({
 
           {login.kind === 'claudeCode' ? (
             <div className={styles.codeForm}>
-              <input
+              <Input
+                size="md"
                 className={styles.input}
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
@@ -348,9 +349,9 @@ export function SubscriptionAccountsPanel({
                   }
                 }}
               />
-              <button
+              <Button
                 type="button"
-                className={styles.primaryBtn}
+                size="md" variant="primary"
                 onClick={() => void handleComplete()}
                 disabled={completing || !code.trim()}
               >
@@ -358,7 +359,7 @@ export function SubscriptionAccountsPanel({
                   <LoaderCircle size={14} className={styles.spin} aria-hidden="true" />
                 ) : null}
                 {completing ? '验证中…' : '完成登录'}
-              </button>
+              </Button>
             </div>
           ) : (
             <div className={styles.waitingRow}>
@@ -372,13 +373,13 @@ export function SubscriptionAccountsPanel({
               <Clock3 size={12} aria-hidden="true" />
               有效期至 {formatTime(login.expiresAtMs)}
             </span>
-            <button
+            <Button
               type="button"
-              className={styles.textBtn}
+              size="sm" variant="link"
               onClick={() => void handleCancelLogin()}
             >
               取消登录
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -486,9 +487,9 @@ export function SubscriptionAccountsPanel({
                 <div className={styles.accountFoot}>
                   <span className={styles.updated}>配额更新于 {quota ? formatTime(quota.fetchedAtMs) : '—'}</span>
                   <div className={styles.accountActions}>
-                    <button
+                    <Button
                       type="button"
-                      className={styles.ghostBtn}
+                      size="xs" variant="secondary"
                       onClick={() => handleRefreshQuota(account)}
                       disabled={busy || !!busyId}
                     >
@@ -498,28 +499,26 @@ export function SubscriptionAccountsPanel({
                         <RefreshCw size={13} aria-hidden="true" />
                       )}
                       刷新配额
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className={styles.ghostBtn}
+                      size="xs" variant="secondary"
                       onClick={() => void handleStart(account.id)}
                       disabled={starting || completing || login?.state === 'waiting' || !!busyId}
                     >
                       重新登录
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className={
-                        deleteArmedId === account.id
-                          ? `${styles.dangerBtn} ${styles.dangerArmed}`
-                          : styles.dangerBtn
-                      }
+                      variant="danger-soft"
+                      size="xs"
+                      data-armed={deleteArmedId === account.id || undefined}
                       onClick={() => handleDelete(account)}
                       disabled={!!busyId}
                     >
                       <Trash2 size={13} aria-hidden="true" />
                       {deleteArmedId === account.id ? '确认删除？' : '删除'}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </li>

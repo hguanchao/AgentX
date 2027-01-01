@@ -16,7 +16,7 @@ import {
 } from '@/api/client'
 import { ProviderDialog } from '@/components/ProviderDialog'
 import { Sidebar } from '@/components/Sidebar'
-import { useToast } from '@/ui'
+import { Button, Tabs, useToast } from '@/ui'
 import { VIEWS } from '@/constants/views'
 import { useThemeMode } from '@/theme/useThemeMode'
 import type { ViewId } from '@/types'
@@ -332,29 +332,22 @@ export default function App() {
           </div>
 
           {activeView === 'providers' && (providers.length > 0 || providersViewHasAny) ? (
-            <button type="button" className={styles.addBtn} onClick={openAddProvider}>
+            <Button variant="primary" size="lg" className={styles.addBtn} onClick={openAddProvider}>
               <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
               添加供应商
-            </button>
+            </Button>
           ) : null}
 
           {activeView === 'usage' ? (
-            <div className={styles.rangeSwitch} role="group" aria-label="用量时间范围">
-              {USAGE_RANGES.map((range) => {
-                const active = usageRange === range.value
-                return (
-                  <button
-                    key={range.value}
-                    type="button"
-                    className={active ? `${styles.rangeBtn} ${styles.rangeActive}` : styles.rangeBtn}
-                    aria-pressed={active}
-                    onClick={() => setUsageRange(range.value)}
-                  >
-                    {range.label}
-                  </button>
-                )
-              })}
-            </div>
+            <Tabs
+              label="用量时间范围"
+              value={usageRange}
+              onChange={setUsageRange}
+              options={USAGE_RANGES.map((range) => ({
+                value: range.value,
+                label: range.label,
+              }))}
+            />
           ) : null}
         </header>
 

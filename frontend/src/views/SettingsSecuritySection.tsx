@@ -10,7 +10,7 @@ import {
   type SecurityRule,
 } from '@/api/client'
 import { Section, Segmented } from '@/components/SettingsControls'
-import { Switch, useToast } from '@/ui'
+import { Button, Input, Switch, Textarea, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import styles from './SettingsView.module.css'
 
@@ -195,9 +195,9 @@ export function SettingsSecuritySection() {
             <small>请确认本地网关服务正在运行</small>
           </div>
           <div className={styles.control}>
-            <button type="button" className={styles.actionBtn} onClick={retryLoad}>
+            <Button type="button" size="sm" variant="secondary" onClick={retryLoad}>
               重试
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -301,11 +301,11 @@ export function SettingsSecuritySection() {
         <div className={styles.control}>
           <label className={styles.inlineField}>
             <span>文件数</span>
-            <input
+            <Input
               type="number"
               min={1}
               max={100000}
-              className={styles.numberInput}
+              mono className={styles.numberInput}
               value={securityDraft.codeMaxFiles}
               disabled={rulesDisabled}
               onChange={(event) =>
@@ -315,11 +315,11 @@ export function SettingsSecuritySection() {
           </label>
           <label className={styles.inlineField}>
             <span>体积</span>
-            <input
+            <Input
               type="number"
               min={64}
               max={512 * 1024}
-              className={styles.numberInput}
+              mono className={styles.numberInput}
               value={Math.round(securityDraft.codeMaxBytes / 1024)}
               disabled={rulesDisabled}
               onChange={(event) =>
@@ -339,8 +339,8 @@ export function SettingsSecuritySection() {
           <small>每行一个，匹配名称、项目代号或内部主机名；大小写和整词匹配按下方开关</small>
         </div>
         <div className={styles.control}>
-          <textarea
-            className={styles.securityTextarea}
+          <Textarea
+            mono className={styles.securityTextarea}
             rows={3}
             value={wordsText}
             placeholder={'Nightjar\n内部项目代号'}
@@ -378,8 +378,8 @@ export function SettingsSecuritySection() {
           <small>每行一条，格式「名称=前缀」或「名称=/正则/」，用于公司内部 Key 等</small>
         </div>
         <div className={styles.control}>
-          <textarea
-            className={styles.securityTextarea}
+          <Textarea
+            mono className={styles.securityTextarea}
             rows={3}
             value={rulesText}
             placeholder={'内部 Key=oc_sk_\n内部 Token=/ns-[0-9a-f]{12}/'}
@@ -399,8 +399,8 @@ export function SettingsSecuritySection() {
           <small>每行一个完整值，命中后原样发送；适合测试 Key 或必须让模型读取的值</small>
         </div>
         <div className={styles.control}>
-          <textarea
-            className={styles.securityTextarea}
+          <Textarea
+            mono className={styles.securityTextarea}
             rows={2}
             value={allowText}
             placeholder={'ops@acme.io\nsk-test-example'}
@@ -420,9 +420,9 @@ export function SettingsSecuritySection() {
           <small>供应商 ID 逗号分隔，适合本地或局域网模型；非本地供应商开启后请求将不会被脱敏</small>
         </div>
         <div className={styles.control}>
-          <input
+          <Input
             type="text"
-            className={styles.proxyInput}
+            mono className={styles.proxyInput}
             value={skipText}
             placeholder="ollama, lmstudio"
             spellCheck={false}
@@ -441,14 +441,14 @@ export function SettingsSecuritySection() {
           <small>保存后下个请求立即生效，无需重启；原值只在内存中，日志和用量记录只保留命中类型与次数</small>
         </div>
         <div className={styles.control}>
-          <button
+          <Button
             type="button"
-            className={styles.actionBtn}
+            size="sm" variant="secondary"
             disabled={securityControlsDisabled}
             onClick={() => void handleSaveSecurity()}
           >
             {securitySaving ? '保存中…' : '保存安全防护'}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -457,8 +457,8 @@ export function SettingsSecuritySection() {
           试一试
           <small>输入一段文本，查看发往供应商前会变成什么；预览内容不会保存</small>
         </div>
-        <textarea
-          className={styles.securityTextareaWide}
+        <Textarea
+          mono className={styles.securityTextareaWide}
           rows={3}
           value={previewText}
           placeholder="例如：OPENAI_API_KEY=sk-proj-...，邮箱 user@acme.com，手机号 13800138000"
@@ -469,14 +469,14 @@ export function SettingsSecuritySection() {
           }}
         />
         <div className={styles.securityPreviewActions}>
-          <button
+          <Button
             type="button"
-            className={styles.actionBtn}
+            size="sm" variant="secondary"
             disabled={previewBusy || !previewText.trim()}
             onClick={() => void handleSecurityPreview()}
           >
             {previewBusy ? '检测中…' : '预览结果'}
-          </button>
+          </Button>
           {previewResult ? (
             <span className={styles.previewSummary}>
               命中 {previewResult.hits.length} 类：脱敏 {previewResult.masked} · 提醒{' '}

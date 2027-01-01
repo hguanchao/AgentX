@@ -31,7 +31,7 @@ import {
   WorkBuddyLogo,
   ZCodeLogo,
 } from '@/components/BrandLogos'
-import { Select, Switch, useToast } from '@/ui'
+import { Button, Select, Switch, useToast } from '@/ui'
 import { prefersReducedMotion } from '@/utils/motion'
 import { copyText } from '@/utils/clipboard'
 import { errorText } from '@/utils/errors'
@@ -458,9 +458,9 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
             接入前自动备份原配置
           </span>
         </div>
-        <button
+        <Button
           type="button"
-          className={styles.refreshBtn}
+           variant="secondary" size="sm"
           onClick={() => void loadAgents(true)}
           disabled={loading || refreshing}
         >
@@ -471,7 +471,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
             aria-hidden="true"
           />
           {refreshing ? '检测中…' : '重新检测'}
-        </button>
+        </Button>
       </div>
 
       {!loading && models.length === 0 ? (
@@ -483,10 +483,10 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
             <strong>尚无可用模型</strong>
             <p>请先在「供应商」页添加并启用模型，或登录供应商接入插件，再接入 Agent。</p>
           </div>
-          <button type="button" className={styles.linkBtn} onClick={onGoProviders}>
+          <Button type="button"  variant="link" size="sm" onClick={onGoProviders}>
             去配置供应商
             <ArrowRight size={14} strokeWidth={1.9} aria-hidden="true" />
-          </button>
+          </Button>
         </section>
       ) : null}
 
@@ -499,9 +499,9 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
           </span>
           <strong>无法读取本机 Agent 配置</strong>
           <p>{loadError}</p>
-          <button type="button" className={styles.retryBtn} onClick={handleRetry}>
+          <Button type="button"  variant="secondary" size="md" className={styles.retryBtn} onClick={handleRetry}>
             重新检测
-          </button>
+          </Button>
         </section>
       ) : (
         <>
@@ -673,14 +673,14 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                                   <CircleAlert size={13} strokeWidth={1.8} aria-hidden="true" />
                                   暂无可用模型
                                 </span>
-                                <button
+                                <Button
                                   type="button"
-                                  className={styles.modelEmptyAction}
+                                   variant="link" size="sm"
                                   onClick={onGoProviders}
                                 >
                                   去配置供应商
                                   <ArrowRight size={13} strokeWidth={1.9} aria-hidden="true" />
-                                </button>
+                                </Button>
                               </div>
                             ) : (
                               <Select
@@ -711,9 +711,9 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                                   </p>
                                 ) : null}
                                 {agent.backupAvailable ? (
-                                  <button
+                                  <Button
                                     type="button"
-                                    className={styles.restoreBtn}
+                                     variant="secondary" size="lg" className={styles.restoreBtn}
                                     disabled={busy !== null}
                                     onClick={() => void handleRestore(agent)}
                                   >
@@ -732,7 +732,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                                       />
                                     )}
                                     {restoring ? '恢复中…' : '恢复原配置'}
-                                  </button>
+                                  </Button>
                                 ) : null}
                               </div>
                             ) : null}

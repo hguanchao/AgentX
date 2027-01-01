@@ -2,7 +2,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { GripVertical, Plug } from 'lucide-react'
 import type { PluginProviderInfo } from '@/api/client'
 import { PluginIcon } from '@/components/PluginIcon'
-import { Switch } from '@/ui'
+import { Button, Switch } from '@/ui'
 import { pluginSpecPackage } from '@/utils/pluginIcons'
 import { providerAccountTitle, providerSignInExpired } from '@/utils/pluginProvider'
 import styles from './ProviderCard.module.css'
@@ -202,14 +202,14 @@ export function PluginProviderCard({
       </div>
 
       <div className={styles.actions} onClick={(event) => event.stopPropagation()}>
-        <button
-          type="button"
-          className={styles.editBtn}
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onManage}
           aria-label={`管理 ${provider.name} 的账号`}
         >
           管理账号
-        </button>
+        </Button>
         <div className={styles.toggleWrap}>
           <Switch
             checked={provider.enabled}

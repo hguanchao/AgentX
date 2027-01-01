@@ -256,30 +256,6 @@
   align-items: center;
 }
 
-.editBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-small);
-  color: var(--ax-text-color-regular);
-  font-size: var(--ax-font-size-extra-small);
-  font-weight: 500;
-  white-space: nowrap;
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
-}
-
-.editBtn:hover {
-  border-color: var(--ax-border-color);
-  background: var(--ax-fill-color-light);
-  color: var(--ax-text-color-primary);
-}
-
 @media (max-width: 1280px) {
   .metaDetail {
     display: none;

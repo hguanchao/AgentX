@@ -19,6 +19,7 @@ import {
   type SubscriptionKind,
 } from '@/api/client'
 import { ClaudeLogo, CodexLogo } from '@/components/BrandLogos'
+import { Button, Input } from '@/ui'
 import { CopyButton } from '@/components/CopyButton'
 import { SubscriptionAccountsPanel } from '@/components/SubscriptionAccounts'
 import { errorText } from '@/utils/errors'
@@ -229,13 +230,13 @@ export function SubscriptionAccountsSection({
               <p className={styles.loginSub}>{activePreset.loginHelp}</p>
             </div>
           </div>
-          <button
+          <Button
             type="button"
-            className={styles.cancelBtn}
+            size="xs" variant="ghost"
             onClick={() => void handleCancel()}
           >
             取消
-          </button>
+          </Button>
         </div>
 
         {session.verificationUrl ? (
@@ -258,8 +259,8 @@ export function SubscriptionAccountsSection({
 
         {activeKind === 'claudeCode' ? (
           <div className={styles.codeRow}>
-            <input
-              className={styles.codeInput}
+            <Input
+              size="md" className={styles.codeInput}
               value={code}
               onChange={(event) => setCode(event.target.value)}
               placeholder="粘贴授权码（code#state 或完整回调地址）"
@@ -273,9 +274,9 @@ export function SubscriptionAccountsSection({
                 }
               }}
             />
-            <button
+            <Button
               type="button"
-              className={styles.completeBtn}
+              size="lg" variant="primary"
               onClick={() => void handleComplete()}
               disabled={completing || !code.trim()}
             >
@@ -283,7 +284,7 @@ export function SubscriptionAccountsSection({
                 <LoaderCircle size={14} className={styles.spin} aria-hidden="true" />
               ) : null}
               {completing ? '验证中…' : '完成登录'}
-            </button>
+            </Button>
           </div>
         ) : (
           <div className={styles.deviceRow}>
@@ -324,9 +325,9 @@ export function SubscriptionAccountsSection({
       <div className={styles.loginErrorBox} role="alert">
         <AlertTriangle size={14} aria-hidden="true" />
         <span>{error}</span>
-        <button
+        <Button
           type="button"
-          className={styles.cancelBtn}
+          size="xs" variant="ghost"
           onClick={() => {
             setActiveKind(null)
             setSession(null)
@@ -334,7 +335,7 @@ export function SubscriptionAccountsSection({
           }}
         >
           关闭
-        </button>
+        </Button>
       </div>
     ) : null
 
@@ -405,9 +406,10 @@ export function SubscriptionAccountsSection({
                 {active ? null : <span className={styles.choiceMeta}>{meta}</span>}
               </div>
               {active ? null : (
-                <button
+                <Button
                   type="button"
                   className={styles.loginBtn}
+                  size="md" variant="soft"
                   onClick={() => void handleStart(kind)}
                   disabled={startingKind !== null || completing || waiting}
                   aria-label={`使用 ${preset.label} 进行 OAuth 登录`}
@@ -418,7 +420,7 @@ export function SubscriptionAccountsSection({
                     <LogIn size={14} aria-hidden="true" />
                   )}
                   {starting ? '准备中…' : 'OAuth 登录'}
-                </button>
+                </Button>
               )}
               {active ? (
                 <>

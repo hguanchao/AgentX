@@ -13,7 +13,7 @@ import { PluginProviderCard } from '@/components/PluginProviderCard'
 import { PluginProvidersSection } from '@/components/PluginProvidersSection'
 import { ProviderCard } from '@/components/ProviderCard'
 import { SubscriptionAccountsSection } from '@/components/SubscriptionAccountsSection'
-import { useToast } from '@/ui'
+import { Button, Input, Tabs, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { providerIconValue } from '@/utils/pluginIcons'
 import styles from './ProvidersView.module.css'
@@ -344,60 +344,56 @@ export function ProvidersView({
             <strong>还没有配置供应商</strong>
             <span>添加自定义 API 供应商，或在下方登录 WorkBuddy、QwenWork 等订阅账号。</span>
           </div>
-          <button type="button" className={styles.emptyAdd} onClick={onAdd}>
+          <Button type="button"  variant="secondary" size="md" onClick={onAdd}>
             <Plus size={14} strokeWidth={2} aria-hidden="true" />
             添加供应商
-          </button>
+          </Button>
         </div>
       ) : (
         <>
           <div className={styles.toolbar}>
-            <div className={styles.filters} role="tablist" aria-label="按状态筛选">
-              {FILTERS.map((filter) => {
-                const active = status === filter.value
-                return (
-                  <button
-                    key={filter.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className={
-                      active ? `${styles.filterBtn} ${styles.filterActive}` : styles.filterBtn
-                    }
-                    onClick={() => setStatus(filter.value)}
-                  >
+            <Tabs
+              variant="tabs"
+              label="按状态筛选"
+              value={status}
+              onChange={setStatus}
+              options={FILTERS.map((filter) => ({
+                value: filter.value,
+                label: (
+                  <>
                     {filter.label}
                     <span className={styles.filterCount}>{counts[filter.value]}</span>
-                  </button>
-                )
-              })}
-            </div>
+                  </>
+                ),
+              }))}
+            />
 
             <div className={styles.toolbarRight}>
               <div className={styles.summary}>
                 共 {totalProviders} 个供应商 · {totalModels} 个模型
               </div>
-              <div className={styles.searchWrap}>
-                <Search size={15} className={styles.searchIcon} aria-hidden="true" />
-                <input
-                  className={styles.search}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索名称、地址或模型"
-                  aria-label="搜索供应商"
-                  spellCheck={false}
-                />
-                {query ? (
-                  <button
-                    type="button"
-                    className={styles.clearSearch}
-                    onClick={() => setQuery('')}
-                    aria-label="清空搜索"
-                  >
-                    <X size={13} strokeWidth={2} aria-hidden="true" />
-                  </button>
-                ) : null}
-              </div>
+              <Input
+                size="md"
+                wrapperClassName={styles.searchWrap}
+                prefix={<Search size={15} aria-hidden="true" />}
+                suffix={
+                  query ? (
+                    <button
+                      type="button"
+                      className={styles.clearSearch}
+                      onClick={() => setQuery('')}
+                      aria-label="清空搜索"
+                    >
+                      <X size={13} strokeWidth={2} aria-hidden="true" />
+                    </button>
+                  ) : undefined
+                }
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="搜索名称、地址或模型"
+                aria-label="搜索供应商"
+                spellCheck={false}
+              />
             </div>
           </div>
 
@@ -405,9 +401,9 @@ export function ProvidersView({
             <div className={styles.noMatch}>
               <p className={styles.noMatchTitle}>没有匹配的供应商</p>
               <span className={styles.noMatchHint}>试试调整搜索关键词或筛选条件。</span>
-              <button type="button" className={styles.noMatchBtn} onClick={clearFilters}>
+              <Button type="button"  variant="secondary" size="sm" className={styles.noMatchBtn} onClick={clearFilters}>
                 清除筛选
-              </button>
+              </Button>
             </div>
           ) : (
             <div className={styles.listPanel}>

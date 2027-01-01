@@ -15,6 +15,7 @@ import {
   type SessionsPayload,
 } from '@/api/client'
 import { ClaudeLogo, CodexLogo, QoderLogo } from '@/components/BrandLogos'
+import { Button, Input } from '@/ui'
 import { formatInteger } from '@/utils/usage'
 import styles from './SessionsView.module.css'
 
@@ -343,30 +344,32 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
         </div>
 
         <div className={styles.toolbarRight}>
-          <label className={styles.search}>
-            <Search size={15} strokeWidth={1.8} aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索会话"
-              aria-label="搜索会话"
-              spellCheck={false}
-            />
-            {query ? (
-              <button
-                type="button"
-                className={styles.clearSearch}
-                aria-label="清空搜索"
-                onClick={() => setQuery('')}
-              >
-                <X size={13} strokeWidth={1.9} aria-hidden="true" />
-              </button>
-            ) : null}
-          </label>
-          <button
+          <Input
+            type="search"
+            size="md"
+            wrapperClassName={styles.search}
+            prefix={<Search size={15} strokeWidth={1.8} aria-hidden="true" />}
+            suffix={
+              query ? (
+                <button
+                  type="button"
+                  className={styles.clearSearch}
+                  aria-label="清空搜索"
+                  onClick={() => setQuery('')}
+                >
+                  <X size={13} strokeWidth={1.9} aria-hidden="true" />
+                </button>
+              ) : undefined
+            }
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索会话"
+            aria-label="搜索会话"
+            spellCheck={false}
+          />
+          <Button
             type="button"
-            className={styles.refreshBtn}
+             variant="secondary" size="lg" iconOnly
             aria-label="刷新会话"
             title="刷新会话"
             disabled={loading || refreshing}
@@ -378,7 +381,7 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
               aria-hidden="true"
               className={refreshing ? styles.spinning : undefined}
             />
-          </button>
+          </Button>
         </div>
       </section>
 
@@ -389,9 +392,9 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
           </div>
           <strong>读取本机会话失败</strong>
           <p>{error}</p>
-          <button type="button" className={styles.primaryBtn} onClick={() => void load('initial')}>
+          <Button type="button"  variant="primary" size="md" onClick={() => void load('initial')}>
             重试
-          </button>
+          </Button>
         </section>
       ) : null}
 
@@ -428,17 +431,17 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
             只读取本机已有的会话文件，不会上传或修改对话内容。
           </p>
           <div className={styles.messageActions}>
-            <button
+            <Button
               type="button"
-              className={styles.primaryBtn}
+               variant="primary" size="md"
               onClick={() => void load('refresh')}
             >
               重新检测
-            </button>
+            </Button>
             {onGoAgents ? (
-              <button type="button" className={styles.secondaryBtn} onClick={onGoAgents}>
+              <Button type="button"  variant="secondary" size="md" onClick={onGoAgents}>
                 前往智能体
-              </button>
+              </Button>
             ) : null}
           </div>
         </section>
@@ -452,16 +455,16 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
           <strong>没有匹配的会话</strong>
           <p>尝试更换关键词，或切换到其他 Agent 分组。</p>
           <div className={styles.messageActions}>
-            <button
+            <Button
               type="button"
-              className={styles.secondaryBtn}
+               variant="secondary" size="md"
               onClick={() => {
                 setQuery('')
                 changeAgentFilter('all')
               }}
             >
               清除筛选
-            </button>
+            </Button>
           </div>
         </section>
       ) : null}
@@ -647,13 +650,13 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
                           {detail?.status === 'error' ? (
                             <div className={styles.detailError} role="alert">
                               <span>读取会话内容失败：{detail.message}</span>
-                              <button
+                              <Button
                                 type="button"
-                                className={styles.retryBtn}
+                                 variant="danger-soft" size="sm"
                                 onClick={() => void loadDetail(session)}
                               >
                                 重试
-                              </button>
+                              </Button>
                             </div>
                           ) : null}
 

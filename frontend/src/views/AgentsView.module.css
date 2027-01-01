@@ -73,36 +73,8 @@
   color: var(--ax-color-success);
 }
 
-.refreshBtn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-small);
-  background: var(--ax-bg-color);
-  color: var(--ax-text-color-regular);
-  font-size: var(--ax-font-size-extra-small);
-  font-weight: 500;
-  white-space: nowrap;
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
-}
 
-.refreshBtn:hover:not(:disabled) {
-  border-color: var(--ax-border-color);
-  background: var(--ax-fill-color-light);
-  color: var(--ax-text-color-primary);
-}
 
-.refreshBtn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 
 .noModelBar {
   display: flex;
@@ -140,24 +112,7 @@
   line-height: 1.5;
 }
 
-.linkBtn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: var(--ax-border-radius-small);
-  color: var(--ax-color-primary);
-  font-size: var(--ax-font-size-extra-small);
-  font-weight: 600;
-  white-space: nowrap;
-  transition: background 0.16s ease;
-}
 
-.linkBtn:hover {
-  background: var(--ax-fill-color-light);
-}
 
 .agentGrid {
   display: grid;
@@ -650,24 +605,7 @@
   color: var(--ax-color-warning);
 }
 
-.modelEmptyAction {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: var(--ax-border-radius-extra-small);
-  color: var(--ax-color-primary);
-  font-size: var(--ax-font-size-extra-small);
-  font-weight: 600;
-  white-space: nowrap;
-  transition: background 0.16s ease;
-}
 
-.modelEmptyAction:hover {
-  background: var(--ax-fill-color-light);
-}
 
 .controlsFooter {
   display: flex;
@@ -691,37 +629,8 @@
   color: var(--ax-color-success);
 }
 
-.restoreBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-base);
-  background: var(--ax-bg-color-soft);
-  color: var(--ax-text-color-regular);
-  font-size: var(--ax-font-size-small);
-  font-weight: 500;
-  white-space: nowrap;
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
-}
 
-.restoreBtn:hover:not(:disabled) {
-  border-color: var(--ax-border-color);
-  background: var(--ax-fill-color-light);
-  color: var(--ax-text-color-primary);
-}
 
-.restoreBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 
 .spin {
   animation: spin 0.8s linear infinite;
@@ -1012,22 +921,7 @@
   line-height: 1.65;
 }
 
-.retryBtn {
-  height: 34px;
-  margin-top: 6px;
-  padding: 0 14px;
-  border: 1px solid var(--ax-border-color);
-  border-radius: var(--ax-border-radius-base);
-  background: var(--ax-bg-color-soft);
-  color: var(--ax-text-color-primary);
-  font-size: var(--ax-font-size-extra-small);
-  font-weight: 500;
-  transition: background 0.16s ease;
-}
 
-.retryBtn:hover {
-  background: var(--ax-fill-color-light);
-}
 
 @keyframes spin {
   to {
@@ -1159,4 +1053,12 @@
   :root:not([data-reduce-motion='off']) .cardBody {
     transition: none;
   }
+}
+
+.retryBtn {
+  margin-top: 6px;
+}
+
+.restoreBtn {
+  width: 100%;
 }

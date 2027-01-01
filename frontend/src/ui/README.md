@@ -8,8 +8,8 @@
 2. **所有设计变量统一使用 `--ax-` 前缀**（参考 Element Plus 的 `--el-*` 命名体系），禁止再新增短名变量（如 `--bg`、`--acc`、`--txt`）。
 3. **颜色、字号、圆角、阴影、层级、动效一律读 token**，禁止在业务 CSS 中硬编码 `font-size: 12px`、`border-radius: 8px` 等数值；新增取值先补 token。
 4. **弹窗只用 `Dialog` 家族**：`Dialog` 负责遮罩、面板、圆角、阴影、动效、嵌套层级与关闭行为；业务不再写 `backdrop` / `modal` / `close`。
-5. **下拉只用 `Select`**，开关只用 `Switch`，分段/Tab 只用 `Tabs`，按钮用 `Button`，提示用 `Tooltip` / `useToast`。
-6. **业务 CSS Module 只负责内容布局**（列表、表单栅格、卡片内部），不得复刻组件外壳样式。
+5. **交互控件只用 `@/ui`**：下拉 `Select`、开关 `Switch`、分段/Tab `Tabs`、文本输入 `Input`、文本域 `Textarea`、动作按钮 `Button`、右键菜单 `ContextMenu` / `MenuItem` / `MenuSeparator`、浮层外框 `PopoverPanel`、提示 `Tooltip` / `useToast`。原生 `<input>` 仅允许 checkbox / radio / file 类型。
+6. **业务 CSS Module 只负责内容布局**（列表、表单栅格、卡片内部、复合控件布局），不得复刻组件外壳样式；选择芯片、列表选择项、导航项等复合控件保留业务实现，但内部不再重复定义输入框/按钮外壳。
 
 以上第 1、3 条以及旧变量名由 `scripts/check-ui-conventions.mjs` 在 `pnpm build` 前强制校验。
 
@@ -42,6 +42,23 @@
 - 结构固定为 `Dialog > DialogHeader? + DialogBody + DialogFooter?`；头部统一为「图标 + 标题 + 副标题 + 右侧操作 + 关闭」。
 - 只有内容布局差异才允许给 `Dialog` / `DialogBody` 传 `className`（如滚动列表间距），不得改边框、圆角、底色、阴影。
 - 确认框统一使用 `ConfirmDialog`，不要在业务里手写确认弹窗。
+
+## 按钮约定（`Button`）
+
+- `variant`：`primary`（主操作）、`secondary`（常规描边）、`soft`（主色浅底强调）、`ghost`（无边框图标/次要操作）、`danger`（危险实心）、`danger-soft`（危险描边）、`danger-ghost`（无边框危险图标）、`link`（文字链接）。
+- `size`：`xs 28px` / `sm 30px` / `md 34px` / `lg 36px`；`iconOnly` 用于正方形图标按钮。
+- 页面级按钮只允许通过 `className` 补布局（宽度、外边距），不得重写颜色、边框、圆角、字号。
+
+## 输入约定（`Input` / `Textarea`）
+
+- `Input`：`size` 为 `sm 32px` / `md 36px`；`mono` 使用等宽字体；`invalid` 显示危险态；`prefix` / `suffix` 插槽用于搜索图标、清除按钮、单位等；`bare` 仅用于嵌入复合控件（由外层容器负责边框与焦点样式）。
+- `Textarea`：`mono`、`invalid` 与 `Input` 一致，`rows` 控制高度，宽度通过 `className` 控制。
+- 搜索框统一用 `Input` 的 `prefix={<Search />}` + `suffix` 清除按钮实现，不再手写 `searchWrap` 结构。
+
+## 浮层约定（`ContextMenu` / `PopoverPanel`）
+
+- 右键菜单使用 `ContextMenu` + `MenuItem` + `MenuSeparator`，定位、视口收拢、点击外部关闭、Esc 关闭与层级由组件负责。
+- 选择器/弹出面板使用 `PopoverPanel` 提供统一浮层外框（背景、边框、圆角、阴影、动效、层级），内部列表与搜索布局由业务实现。
 
 ## 新增组件的流程
 

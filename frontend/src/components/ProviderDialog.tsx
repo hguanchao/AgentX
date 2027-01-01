@@ -59,7 +59,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogIcon,
+  Input,
   Switch,
+  Textarea,
   Tooltip,
   useToast,
 } from '@/ui'
@@ -1250,11 +1252,11 @@ export function ProviderDialog({
                     <label className={styles.label} htmlFor="nameInput">
                       名称
                     </label>
-                    <input
+                    <Input
                       ref={nameInputRef}
                       id="nameInput"
-                      className={styles.input}
-                      data-invalid={invalidField === 'name'}
+                      size="md"
+                      invalid={invalidField === 'name'}
                       value={name}
                       onChange={(event) => {
                         const nextName = event.target.value
@@ -1279,11 +1281,11 @@ export function ProviderDialog({
                         label="ID 说明"
                       />
                     </div>
-                    <input
+                    <Input
                       ref={idInputRef}
                       id="providerIdInput"
-                      className={styles.input}
-                      data-invalid={invalidField === 'id' || idConflict}
+                      size="md"
+                      invalid={invalidField === 'id' || idConflict}
                       value={providerId}
                       onChange={(event) => {
                         const nextId = event.target.value
@@ -1362,7 +1364,9 @@ export function ProviderDialog({
                         <path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2" />
                         <path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2" />
                       </svg>
-                      <input
+                      <Input
+                        bare
+                        mono
                         ref={urlInputRef}
                         id="baseUrlInput"
                         className={styles.endpointUrlInput}
@@ -1394,10 +1398,10 @@ export function ProviderDialog({
                         aria-label={`${PROTOCOL_LABELS[protocol]} Base URL`}
                       />
                       {!isSubscription ? (
-                        <button
+                        <Button
                           type="button"
                           id="detectBtn"
-                          className={styles.endpointDetect}
+                           variant="link" size="xs"
                           onClick={() => void handleDetectProtocol()}
                           disabled={detecting || fetching || testing}
                         >
@@ -1407,7 +1411,7 @@ export function ProviderDialog({
                             <Radar size={12} aria-hidden="true" />
                           )}
                           {detecting ? '检测中…' : '检测协议'}
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   </div>
@@ -1432,15 +1436,15 @@ export function ProviderDialog({
                         <KeyRound size={14} className={styles.keyIcon} aria-hidden="true" />
                         <code className={styles.keyValue}>{preview}</code>
                         <div className={styles.keyActions}>
-                          <button
+                          <Button
                             type="button"
-                            className={styles.iconBtn}
+                             variant="ghost" size="xs" iconOnly
                             onClick={() => removeSavedKey(index)}
                             aria-label={`移除已保存密钥 ${index + 1}`}
                             title="移除密钥"
                           >
                             <X size={14} strokeWidth={1.8} aria-hidden="true" />
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ))}
@@ -1452,9 +1456,9 @@ export function ProviderDialog({
                         </code>
                         <span className={styles.keyBadge}>待保存</span>
                         <div className={styles.keyActions}>
-                          <button
+                          <Button
                             type="button"
-                            className={styles.iconBtn}
+                             variant="ghost" size="xs" iconOnly
                             onClick={() => toggleDraftKey(item.key)}
                             aria-label={item.revealed ? '隐藏密钥' : '显示密钥'}
                             title={item.revealed ? '隐藏密钥' : '显示密钥'}
@@ -1464,86 +1468,91 @@ export function ProviderDialog({
                             ) : (
                               <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
                             )}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
-                            className={styles.iconBtn}
+                             variant="ghost" size="xs" iconOnly
                             onClick={() => void handleCopyDraftKey(item.value)}
                             aria-label="复制密钥"
                             title="复制密钥"
                           >
                             <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
-                            className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                             variant="danger-ghost" size="xs" iconOnly
                             onClick={() => removeDraftKey(item.key)}
                             aria-label="移除密钥"
                             title="移除密钥"
                           >
                             <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ))}
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="md"
                     className={styles.keyAddTrigger}
                     hidden={addKeyOpen}
                     onClick={openKeyInput}
                   >
                     <Plus size={14} strokeWidth={1.9} aria-hidden="true" />
                     添加密钥
-                  </button>
+                  </Button>
                   <div className={styles.keyAddRow} hidden={!addKeyOpen}>
-                    <div className={styles.keyAddInput}>
-                      <KeyRound size={14} className={styles.keyIcon} aria-hidden="true" />
-                      <input
-                        ref={keyInputRef}
-                        type={newKeyVisible ? 'text' : 'password'}
-                        value={newKeyValue}
-                        onChange={(event) => setNewKeyValue(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault()
-                            addKeysFromInput()
-                          }
-                        }}
-                        placeholder="输入新的 API Key"
-                        autoComplete="off"
-                        spellCheck={false}
-                      />
-                      <button
-                        type="button"
-                        className={styles.iconBtn}
-                        onClick={() => setNewKeyVisible((value) => !value)}
-                        aria-label={newKeyVisible ? '隐藏密钥' : '显示密钥'}
-                        title={newKeyVisible ? '隐藏密钥' : '显示密钥'}
-                      >
-                        {newKeyVisible ? (
-                          <EyeOff size={14} strokeWidth={1.8} aria-hidden="true" />
-                        ) : (
-                          <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      className={`${styles.btn} ${styles.btnSubtle} ${styles.btnSmall}`}
+                    <Input
+                      mono
+                      ref={keyInputRef}
+                      wrapperClassName={styles.keyAddInput}
+                      prefix={<KeyRound size={14} className={styles.keyIcon} aria-hidden="true" />}
+                      suffix={
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          onClick={() => setNewKeyVisible((value) => !value)}
+                          aria-label={newKeyVisible ? '隐藏密钥' : '显示密钥'}
+                          title={newKeyVisible ? '隐藏密钥' : '显示密钥'}
+                        >
+                          {newKeyVisible ? (
+                            <EyeOff size={14} strokeWidth={1.8} aria-hidden="true" />
+                          ) : (
+                            <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
+                          )}
+                        </Button>
+                      }
+                      type={newKeyVisible ? 'text' : 'password'}
+                      value={newKeyValue}
+                      onChange={(event) => setNewKeyValue(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          addKeysFromInput()
+                        }
+                      }}
+                      placeholder="输入新的 API Key"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={addKeysFromInput}
                     >
                       添加
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.iconBtn}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
                       onClick={closeKeyInput}
                       aria-label="收起输入框"
                       title="收起"
                     >
                       <X size={14} strokeWidth={1.8} aria-hidden="true" />
-                    </button>
+                    </Button>
                   </div>
                 </section>
               ) : null}
@@ -1560,9 +1569,9 @@ export function ProviderDialog({
                   </div>
                   {!isSubscription ? (
                     <div className={styles.sectionActions}>
-                      <button
+                      <Button
                         type="button"
-                        className={`${styles.btn} ${styles.btnChip}`}
+                         variant="secondary" size="sm"
                         onClick={() => void handleFetchModels()}
                         disabled={fetching || testing || detecting}
                       >
@@ -1572,10 +1581,10 @@ export function ProviderDialog({
                           <RefreshCw size={13} aria-hidden="true" />
                         )}
                         {fetching ? '获取中…' : '获取模型'}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
-                        className={`${styles.btn} ${styles.btnChip}`}
+                         variant="secondary" size="sm"
                         onClick={() => void runModelTests(selectedModels, false)}
                         disabled={fetching || detecting || allSelectedTesting}
                       >
@@ -1585,7 +1594,7 @@ export function ProviderDialog({
                           <Activity size={13} aria-hidden="true" />
                         )}
                         {allSelectedTesting ? '测试中…' : '测试模型'}
-                      </button>
+                      </Button>
                     </div>
                   ) : null}
                 </div>
@@ -1597,26 +1606,27 @@ export function ProviderDialog({
                       <span>已选 {selectedModels.length} 个</span>
                     </div>
                     <div className={styles.modelTools}>
-                      <div className={styles.miniSearch}>
-                        <Search size={12} aria-hidden="true" />
-                        <input
-                          value={modelFilter}
-                          onChange={(event) => setModelFilter(event.target.value)}
-                          placeholder="筛选模型"
-                          aria-label="筛选模型"
-                          spellCheck={false}
-                        />
-                      </div>
-                      <button
+                      <Input
+                        size="sm"
+                        mono
+                        wrapperClassName={styles.miniSearch}
+                        prefix={<Search size={12} aria-hidden="true" />}
+                        value={modelFilter}
+                        onChange={(event) => setModelFilter(event.target.value)}
+                        placeholder="筛选模型"
+                        aria-label="筛选模型"
+                        spellCheck={false}
+                      />
+                      <Button
                         type="button"
-                        className={styles.textAction}
+                         variant="link" size="sm"
                         onClick={selectAllModels}
                       >
                         全选
-                      </button>
-                      <button type="button" className={styles.textAction} onClick={clearModels}>
+                      </Button>
+                      <Button type="button"  variant="link" size="sm" onClick={clearModels}>
                         清空
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -1717,29 +1727,26 @@ export function ProviderDialog({
                   )}
 
                   <div className={styles.modelAddRow}>
-                    <div className={styles.modelAddInput}>
-                      <Plus size={14} aria-hidden="true" />
-                      <input
-                        value={manualModel}
-                        onChange={(event) => setManualModel(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault()
-                            addManualModel()
-                          }
-                        }}
-                        placeholder="手动添加模型 ID，回车确认"
-                        autoComplete="off"
-                        spellCheck={false}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      className={`${styles.btn} ${styles.btnSubtle} ${styles.btnSmall}`}
-                      onClick={addManualModel}
-                    >
+                    <Input
+                      mono
+                      size="sm"
+                      wrapperClassName={styles.modelAddInput}
+                      prefix={<Plus size={14} aria-hidden="true" />}
+                      value={manualModel}
+                      onChange={(event) => setManualModel(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          addManualModel()
+                        }
+                      }}
+                      placeholder="手动添加模型 ID，回车确认"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <Button variant="secondary" size="sm" onClick={addManualModel}>
                       添加
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </section>
@@ -1815,9 +1822,9 @@ export function ProviderDialog({
                     <div className={styles.advancedBlock}>
                       <div className={styles.blockHead}>
                         <span className={styles.blockTitle}>自定义请求头</span>
-                        <button
+                        <Button
                           type="button"
-                          className={styles.textAction}
+                           variant="link" size="sm"
                           onClick={() =>
                             setHeadersRows((rows) => [
                               ...rows,
@@ -1827,7 +1834,7 @@ export function ProviderDialog({
                         >
                           <Plus size={12} aria-hidden="true" />
                           添加请求头
-                        </button>
+                        </Button>
                       </div>
                       {headersRows.length === 0 ? (
                         <div className={styles.emptyRow}>暂未配置自定义请求头</div>
@@ -1835,8 +1842,9 @@ export function ProviderDialog({
                         <div className={styles.headerRows}>
                           {headersRows.map((row) => (
                             <div key={row.key} className={styles.editRow}>
-                              <input
-                                className={`${styles.input} ${styles.inputSmall}`}
+                              <Input
+                                size="sm"
+                                className={styles.editInput}
                                 value={row.name}
                                 onChange={(event) =>
                                   updateHeaderRow(row.key, { name: event.target.value })
@@ -1845,8 +1853,9 @@ export function ProviderDialog({
                                 aria-label="请求头名称"
                                 spellCheck={false}
                               />
-                              <input
-                                className={`${styles.input} ${styles.inputSmall}`}
+                              <Input
+                                size="sm"
+                                className={styles.editInput}
                                 value={row.value}
                                 onChange={(event) =>
                                   updateHeaderRow(row.key, { value: event.target.value })
@@ -1855,9 +1864,10 @@ export function ProviderDialog({
                                 aria-label="请求头值"
                                 spellCheck={false}
                               />
-                              <button
-                                type="button"
-                                className={styles.iconBtn}
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                iconOnly
                                 onClick={() =>
                                   setHeadersRows((rows) =>
                                     rows.filter((item) => item.key !== row.key),
@@ -1866,7 +1876,7 @@ export function ProviderDialog({
                                 aria-label="删除请求头"
                               >
                                 <X size={14} strokeWidth={1.8} aria-hidden="true" />
-                              </button>
+                              </Button>
                             </div>
                           ))}
                         </div>
@@ -1876,8 +1886,8 @@ export function ProviderDialog({
                       <div className={styles.blockHead}>
                         <span className={styles.blockTitle}>额外请求体</span>
                       </div>
-                      <textarea
-                        className={styles.textarea}
+                      <Textarea
+                        mono
                         value={extraBodyText}
                         onChange={(event) => setExtraBodyText(event.target.value)}
                         placeholder={'{\n  "service_tier": "flex"\n}'}
@@ -1894,16 +1904,16 @@ export function ProviderDialog({
             <DialogFooter>
               <div className={styles.footLeft}>
                 {provider ? (
-                  <button
+                  <Button
                     type="button"
-                    className={styles.deleteBtn}
+                     variant="danger-soft" size="sm"
                     data-armed={deleteArmed}
                     onClick={() => void handleDelete()}
                     disabled={submitting || deleting}
                   >
                     <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
                     {deleting ? '删除中…' : deleteArmed ? '确认删除？' : '删除供应商'}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               <div className={styles.footRight}>
@@ -2052,39 +2062,37 @@ export function ProviderDialog({
                       <div className={styles.msGrid2}>
                         <label className={styles.msField}>
                           <span className={styles.msFieldLabel}>上下文窗口</span>
-                          <span className={styles.msInputWrap}>
-                            <input
-                              id="msContextInput"
-                              value={activeConfig.contextWindow}
-                              onChange={(event) =>
-                                updateConfigNumber(
-                                  modelSettingsId,
-                                  'contextWindow',
-                                  event.target.value,
-                                )
-                              }
-                              inputMode="numeric"
-                              placeholder="如 128000"
-                              autoComplete="off"
-                            />
-                            <span className={styles.msUnit}>tokens</span>
-                          </span>
+                          <Input
+                            mono
+                            id="msContextInput"
+                            value={activeConfig.contextWindow}
+                            onChange={(event) =>
+                              updateConfigNumber(
+                                modelSettingsId,
+                                'contextWindow',
+                                event.target.value,
+                              )
+                            }
+                            inputMode="numeric"
+                            placeholder="如 128000"
+                            autoComplete="off"
+                            suffix={<span className={styles.msUnit}>tokens</span>}
+                          />
                         </label>
                         <label className={styles.msField}>
                           <span className={styles.msFieldLabel}>最大输出</span>
-                          <span className={styles.msInputWrap}>
-                            <input
-                              id="msMaxOutputInput"
-                              value={activeConfig.maxOutput}
-                              onChange={(event) =>
-                                updateConfigNumber(modelSettingsId, 'maxOutput', event.target.value)
-                              }
-                              inputMode="numeric"
-                              placeholder="如 8192"
-                              autoComplete="off"
-                            />
-                            <span className={styles.msUnit}>tokens</span>
-                          </span>
+                          <Input
+                            mono
+                            id="msMaxOutputInput"
+                            value={activeConfig.maxOutput}
+                            onChange={(event) =>
+                              updateConfigNumber(modelSettingsId, 'maxOutput', event.target.value)
+                            }
+                            inputMode="numeric"
+                            placeholder="如 8192"
+                            autoComplete="off"
+                            suffix={<span className={styles.msUnit}>tokens</span>}
+                          />
                         </label>
                       </div>
                     </section>
@@ -2099,41 +2107,37 @@ export function ProviderDialog({
                       <div className={styles.msGrid2}>
                         <label className={styles.msField}>
                           <span className={styles.msFieldLabel}>输入价格</span>
-                          <span className={styles.msInputWrap}>
-                            <span className={styles.msPrefix}>$</span>
-                            <input
-                              id="msPriceInput"
-                              value={activeConfig.priceInput}
-                              onChange={(event) =>
-                                updateConfigNumber(modelSettingsId, 'priceInput', event.target.value)
-                              }
-                              inputMode="decimal"
-                              placeholder="0.00"
-                              autoComplete="off"
-                            />
-                            <span className={styles.msUnit}>/ 1M</span>
-                          </span>
+                          <Input
+                            id="msPriceInput"
+                            value={activeConfig.priceInput}
+                            onChange={(event) =>
+                              updateConfigNumber(modelSettingsId, 'priceInput', event.target.value)
+                            }
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            autoComplete="off"
+                            prefix={<span className={styles.msPrefix}>$</span>}
+                            suffix={<span className={styles.msUnit}>/ 1M</span>}
+                          />
                         </label>
                         <label className={styles.msField}>
                           <span className={styles.msFieldLabel}>输出价格</span>
-                          <span className={styles.msInputWrap}>
-                            <span className={styles.msPrefix}>$</span>
-                            <input
-                              id="msPriceOutputInput"
-                              value={activeConfig.priceOutput}
-                              onChange={(event) =>
-                                updateConfigNumber(
-                                  modelSettingsId,
-                                  'priceOutput',
-                                  event.target.value,
-                                )
-                              }
-                              inputMode="decimal"
-                              placeholder="0.00"
-                              autoComplete="off"
-                            />
-                            <span className={styles.msUnit}>/ 1M</span>
-                          </span>
+                          <Input
+                            id="msPriceOutputInput"
+                            value={activeConfig.priceOutput}
+                            onChange={(event) =>
+                              updateConfigNumber(
+                                modelSettingsId,
+                                'priceOutput',
+                                event.target.value,
+                              )
+                            }
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            autoComplete="off"
+                            prefix={<span className={styles.msPrefix}>$</span>}
+                            suffix={<span className={styles.msUnit}>/ 1M</span>}
+                          />
                         </label>
                       </div>
                     </section>
@@ -2201,15 +2205,15 @@ export function ProviderDialog({
                             label="模型映射说明"
                           />
                         </div>
-                        <button
+                        <Button
                           type="button"
                           id="msAddMappingBtn"
-                          className={styles.textAction}
+                           variant="link" size="sm"
                           onClick={addMapping}
                         >
                           <Plus size={12} aria-hidden="true" />
                           添加映射
-                        </button>
+                        </Button>
                       </div>
                       <div className={styles.msMapList} id="msMappingList">
                         {mappingRows.length === 0 ? (
@@ -2219,9 +2223,11 @@ export function ProviderDialog({
                         ) : (
                           mappingRows.map((row) => (
                             <div key={row.key} className={styles.msMapRow}>
-                              <input
+                              <Input
+                                size="sm"
+                                mono
                                 id={`mapping-alias-${row.key}`}
-                                className={`${styles.input} ${styles.msMapInput}`}
+                                className={styles.editInput}
                                 value={row.alias}
                                 onChange={(event) => updateMapping(row.key, event.target.value)}
                                 placeholder="客户端模型名，如 deepseek-v3"
@@ -2235,15 +2241,15 @@ export function ProviderDialog({
                               <code className={styles.msMapTarget} title={row.target}>
                                 {row.target}
                               </code>
-                              <button
+                              <Button
                                 type="button"
-                                className={styles.iconBtn}
+                                 variant="ghost" size="xs" iconOnly
                                 onClick={() => removeMapping(row.key)}
                                 title="移除映射"
                                 aria-label="移除映射"
                               >
                                 <X size={14} strokeWidth={1.8} aria-hidden="true" />
-                              </button>
+                              </Button>
                             </div>
                           ))
                         )}

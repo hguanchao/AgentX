@@ -141,68 +141,6 @@
   line-height: 1.55;
 }
 
-.addBtn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 7px;
-  height: 38px;
-  padding: 0 15px;
-  border-radius: var(--ax-border-radius-base);
-  background: var(--ax-color-primary);
-  color: var(--ax-color-white);
-  font-size: var(--ax-font-size-base);
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: var(--ax-box-shadow-primary);
-  transition: filter 0.18s ease, transform 0.12s ease;
-}
-
-.addBtn:hover {
-  filter: brightness(1.1);
-}
-
-.addBtn:active {
-  transform: translateY(1px);
-}
-
-.rangeSwitch {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--ax-border-color);
-  border-radius: var(--ax-border-radius-medium);
-  background: var(--ax-bg-color-page);
-}
-
-.rangeBtn {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--ax-border-radius-base);
-  color: var(--ax-text-color-regular);
-  font-size: var(--ax-font-size-small);
-  font-weight: 500;
-  white-space: nowrap;
-  transition:
-    color 0.18s ease,
-    background 0.18s ease,
-    box-shadow 0.18s ease;
-}
-
-.rangeBtn:hover {
-  color: var(--ax-text-color-primary);
-}
-
-.rangeActive,
-.rangeActive:hover {
-  background: var(--ax-color-primary);
-  color: var(--ax-color-white);
-  font-weight: 600;
-  box-shadow: var(--ax-box-shadow-primary);
-}
-
 .offlineBanner {
   flex: none;
   margin: 0 32px 14px;
@@ -261,4 +199,9 @@
   .pageTitle {
     font-size: var(--ax-font-size-display-medium);
   }
+}
+
+.addBtn {
+  gap: 7px;
+  padding: 0 15px;
 }

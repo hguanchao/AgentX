@@ -10,6 +10,7 @@ import {
   type UsageSummary,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
+import { Button } from '@/ui'
 import { UsageHeatmapCard } from '@/components/UsageHeatmapCard'
 import { UsageRequestDetailDialog } from '@/components/UsageRequestDetailDialog'
 import { UsageTrendCard } from '@/components/UsageTrendCard'
@@ -520,13 +521,13 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                 </span>
                 <strong>{RANGE_EMPTY_TITLE[range]}</strong>
                 <p>{requestsError}</p>
-                <button
+                <Button
                   type="button"
-                  className={styles.loadMoreBtn}
+                   variant="secondary" size="sm"
                   onClick={() => setRequestReloadKey((key) => key + 1)}
                 >
                   重试
-                </button>
+                </Button>
               </div>
             ) : requests.length === 0 ? (
               <div className={styles.tableEmpty}>
@@ -747,14 +748,14 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                   </span>
                   {requestsError ? <span className={styles.reqError}>{requestsError}</span> : null}
                   {requests.length < requestTotal ? (
-                    <button
+                    <Button
                       type="button"
-                      className={styles.loadMoreBtn}
+                       variant="secondary" size="sm"
                       onClick={handleLoadMore}
                       disabled={loadingMore}
                     >
                       {loadingMore ? '加载中' : '加载更多'}
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </>

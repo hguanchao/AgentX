@@ -1,17 +1,20 @@
-.contextMenu {
+.menu {
   position: fixed;
   z-index: var(--ax-z-index-popover);
-  min-width: 212px;
+  min-width: 200px;
   padding: 6px;
   border: 1px solid var(--ax-border-color);
   border-radius: var(--ax-border-radius-medium);
   background: var(--ax-bg-color-overlay);
   box-shadow: var(--ax-box-shadow);
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family);
+  font-size: var(--ax-font-size-small);
   transform-origin: top left;
-  animation: ctx-in 0.13s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: menu-in 0.13s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-.ctxItem {
+.item {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -23,39 +26,41 @@
   font-size: var(--ax-font-size-small);
   text-align: left;
   white-space: nowrap;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
 }
 
-.ctxItem svg {
+.item svg {
   flex: none;
   color: var(--ax-text-color-secondary);
   transition: color 0.12s ease;
 }
 
-.ctxItem:hover:not(:disabled),
-.ctxItem:focus-visible {
+.item:hover:not(:disabled),
+.item:focus-visible {
   outline: none;
   background: var(--ax-fill-color);
   color: var(--ax-text-color-primary);
 }
 
-.ctxItem:hover:not(:disabled) svg,
-.ctxItem:focus-visible svg {
+.item:hover:not(:disabled) svg,
+.item:focus-visible svg {
   color: var(--ax-color-primary);
 }
 
-.ctxItem:disabled {
+.item:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.ctxSep {
+.separator {
   height: 1px;
   margin: 5px 4px;
   background: var(--ax-border-color-light);
 }
 
-@keyframes ctx-in {
+@keyframes menu-in {
   from {
     opacity: 0;
     transform: translateY(-4px) scale(0.97);

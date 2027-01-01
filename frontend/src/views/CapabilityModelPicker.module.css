@@ -55,23 +55,6 @@
   transform: rotate(180deg);
 }
 
-.popover {
-  position: fixed;
-  z-index: var(--ax-z-index-popover);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--ax-border-color);
-  border-radius: var(--ax-border-radius-medium);
-  background: var(--ax-bg-color-overlay);
-  box-shadow: var(--ax-box-shadow);
-  color: var(--ax-text-color-primary);
-  font-family: var(--ax-font-family);
-  font-size: var(--ax-font-size-small);
-  transform-origin: var(--radix-popover-content-transform-origin, top right);
-  animation: capability-picker-in 0.14s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
 .searchBox {
   display: flex;
   flex: none;
@@ -85,18 +68,6 @@
 .searchInput {
   flex: 1;
   min-width: 0;
-  height: 36px;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--ax-text-color-primary);
-  font-family: var(--ax-font-family);
-  font-size: var(--ax-font-size-small);
-}
-
-.searchInput::placeholder {
-  color: var(--ax-text-color-secondary);
 }
 
 .list {
@@ -211,25 +182,10 @@
   font-weight: 500;
 }
 
-@keyframes capability-picker-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-reduce-motion='off']) .trigger,
   :root:not([data-reduce-motion='off']) .chevron,
   :root:not([data-reduce-motion='off']) .item {
     transition: none;
-  }
-
-  :root:not([data-reduce-motion='off']) .popover {
-    animation: none;
   }
 }
