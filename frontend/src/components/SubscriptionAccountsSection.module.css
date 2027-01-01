@@ -4,7 +4,7 @@
   gap: 12px;
   margin-top: 6px;
   padding-top: 18px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--ax-border-color-light);
 }
 
 .head {
@@ -22,18 +22,18 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
 }
 
 .titleRow svg {
   flex: none;
-  color: var(--acc);
+  color: var(--ax-color-primary);
 }
 
 .title {
   margin: 0;
-  color: var(--txt);
-  font-size: 14.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-base);
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: -0.01em;
@@ -41,16 +41,16 @@
 
 .sub {
   margin: 4px 0 0;
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.55;
 }
 
 .headStats {
   flex: none;
   padding-top: 2px;
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -68,26 +68,26 @@
   gap: 10px 11px;
   min-width: 0;
   padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
   transition:
     border-color 0.18s ease,
     background 0.18s ease;
 }
 
 .choice:hover {
-  border-color: var(--line-2);
-  background: var(--panel-2);
+  border-color: var(--ax-border-color);
+  background: var(--ax-bg-color-soft);
 }
 
 .choice[data-active='true'],
 .choice[data-active='true']:hover {
   grid-column: 1 / -1;
   order: -1;
-  border-color: color-mix(in srgb, var(--acc) 45%, transparent);
-  background: var(--nav-active-bg);
+  border-color: color-mix(in srgb, var(--ax-color-primary) 45%, transparent);
+  background: var(--ax-nav-active-bg);
 }
 
 .choiceIcon {
@@ -97,9 +97,9 @@
   justify-content: center;
   width: 38px;
   height: 38px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--hover-subtle);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-fill-color-light);
 }
 
 .choiceMain {
@@ -120,8 +120,8 @@
 
 .choiceTitle strong {
   overflow: hidden;
-  color: var(--txt);
-  font-size: 13.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-base);
   font-weight: 600;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -130,11 +130,11 @@
 
 .choiceTag {
   padding: 1px 6px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--hover-subtle);
-  color: var(--txt-3);
-  font-size: 10.5px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-extra-small);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   font-weight: 500;
   line-height: 1.5;
   white-space: nowrap;
@@ -142,15 +142,15 @@
 
 .choiceBlurb {
   margin: 0;
-  color: var(--txt-2);
-  font-size: 11.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
 }
 
 .choiceMeta {
   margin-top: 1px;
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.5;
 }
 
@@ -162,11 +162,11 @@
   gap: 6px;
   width: 100%;
   height: 34px;
-  border: 1px solid color-mix(in srgb, var(--acc) 34%, transparent);
-  border-radius: 9px;
-  background: var(--nav-active-bg);
-  color: var(--acc);
-  font-size: 12.5px;
+  border: 1px solid color-mix(in srgb, var(--ax-color-primary) 34%, transparent);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-nav-active-bg);
+  color: var(--ax-color-primary);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
   white-space: nowrap;
   transition:
@@ -176,9 +176,9 @@
 }
 
 .loginBtn:hover:not(:disabled) {
-  border-color: var(--acc);
-  background: var(--acc);
-  color: var(--on-acc);
+  border-color: var(--ax-color-primary);
+  background: var(--ax-color-primary);
+  color: var(--ax-color-white);
 }
 
 .loginBtn:disabled {
@@ -201,11 +201,11 @@
   align-items: center;
   gap: 7px;
   padding: 10px 13px;
-  border: 1px solid color-mix(in srgb, var(--acc-2) 32%, transparent);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--acc-2) 10%, transparent);
-  color: var(--acc-2);
-  font-size: 12.5px;
+  border: 1px solid color-mix(in srgb, var(--ax-color-success) 32%, transparent);
+  border-radius: var(--ax-border-radius-base);
+  background: color-mix(in srgb, var(--ax-color-success) 10%, transparent);
+  color: var(--ax-color-success);
+  font-size: var(--ax-font-size-small);
   line-height: 1.5;
 }
 
@@ -220,7 +220,7 @@
   gap: 12px;
   min-width: 0;
   padding-top: 12px;
-  border-top: 1px solid var(--line-2);
+  border-top: 1px solid var(--ax-border-color);
 }
 
 .preparingRow {
@@ -230,8 +230,8 @@
   justify-content: center;
   gap: 7px;
   padding: 4px 0 2px;
-  color: var(--txt-2);
-  font-size: 12.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   line-height: 1.5;
 }
 
@@ -252,30 +252,30 @@
 .loginHeading > svg {
   flex: none;
   margin-top: 2px;
-  color: var(--acc);
+  color: var(--ax-color-primary);
 }
 
 .loginTitle {
   display: block;
-  color: var(--txt);
-  font-size: 13.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-base);
   font-weight: 600;
   line-height: 1.45;
 }
 
 .loginSub {
   margin: 3px 0 0;
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.55;
 }
 
 .cancelBtn {
   flex: none;
   padding: 3px 8px;
-  border-radius: 6px;
-  color: var(--txt-2);
-  font-size: 12px;
+  border-radius: var(--ax-border-radius-extra-small);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -284,8 +284,8 @@
 }
 
 .cancelBtn:hover {
-  background: var(--hover-subtle);
-  color: var(--txt);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
 }
 
 .urlRow {
@@ -302,12 +302,12 @@
   height: 34px;
   padding: 0 11px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel-2);
-  color: var(--txt-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-small);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   line-height: 32px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -320,9 +320,9 @@
   gap: 4px;
   height: 32px;
   padding: 0 9px;
-  border-radius: 8px;
-  color: var(--acc);
-  font-size: 12px;
+  border-radius: var(--ax-border-radius-small);
+  color: var(--ax-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
@@ -332,7 +332,7 @@
 }
 
 .reopenLink:hover {
-  background: var(--nav-active-bg);
+  background: var(--ax-nav-active-bg);
 }
 
 .codeRow {
@@ -346,24 +346,24 @@
   min-width: 0;
   height: 36px;
   padding: 0 11px;
-  border: 1px solid var(--line-2);
-  border-radius: 9px;
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
   outline: none;
-  background: var(--panel-2);
-  color: var(--txt);
-  font-size: 12.5px;
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
   transition:
     border-color 0.16s ease,
     box-shadow 0.16s ease;
 }
 
 .codeInput::placeholder {
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .codeInput:focus {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .completeBtn {
@@ -374,13 +374,13 @@
   gap: 5px;
   height: 36px;
   padding: 0 14px;
-  border-radius: 9px;
-  background: var(--acc);
-  color: var(--on-acc);
-  font-size: 12.5px;
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-color-primary);
+  color: var(--ax-color-white);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
   white-space: nowrap;
-  box-shadow: var(--acc-shadow);
+  box-shadow: var(--ax-box-shadow-primary);
   transition:
     opacity 0.16s ease,
     filter 0.16s ease;
@@ -404,18 +404,18 @@
 }
 
 .deviceLabel {
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .userCode {
   padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--panel-2);
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 14px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-extra-small);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-base);
   font-weight: 500;
   letter-spacing: 0.08em;
 }
@@ -425,8 +425,8 @@
   align-items: center;
   gap: 5px;
   margin-left: auto;
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .loginError {
@@ -435,11 +435,11 @@
   gap: 6px;
   margin: 0;
   padding: 9px 10px;
-  border: 1px solid var(--danger-border);
-  border-radius: 8px;
-  background: var(--danger-bg);
-  color: var(--rose);
-  font-size: 12px;
+  border: 1px solid var(--ax-color-danger-border);
+  border-radius: var(--ax-border-radius-small);
+  background: var(--ax-color-danger-light-9);
+  color: var(--ax-color-danger);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
 }
 
@@ -455,11 +455,11 @@
   gap: 8px;
   margin-top: 2px;
   padding: 11px 13px;
-  border: 1px solid var(--danger-border);
-  border-radius: 11px;
-  background: var(--danger-bg);
-  color: var(--rose);
-  font-size: 12.5px;
+  border: 1px solid var(--ax-color-danger-border);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-color-danger-light-9);
+  color: var(--ax-color-danger);
+  font-size: var(--ax-font-size-small);
   line-height: 1.5;
 }
 
@@ -473,7 +473,7 @@
 }
 
 .loginErrorBox .cancelBtn {
-  color: var(--rose);
+  color: var(--ax-color-danger);
 }
 
 .loginFoot {
@@ -482,8 +482,8 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 6px 14px;
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.5;
 }
 
@@ -501,10 +501,10 @@
 
 .providerPanel {
   padding: 15px 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-large);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
   scroll-margin-top: 16px;
 }
 

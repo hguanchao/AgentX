@@ -14,23 +14,23 @@
 }
 
 .heroCard {
-  --tone: var(--acc);
+  --tone: var(--ax-color-primary);
   position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   padding: 18px 20px 19px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 18px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-2x-large);
   background:
     radial-gradient(
       120% 90% at 100% 0%,
-      color-mix(in srgb, var(--acc) 15%, transparent),
+      color-mix(in srgb, var(--ax-color-primary) 15%, transparent),
       transparent 58%
     ),
-    var(--panel);
-  box-shadow: var(--panel-shadow);
+    var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
 }
 
 .heroCard::after {
@@ -39,11 +39,11 @@
   bottom: -64px;
   width: 190px;
   height: 190px;
-  border: 1px solid color-mix(in srgb, var(--acc) 16%, transparent);
-  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--ax-color-primary) 16%, transparent);
+  border-radius: var(--ax-border-radius-circle);
   box-shadow:
-    0 0 0 22px color-mix(in srgb, var(--acc) 4%, transparent),
-    0 0 0 44px color-mix(in srgb, var(--acc) 3%, transparent);
+    0 0 0 22px color-mix(in srgb, var(--ax-color-primary) 4%, transparent),
+    0 0 0 44px color-mix(in srgb, var(--ax-color-primary) 3%, transparent);
   content: '';
   pointer-events: none;
 }
@@ -67,8 +67,8 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  color: var(--txt-2);
-  font-size: 12.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
@@ -81,7 +81,7 @@
   justify-content: center;
   width: 27px;
   height: 27px;
-  border-radius: 9px;
+  border-radius: var(--ax-border-radius-base);
   background: color-mix(in srgb, var(--tone) 12%, transparent);
   color: var(--tone);
 }
@@ -92,12 +92,12 @@
   align-items: center;
   height: 22px;
   padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 68%, transparent);
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-round);
+  background: color-mix(in srgb, var(--ax-bg-color) 68%, transparent);
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
   letter-spacing: 0.02em;
   line-height: 1;
   white-space: nowrap;
@@ -110,7 +110,7 @@
   gap: 8px;
   min-width: 0;
   margin-top: 15px;
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
   line-height: 1;
 }
 
@@ -123,17 +123,17 @@
 }
 
 .heroValue small {
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   font-weight: 400;
   letter-spacing: 0.02em;
 }
 
 .heroSub {
   margin-top: 8px;
-  color: var(--txt-3);
-  font-size: 11.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
 }
 
@@ -148,13 +148,13 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.4;
 }
 
 .compHead span:first-child {
-  color: var(--txt-2);
+  color: var(--ax-text-color-regular);
   font-weight: 500;
 }
 
@@ -163,15 +163,15 @@
   gap: 3px;
   height: 8px;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--bar-track);
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-meter-track-bg);
 }
 
 .stackBar i {
   display: block;
   flex-basis: 0;
   min-width: 2px;
-  border-radius: 999px;
+  border-radius: var(--ax-border-radius-round);
   transition: flex-grow 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -193,22 +193,22 @@
 .compItem > i {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--ax-border-radius-circle);
 }
 
 .compName {
   overflow: hidden;
-  color: var(--txt-2);
-  font-size: 11.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .compValue {
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
   white-space: nowrap;
@@ -216,9 +216,9 @@
 
 .compItem em {
   min-width: 36px;
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
   font-style: normal;
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
@@ -235,7 +235,7 @@
 }
 
 .metricCard {
-  --tone: var(--acc);
+  --tone: var(--ax-color-primary);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -243,10 +243,10 @@
   min-height: 144px;
   padding: 15px 18px 16px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-2x-large);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
   transition: border-color 0.2s ease;
 }
 
@@ -264,7 +264,7 @@
 }
 
 .metricCard:hover {
-  border-color: var(--line-2);
+  border-color: var(--ax-border-color);
 }
 
 .metricCard:hover::before {
@@ -272,29 +272,29 @@
 }
 
 .toneRequests {
-  --tone: var(--acc-2);
+  --tone: var(--ax-color-success);
 }
 
 .toneCache {
-  --tone: var(--amber);
+  --tone: var(--ax-color-warning);
 }
 
 .toneLatency {
-  --tone: var(--rose);
+  --tone: var(--ax-color-danger);
 }
 
 .toneSpeed {
-  --tone: var(--acc);
+  --tone: var(--ax-color-primary);
 }
 
 .metricBadge {
   flex: none;
   padding: 2px 7px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel-2);
-  color: var(--txt-3);
-  font-size: 10px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-caption);
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -305,8 +305,8 @@
   gap: 6px;
   min-width: 0;
   margin-top: 9px;
-  color: var(--txt);
-  font-size: 34px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-metric);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
@@ -315,15 +315,15 @@
 }
 
 .metricValue small {
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   font-weight: 400;
   letter-spacing: 0;
 }
 
 .metricMuted {
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
   font-weight: 400;
 }
 
@@ -339,8 +339,8 @@
   display: flex;
   height: 5px;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--bar-track);
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-meter-track-bg);
 }
 
 .splitBar i {
@@ -350,19 +350,19 @@
 }
 
 .requestSuccessFill {
-  background: var(--acc-2);
+  background: var(--ax-color-success);
 }
 
 .requestFailFill {
-  background: var(--rose);
+  background: var(--ax-color-danger);
 }
 
 .cacheReadFill {
-  background: var(--acc-2);
+  background: var(--ax-color-success);
 }
 
 .cacheWriteFill {
-  background: var(--amber);
+  background: var(--ax-color-warning);
 }
 
 .footLine {
@@ -370,8 +370,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
   white-space: nowrap;
@@ -396,17 +396,17 @@
 .sparkPlaceholder {
   width: 100%;
   height: 32px;
-  border-bottom: 1px dashed var(--line-2);
+  border-bottom: 1px dashed var(--ax-border-color);
   opacity: 0.7;
 }
 
 .card {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-extra-large);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
 }
 
 .tableCard {
@@ -419,7 +419,7 @@
   justify-content: space-between;
   gap: 16px;
   padding: 16px 18px 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--ax-border-color-light);
 }
 
 .titleRow {
@@ -430,8 +430,8 @@
 }
 
 .cardTitle {
-  color: var(--txt);
-  font-size: 14.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-base);
   font-weight: 600;
   letter-spacing: -0.005em;
   line-height: 1.4;
@@ -439,8 +439,8 @@
 
 .cardSub {
   margin-top: 3px;
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
 }
 
@@ -450,12 +450,12 @@
   align-items: center;
   height: 20px;
   padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel-2);
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
   line-height: 1;
   white-space: nowrap;
 }
@@ -472,9 +472,9 @@
 
 .table th {
   padding: 10px 14px;
-  background: var(--panel-2);
-  color: var(--txt-2);
-  font-size: 11.5px;
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   line-height: 1.4;
   text-align: left;
@@ -493,9 +493,9 @@
 
 .table td {
   padding: 13px 14px;
-  border-top: 1px solid var(--line);
-  color: var(--txt);
-  font-size: 13px;
+  border-top: 1px solid var(--ax-border-color-light);
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
   line-height: 1.45;
   vertical-align: middle;
 }
@@ -505,7 +505,7 @@
 }
 
 .table tbody tr:hover {
-  background: var(--hover-subtle);
+  background: var(--ax-fill-color-light);
 }
 
 .rankCol,
@@ -514,9 +514,9 @@
 }
 
 .rankCell {
-  color: var(--txt-3) !important;
-  font-family: var(--font-mono);
-  font-size: 11px !important;
+  color: var(--ax-text-color-secondary) !important;
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption) !important;
   font-variant-numeric: tabular-nums;
 }
 
@@ -537,8 +537,8 @@
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px var(--hover-subtle);
+  border-radius: var(--ax-border-radius-circle);
+  box-shadow: 0 0 0 3px var(--ax-fill-color-light);
 }
 
 .providerMeta {
@@ -558,7 +558,7 @@
 .providerName {
   overflow: hidden;
   max-width: 190px;
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -575,11 +575,11 @@
   align-items: center;
   height: 19px;
   padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--panel-2);
-  color: var(--txt-3);
-  font-size: 10.5px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-extra-small);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -588,33 +588,33 @@
 .removed {
   flex: none;
   padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--warn-bg);
-  color: var(--amber);
-  font-size: 10.5px;
+  border-radius: var(--ax-border-radius-extra-small);
+  background: var(--ax-color-warning-light-9);
+  color: var(--ax-color-warning);
+  font-size: var(--ax-font-size-caption);
   font-weight: 500;
   line-height: 1.5;
 }
 
 .muted {
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .mutedSmall {
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
 }
 
 .cellMain {
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .cellSub {
   margin-top: 3px;
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.45;
   white-space: nowrap;
 }
@@ -630,15 +630,15 @@
 }
 
 .tokenTop strong {
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .tokenTop span {
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -647,15 +647,15 @@
   height: 4px;
   margin-top: 6px;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--bar-track);
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-meter-track-bg);
 }
 
 .shareTrack i {
   display: block;
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--acc), var(--acc-2));
+  border-radius: var(--ax-border-radius-round);
+  background: linear-gradient(90deg, var(--ax-color-primary), var(--ax-color-success));
   transition: width 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -670,14 +670,14 @@
 }
 
 .cacheCellTop strong {
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .cacheCellTop span {
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
 }
 
 .cacheTrack {
@@ -687,8 +687,8 @@
   height: 4px;
   margin-top: 6px;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--bar-track);
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-meter-track-bg);
 }
 
 .cacheTrack i {
@@ -698,16 +698,16 @@
 }
 
 .metricNum {
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .metricUnit {
   margin-left: 4px;
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
 }
 
 .tableEmpty {
@@ -726,21 +726,21 @@
   width: 38px;
   height: 38px;
   margin-bottom: 3px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--panel-2);
-  color: var(--txt-3);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-secondary);
 }
 
 .tableEmpty strong {
-  color: var(--txt-2);
-  font-size: 13px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
 }
 
 .tableEmpty p {
-  color: var(--txt-3);
-  font-size: 11.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.6;
 }
 
@@ -754,8 +754,8 @@
   left: 50%;
   width: 420px;
   height: 320px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--ambient-accent), transparent);
+  border-radius: var(--ax-border-radius-circle);
+  background: radial-gradient(closest-side, var(--ax-ambient-accent), transparent);
   content: '';
   pointer-events: none;
   transform: translateX(-50%);
@@ -779,23 +779,23 @@
   width: 48px;
   height: 48px;
   margin-bottom: 4px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--nav-active-bg);
-  color: var(--acc);
-  box-shadow: 0 0 0 6px var(--hover-subtle);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-large);
+  background: var(--ax-nav-active-bg);
+  color: var(--ax-color-primary);
+  box-shadow: 0 0 0 6px var(--ax-fill-color-light);
 }
 
 .emptyTitle {
-  color: var(--txt);
-  font-size: 15px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-medium);
   font-weight: 600;
 }
 
 .emptyText {
   max-width: 420px;
-  color: var(--txt-2);
-  font-size: 13px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   line-height: 1.65;
 }
 
@@ -809,8 +809,8 @@
 }
 
 .emptyEndpointLabel {
-  color: var(--txt-3);
-  font-size: 11.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .endpointRow {
@@ -819,16 +819,16 @@
   gap: 10px;
   max-width: 100%;
   padding: 6px 8px 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel-2);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-soft);
 }
 
 .endpointRow code {
   overflow: hidden;
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -934,13 +934,13 @@
 
 .reqTable th {
   padding: 9px 6px;
-  font-size: 11px;
+  font-size: var(--ax-font-size-caption);
 }
 
 .reqTable td {
   padding: 9px 6px;
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .reqTable th:first-child,
@@ -958,15 +958,15 @@
 }
 
 .reqRow:focus-visible {
-  outline: 2px solid var(--acc);
+  outline: 2px solid var(--ax-color-primary);
   outline-offset: -2px;
-  background: var(--hover-subtle);
+  background: var(--ax-fill-color-light);
 }
 
 .reqTime {
-  color: var(--txt-2) !important;
-  font-family: var(--font-mono);
-  font-size: 11px !important;
+  color: var(--ax-text-color-regular) !important;
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption) !important;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -978,14 +978,14 @@
 }
 
 .reqTimeMain {
-  color: var(--txt);
-  font-size: 11.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .reqDate {
   margin-top: 1px;
-  color: var(--txt-3);
-  font-size: 10px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-caption);
 }
 
 .reqModelCell {
@@ -996,9 +996,9 @@
   display: block;
   max-width: 100%;
   overflow: hidden;
-  color: var(--txt) !important;
-  font-family: var(--font-mono);
-  font-size: 11px !important;
+  color: var(--ax-text-color-primary) !important;
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption) !important;
   font-weight: 500;
   line-height: 1.45;
   text-overflow: ellipsis;
@@ -1017,9 +1017,9 @@
 .reqUpstream {
   min-width: 0;
   overflow: hidden;
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1031,22 +1031,22 @@
 
 .reqTokenPair {
   display: block;
-  color: var(--txt);
-  font-size: 11.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.45;
   white-space: nowrap;
 }
 
 .reqTokenPair em {
   margin: 0 3px;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
   font-style: normal;
 }
 
 .reqDuration {
   display: block;
-  color: var(--txt);
-  font-size: 11.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.45;
   white-space: nowrap;
 }
@@ -1055,8 +1055,8 @@
   display: block;
   margin-top: 1px;
   overflow: hidden;
-  color: var(--txt-3);
-  font-size: 10px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-caption);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1073,8 +1073,8 @@
   gap: 5px;
   max-width: 158px;
   overflow: hidden;
-  color: var(--txt);
-  font-size: 12px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   line-height: 1.35;
   white-space: nowrap;
@@ -1097,8 +1097,8 @@
 .reqAccount {
   max-width: 122px;
   overflow: hidden;
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1108,11 +1108,11 @@
   align-items: center;
   height: 20px;
   padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel-2);
-  color: var(--txt-2);
-  font-size: 11px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-extra-small);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-caption);
   white-space: nowrap;
 }
 
@@ -1121,11 +1121,11 @@
   align-items: center;
   height: 20px;
   padding: 0 6px;
-  border: 1px solid color-mix(in srgb, var(--acc) 28%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--acc) 10%, transparent);
-  color: var(--acc);
-  font-size: 11px;
+  border: 1px solid color-mix(in srgb, var(--ax-color-primary) 28%, transparent);
+  border-radius: var(--ax-border-radius-extra-small);
+  background: color-mix(in srgb, var(--ax-color-primary) 10%, transparent);
+  color: var(--ax-color-primary);
+  font-size: var(--ax-font-size-caption);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1134,7 +1134,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1142,20 +1142,20 @@
 .statusDot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--ax-border-radius-circle);
   background: currentColor;
 }
 
 .statusOk {
-  color: var(--acc-2);
+  color: var(--ax-color-success);
 }
 
 .statusFail {
-  color: var(--rose);
+  color: var(--ax-color-danger);
 }
 
 .costText {
-  color: var(--acc-2);
+  color: var(--ax-color-success);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1165,17 +1165,17 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 18px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--ax-border-color-light);
 }
 
 .reqCount {
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .reqError {
-  color: var(--rose);
-  font-size: 12px;
+  color: var(--ax-color-danger);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .loadMoreBtn {
@@ -1184,17 +1184,17 @@
   justify-content: center;
   height: 30px;
   padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel-2);
-  color: var(--txt);
-  font-size: 12px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-small);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   cursor: pointer;
 }
 
 .loadMoreBtn:hover:not(:disabled) {
-  background: var(--hover-subtle);
+  background: var(--ax-fill-color-light);
 }
 
 .loadMoreBtn:disabled {
@@ -1218,10 +1218,10 @@
   align-items: center;
   height: 20px;
   padding: 0 6px;
-  border: 1px solid color-mix(in srgb, var(--acc-2) 30%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--acc-2) 10%, transparent);
-  color: var(--acc-2);
-  font-size: 10.5px;
+  border: 1px solid color-mix(in srgb, var(--ax-color-success) 30%, transparent);
+  border-radius: var(--ax-border-radius-round);
+  background: color-mix(in srgb, var(--ax-color-success) 10%, transparent);
+  color: var(--ax-color-success);
+  font-size: var(--ax-font-size-caption);
   line-height: 1;
 }

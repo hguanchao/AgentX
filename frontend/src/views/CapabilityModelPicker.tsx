@@ -163,7 +163,7 @@ export function CapabilityModelPicker({
       const group = map.get(option.providerId) ?? {
         providerId: option.providerId,
         providerName: option.providerName,
-        accent: option.accent || 'var(--acc)',
+        accent: option.accent || 'var(--ax-color-primary)',
         models: [],
       }
       group.models.push(entry)

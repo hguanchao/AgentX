@@ -6,9 +6,9 @@
   width: fit-content;
   max-width: 100%;
   padding: 3px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--bg);
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color-page);
 }
 
 .tab {
@@ -18,11 +18,11 @@
   gap: 6px;
   height: 32px;
   padding: 0 11px;
-  border-radius: 9px;
+  border-radius: var(--ax-border-radius-base);
   background: transparent;
-  color: var(--txt-2);
-  font-family: var(--font-body);
-  font-size: 12.5px;
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family);
+  font-size: var(--ax-font-size-small);
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -32,7 +32,7 @@
 }
 
 .tab:hover:not(:disabled) {
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
 }
 
 .tab:disabled {
@@ -43,10 +43,10 @@
 .active,
 .active:hover,
 .active:disabled {
-  background: var(--acc);
-  color: var(--on-acc);
+  background: var(--ax-color-primary);
+  color: var(--ax-color-white);
   font-weight: 600;
-  box-shadow: var(--acc-shadow);
+  box-shadow: var(--ax-box-shadow-primary);
 }
 
 .active:disabled {

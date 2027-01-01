@@ -1,12 +1,12 @@
 .contextMenu {
   position: fixed;
-  z-index: var(--z-popover);
+  z-index: var(--ax-z-index-popover);
   min-width: 212px;
   padding: 6px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--modal-bg);
-  box-shadow: var(--shadow-pop);
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color-overlay);
+  box-shadow: var(--ax-box-shadow);
   transform-origin: top left;
   animation: ctx-in 0.13s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -18,9 +18,9 @@
   width: 100%;
   height: 34px;
   padding: 0 10px;
-  border-radius: 8px;
-  color: var(--txt-2);
-  font-size: 12.5px;
+  border-radius: var(--ax-border-radius-small);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   text-align: left;
   white-space: nowrap;
   transition: background 0.12s ease, color 0.12s ease;
@@ -28,20 +28,20 @@
 
 .ctxItem svg {
   flex: none;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
   transition: color 0.12s ease;
 }
 
 .ctxItem:hover:not(:disabled),
 .ctxItem:focus-visible {
   outline: none;
-  background: var(--hover);
-  color: var(--txt);
+  background: var(--ax-fill-color);
+  color: var(--ax-text-color-primary);
 }
 
 .ctxItem:hover:not(:disabled) svg,
 .ctxItem:focus-visible svg {
-  color: var(--acc);
+  color: var(--ax-color-primary);
 }
 
 .ctxItem:disabled {
@@ -52,7 +52,7 @@
 .ctxSep {
   height: 1px;
   margin: 5px 4px;
-  background: var(--line);
+  background: var(--ax-border-color-light);
 }
 
 @keyframes ctx-in {

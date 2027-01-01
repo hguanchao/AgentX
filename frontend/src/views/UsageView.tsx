@@ -264,11 +264,11 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
       id: 'input',
       label: '普通输入',
       value: Math.max(0, promptTokens - summary.cacheReadTokens - summary.cacheWriteTokens),
-      color: 'var(--acc)',
+      color: 'var(--ax-color-primary)',
     },
-    { id: 'cacheRead', label: '缓存读取', value: summary.cacheReadTokens, color: 'var(--acc-2)' },
-    { id: 'cacheWrite', label: '缓存写入', value: summary.cacheWriteTokens, color: 'var(--amber)' },
-    { id: 'output', label: '输出', value: summary.completionTokens, color: 'var(--rose)' },
+    { id: 'cacheRead', label: '缓存读取', value: summary.cacheReadTokens, color: 'var(--ax-color-success)' },
+    { id: 'cacheWrite', label: '缓存写入', value: summary.cacheWriteTokens, color: 'var(--ax-color-warning)' },
+    { id: 'output', label: '输出', value: summary.completionTokens, color: 'var(--ax-color-danger)' },
   ]
   const tokenCompositionTotal = tokenSegments.reduce((sum, segment) => sum + segment.value, 0)
   const heroTokenValue =
@@ -433,7 +433,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
               <small>{duration.unit}</small>
             </div>
             <div className={styles.sparkWrap}>
-              <MiniSparkline values={latencySeries} tone="var(--rose)" label="平均延迟趋势" />
+              <MiniSparkline values={latencySeries} tone="var(--ax-color-danger)" label="平均延迟趋势" />
             </div>
           </article>
 
@@ -458,7 +458,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
               )}
             </div>
             <div className={styles.sparkWrap}>
-              <MiniSparkline values={speedSeries} tone="var(--acc)" label="输出速度趋势" />
+              <MiniSparkline values={speedSeries} tone="var(--ax-color-primary)" label="输出速度趋势" />
             </div>
           </article>
         </div>

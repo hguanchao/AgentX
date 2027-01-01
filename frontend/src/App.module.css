@@ -7,10 +7,10 @@
   overflow: hidden;
   /* clip 不会成为可滚动容器，避免聚焦/scrollIntoView 把整页外壳顶起 */
   overflow: clip;
-  background-color: var(--bg);
+  background-color: var(--ax-bg-color-page);
   background-image:
-    radial-gradient(closest-side, var(--ambient-accent), transparent),
-    radial-gradient(closest-side, var(--ambient-accent-2), transparent);
+    radial-gradient(closest-side, var(--ax-ambient-accent), transparent),
+    radial-gradient(closest-side, var(--ax-ambient-accent-secondary), transparent);
   background-repeat: no-repeat;
   background-position:
     right -180px top -280px,
@@ -18,7 +18,7 @@
   background-size:
     820px 640px,
     720px 560px;
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
 }
 
 .titlebar {
@@ -29,8 +29,8 @@
   align-items: center;
   width: 100%;
   height: 32px;
-  color: var(--txt-2);
-  border-bottom: 1px solid var(--line);
+  color: var(--ax-text-color-regular);
+  border-bottom: 1px solid var(--ax-border-color-light);
   user-select: none;
 }
 
@@ -41,9 +41,9 @@
   gap: 6px;
   height: 100%;
   padding: 0 10px 0 12px;
-  color: var(--txt-2);
-  font-family: var(--font-brand);
-  font-size: 11.5px;
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-brand);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   letter-spacing: 0.01em;
   pointer-events: none;
@@ -74,20 +74,20 @@
   justify-content: center;
   width: 44px;
   height: 100%;
-  color: var(--txt-2);
+  color: var(--ax-text-color-regular);
   transition:
     background 0.14s ease,
     color 0.14s ease;
 }
 
 .windowBtn:hover {
-  background: var(--hover);
-  color: var(--txt);
+  background: var(--ax-fill-color);
+  color: var(--ax-text-color-primary);
 }
 
 .windowBtnClose:hover {
-  background: var(--rose);
-  color: #fff;
+  background: var(--ax-color-danger);
+  color: var(--ax-color-white);
 }
 
 .shell {
@@ -125,9 +125,9 @@
 }
 
 .pageTitle {
-  color: var(--txt);
-  font-family: var(--font-body);
-  font-size: 26px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family);
+  font-size: var(--ax-font-size-display);
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.25;
@@ -136,8 +136,8 @@
 .pageSub {
   max-width: 620px;
   margin-top: 5px;
-  color: var(--txt-2);
-  font-size: 13px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   line-height: 1.55;
 }
 
@@ -148,13 +148,13 @@
   gap: 7px;
   height: 38px;
   padding: 0 15px;
-  border-radius: 10px;
-  background: var(--acc);
-  color: var(--on-acc);
-  font-size: 13.5px;
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-color-primary);
+  color: var(--ax-color-white);
+  font-size: var(--ax-font-size-base);
   font-weight: 600;
   white-space: nowrap;
-  box-shadow: var(--acc-shadow);
+  box-shadow: var(--ax-box-shadow-primary);
   transition: filter 0.18s ease, transform 0.12s ease;
 }
 
@@ -172,17 +172,17 @@
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--bg);
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color-page);
 }
 
 .rangeBtn {
   height: 30px;
   padding: 0 12px;
-  border-radius: 9px;
-  color: var(--txt-2);
-  font-size: 12.5px;
+  border-radius: var(--ax-border-radius-base);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -192,26 +192,26 @@
 }
 
 .rangeBtn:hover {
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
 }
 
 .rangeActive,
 .rangeActive:hover {
-  background: var(--acc);
-  color: var(--on-acc);
+  background: var(--ax-color-primary);
+  color: var(--ax-color-white);
   font-weight: 600;
-  box-shadow: var(--acc-shadow);
+  box-shadow: var(--ax-box-shadow-primary);
 }
 
 .offlineBanner {
   flex: none;
   margin: 0 32px 14px;
   padding: 10px 14px;
-  border: 1px solid var(--warn-border);
-  border-radius: 10px;
-  background: var(--warn-bg);
-  color: var(--amber);
-  font-size: 12.5px;
+  border: 1px solid var(--ax-color-warning-border);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-color-warning-light-9);
+  color: var(--ax-color-warning);
+  font-size: var(--ax-font-size-small);
   line-height: 1.5;
 }
 
@@ -236,8 +236,8 @@
 
 .loadingBox {
   padding: 40px 0;
-  color: var(--txt-2);
-  font-size: 13px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   text-align: center;
 }
 
@@ -259,6 +259,6 @@
   }
 
   .pageTitle {
-    font-size: 24px;
+    font-size: var(--ax-font-size-display-medium);
   }
 }

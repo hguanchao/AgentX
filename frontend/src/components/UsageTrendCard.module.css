@@ -1,10 +1,10 @@
 .card {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-extra-large);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
 }
 
 .head {
@@ -13,7 +13,7 @@
   justify-content: space-between;
   gap: 16px;
   padding: 16px 18px 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--ax-border-color-light);
 }
 
 .heading {
@@ -28,8 +28,8 @@
 }
 
 .title {
-  color: var(--txt);
-  font-size: 14.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-base);
   font-weight: 600;
   letter-spacing: -0.005em;
   line-height: 1.4;
@@ -40,20 +40,20 @@
   align-items: center;
   height: 20px;
   padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel-2);
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
   line-height: 1;
   white-space: nowrap;
 }
 
 .sub {
   margin-top: 3px;
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
 }
 
@@ -63,17 +63,17 @@
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--bg);
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color-page);
 }
 
 .tab {
   height: 28px;
   padding: 0 10px;
-  border-radius: 9px;
-  color: var(--txt-2);
-  font-size: 12px;
+  border-radius: var(--ax-border-radius-base);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -83,15 +83,15 @@
 }
 
 .tab:hover {
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
 }
 
 .tabActive,
 .tabActive:hover {
-  background: var(--acc);
-  color: var(--on-acc);
+  background: var(--ax-color-primary);
+  color: var(--ax-color-white);
   font-weight: 600;
-  box-shadow: var(--acc-shadow);
+  box-shadow: var(--ax-box-shadow-primary);
 }
 
 .body {
@@ -113,20 +113,20 @@
 }
 
 .gridLine {
-  stroke: var(--line);
+  stroke: var(--ax-border-color-light);
   stroke-width: 1;
   stroke-dasharray: 2 4;
 }
 
 .axisText {
-  fill: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  fill: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   font-variant-numeric: tabular-nums;
 }
 
 .guideLine {
-  stroke: var(--line-2);
+  stroke: var(--ax-border-color);
   stroke-width: 1;
   stroke-dasharray: 3 3;
 }
@@ -140,10 +140,10 @@
   min-width: 184px;
   max-width: 286px;
   padding: 10px 12px 11px;
-  border: 1px solid var(--line-2);
-  border-radius: 11px;
-  background: var(--panel-glass);
-  box-shadow: var(--shadow-pop);
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-glass);
+  box-shadow: var(--ax-box-shadow);
   backdrop-filter: blur(14px) saturate(1.2);
   pointer-events: none;
   animation: tooltip-in 0.14s ease both;
@@ -158,8 +158,8 @@
 }
 
 .tooltipLabel {
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -172,9 +172,9 @@
 }
 
 .tooltipValue strong {
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 19px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-large);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -182,16 +182,16 @@
 }
 
 .tooltipValue span {
-  color: var(--txt-2);
-  font-size: 11px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.4;
   white-space: nowrap;
 }
 
 .tooltipMeta {
   margin-top: 2px;
-  color: var(--txt-2);
-  font-size: 10.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-caption);
   font-variant-numeric: tabular-nums;
   line-height: 1.55;
 }
@@ -202,14 +202,14 @@
   gap: 15px;
   min-width: 0;
   padding: 18px 18px 16px 20px;
-  border-left: 1px solid var(--line);
-  background: linear-gradient(180deg, var(--hover-subtle), transparent 72%);
+  border-left: 1px solid var(--ax-border-color-light);
+  background: linear-gradient(180deg, var(--ax-fill-color-light), transparent 72%);
 }
 
 .railEyebrow {
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
   letter-spacing: 0.08em;
   line-height: 1.4;
 }
@@ -222,16 +222,16 @@
 }
 
 .railLabel {
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.4;
 }
 
 .railValue {
   overflow: hidden;
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 19px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-large);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.025em;
@@ -242,8 +242,8 @@
 
 .railSub {
   overflow: hidden;
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   font-style: normal;
   line-height: 1.45;
   text-overflow: ellipsis;
@@ -253,9 +253,9 @@
 .railHint {
   margin-top: auto;
   padding-top: 12px;
-  border-top: 1px solid var(--line);
-  color: var(--txt-3);
-  font-size: 10.5px;
+  border-top: 1px solid var(--ax-border-color-light);
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.6;
 }
 
@@ -277,22 +277,22 @@
   width: 44px;
   height: 44px;
   margin-bottom: 4px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: var(--nav-active-bg);
-  color: var(--acc);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-nav-active-bg);
+  color: var(--ax-color-primary);
 }
 
 .empty strong {
-  color: var(--txt);
-  font-size: 13.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-base);
   font-weight: 600;
 }
 
 .empty p {
   max-width: 340px;
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.65;
 }
 
@@ -315,7 +315,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px 16px;
     padding: 14px 18px 16px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--ax-border-color-light);
     border-left: 0;
   }
 

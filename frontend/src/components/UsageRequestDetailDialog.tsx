@@ -78,7 +78,7 @@ export function UsageRequestDetailDialog({
         : '—'
   const protocolText = meta?.protocol ? PROTOCOL_LABELS[meta.protocol] : '未知'
   const providerName = meta?.name ?? record.providerId
-  const accent = meta?.accent ?? 'var(--txt-3)'
+  const accent = meta?.accent ?? 'var(--ax-text-color-secondary)'
   const priceText = cost
     ? `输入 ${cost.priceInput != null ? `$${cost.priceInput} / 1M` : '未配置'} · 输出 ${
         cost.priceOutput != null ? `$${cost.priceOutput} / 1M` : '未配置'

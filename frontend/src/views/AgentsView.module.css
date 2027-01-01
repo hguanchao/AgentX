@@ -20,8 +20,8 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  color: var(--txt-3);
-  font-size: 11.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -30,12 +30,12 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--txt-2);
+  color: var(--ax-text-color-regular);
   font-weight: 600;
 }
 
 .toolbarLabel svg {
-  color: var(--acc);
+  color: var(--ax-color-primary);
 }
 
 .summaryText {
@@ -46,9 +46,9 @@
 }
 
 .summaryText b {
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 400;
   line-height: 1;
 }
@@ -57,7 +57,7 @@
   width: 1px;
   height: 11px;
   margin: 0 3px;
-  background: var(--line-2);
+  background: var(--ax-border-color);
 }
 
 .safetyNote {
@@ -65,12 +65,12 @@
   align-items: center;
   gap: 5px;
   margin-left: 4px;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .safetyNote svg {
   flex: none;
-  color: var(--acc-2);
+  color: var(--ax-color-success);
 }
 
 .refreshBtn {
@@ -80,11 +80,11 @@
   gap: 6px;
   height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--txt-2);
-  font-size: 11.5px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-small);
+  background: var(--ax-bg-color);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -94,9 +94,9 @@
 }
 
 .refreshBtn:hover:not(:disabled) {
-  border-color: var(--line-2);
-  background: var(--hover-subtle);
-  color: var(--txt);
+  border-color: var(--ax-border-color);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
 }
 
 .refreshBtn:disabled {
@@ -109,15 +109,15 @@
   align-items: center;
   gap: 10px;
   padding: 11px 14px;
-  border: 1px solid var(--warn-border);
-  border-radius: 12px;
-  background: var(--warn-bg);
+  border: 1px solid var(--ax-color-warning-border);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-color-warning-light-9);
 }
 
 .noModelIcon {
   display: inline-flex;
   flex: none;
-  color: var(--amber);
+  color: var(--ax-color-warning);
 }
 
 .noModelCopy {
@@ -127,16 +127,16 @@
 
 .noModelCopy strong {
   display: block;
-  color: var(--txt);
-  font-size: 12.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
   line-height: 1.4;
 }
 
 .noModelCopy p {
   margin-top: 1px;
-  color: var(--txt-2);
-  font-size: 11.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
 }
 
@@ -147,16 +147,16 @@
   gap: 4px;
   height: 30px;
   padding: 0 9px;
-  border-radius: 8px;
-  color: var(--acc);
-  font-size: 12px;
+  border-radius: var(--ax-border-radius-small);
+  color: var(--ax-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 600;
   white-space: nowrap;
   transition: background 0.16s ease;
 }
 
 .linkBtn:hover {
-  background: var(--hover-subtle);
+  background: var(--ax-fill-color-light);
 }
 
 .agentGrid {
@@ -232,17 +232,17 @@
   min-width: 0;
   padding: 17px 18px 16px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-2x-large);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
 
 .agentCard:hover {
-  border-color: var(--line-2);
+  border-color: var(--ax-border-color);
 }
 
 .agentCard[data-expanded='true'] {
@@ -250,18 +250,18 @@
 }
 
 .agentCard[data-connected='true'] {
-  border-color: color-mix(in srgb, var(--acc-2) 28%, var(--line));
+  border-color: color-mix(in srgb, var(--ax-color-success) 28%, var(--ax-border-color-light));
   background:
     radial-gradient(
       95% 70% at 100% 0%,
-      color-mix(in srgb, var(--acc-2) 8%, transparent),
+      color-mix(in srgb, var(--ax-color-success) 8%, transparent),
       transparent 58%
     ),
-    var(--panel);
+    var(--ax-bg-color);
 }
 
 .agentCard[data-connected='true']:hover {
-  border-color: color-mix(in srgb, var(--acc-2) 40%, var(--line));
+  border-color: color-mix(in srgb, var(--ax-color-success) 40%, var(--ax-border-color-light));
 }
 
 .cardHead {
@@ -279,19 +279,19 @@
   height: 24px;
   padding: 0 8px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--panel-2) 80%, transparent);
-  color: var(--txt-2);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-small);
+  background: color-mix(in srgb, var(--ax-bg-color-soft) 80%, transparent);
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .collapsedModel[data-empty='true'] {
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .headActions {
@@ -299,7 +299,7 @@
   flex: none;
   align-items: center;
   gap: 7px;
-  color: var(--amber);
+  color: var(--ax-color-warning);
 }
 
 .identityButton {
@@ -309,7 +309,7 @@
   gap: 11px;
   min-width: 0;
   padding: 0;
-  border-radius: 10px;
+  border-radius: var(--ax-border-radius-base);
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -317,12 +317,12 @@
 
 .identityButton:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .identityButton:hover .agentName,
 .identityButton:focus-visible .agentName {
-  color: var(--acc);
+  color: var(--ax-color-primary);
 }
 
 .logoBox {
@@ -332,48 +332,48 @@
   justify-content: center;
   width: 42px;
   height: 42px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel-2);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color-soft);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ax-color-white) 4%, transparent);
 }
 
 .logoBox[data-agent='claude-code'] {
-  border-color: color-mix(in srgb, #d97757 24%, var(--line));
-  background: color-mix(in srgb, #d97757 11%, var(--panel-2));
+  border-color: color-mix(in srgb, #d97757 24%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #d97757 11%, var(--ax-bg-color-soft));
 }
 
 .logoBox[data-agent='gemini-cli'] {
-  border-color: color-mix(in srgb, #4285f4 22%, var(--line));
-  background: color-mix(in srgb, #4285f4 9%, var(--panel-2));
+  border-color: color-mix(in srgb, #4285f4 22%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #4285f4 9%, var(--ax-bg-color-soft));
 }
 
 .logoBox[data-agent='pi'] {
-  border-color: color-mix(in srgb, var(--txt-2) 20%, var(--line));
-  background: color-mix(in srgb, var(--txt-2) 7%, var(--panel-2));
-  color: var(--txt);
+  border-color: color-mix(in srgb, var(--ax-text-color-regular) 20%, var(--ax-border-color-light));
+  background: color-mix(in srgb, var(--ax-text-color-regular) 7%, var(--ax-bg-color-soft));
+  color: var(--ax-text-color-primary);
 }
 
 .logoBox[data-agent='zcode'] {
-  border-color: color-mix(in srgb, #5b6cff 24%, var(--line));
-  background: color-mix(in srgb, #5b6cff 9%, var(--panel-2));
+  border-color: color-mix(in srgb, #5b6cff 24%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #5b6cff 9%, var(--ax-bg-color-soft));
 }
 
 .logoBox[data-agent='qoder'] {
-  border-color: color-mix(in srgb, #2adb5c 24%, var(--line));
-  background: color-mix(in srgb, #2adb5c 8%, var(--panel-2));
-  color: var(--txt);
+  border-color: color-mix(in srgb, #2adb5c 24%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #2adb5c 8%, var(--ax-bg-color-soft));
+  color: var(--ax-text-color-primary);
 }
 
 .logoBox[data-agent='workbuddy'] {
-  border-color: color-mix(in srgb, #01c886 24%, var(--line));
-  background: color-mix(in srgb, #01c886 8%, var(--panel-2));
+  border-color: color-mix(in srgb, #01c886 24%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #01c886 8%, var(--ax-bg-color-soft));
 }
 
 .logoBox img,
 .installLogo img {
   display: block;
-  border-radius: 4px;
+  border-radius: var(--ax-border-radius-mini);
   object-fit: contain;
 }
 
@@ -384,8 +384,8 @@
 .agentName {
   display: block;
   overflow: hidden;
-  color: var(--txt);
-  font-size: 15px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-medium);
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.3;
@@ -398,19 +398,19 @@
   display: block;
   margin-top: 3px;
   overflow: hidden;
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .agentDesc[data-busy='true'] {
-  color: var(--amber);
+  color: var(--ax-color-warning);
 }
 
 .agentDesc[data-error='true'] {
-  color: var(--rose);
+  color: var(--ax-color-danger);
 }
 
 .configBlock {
@@ -419,8 +419,8 @@
 
 .fieldLabel {
   display: block;
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   font-weight: 500;
   letter-spacing: 0.01em;
   line-height: 1.4;
@@ -448,15 +448,15 @@
   gap: 6px;
   min-width: 0;
   padding: 4px;
-  color: var(--txt-2);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.4;
 }
 
 .pathChip svg {
   flex: none;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .pathText {
@@ -473,21 +473,21 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--ax-border-radius-extra-small);
   background: transparent;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
   transition:
     background 0.16s ease,
     color 0.16s ease;
 }
 
 .pathCopyBtn:hover {
-  background: var(--hover-subtle);
-  color: var(--txt);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
 }
 
 .pathCopyBtn[data-copied='true'] {
-  color: var(--acc-2);
+  color: var(--ax-color-success);
 }
 
 .statusGrid {
@@ -505,8 +505,8 @@
 
 .statusItem strong {
   overflow: hidden;
-  color: var(--txt);
-  font-size: 13px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -515,18 +515,18 @@
 
 .statusItem code {
   overflow: hidden;
-  color: var(--txt-2);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.55;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .statusItem code[data-empty='true'] {
-  color: var(--txt-3);
-  font-family: var(--font-body);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family);
+  font-size: var(--ax-font-size-caption);
 }
 
 
@@ -576,8 +576,8 @@
   grid-column: 2;
   grid-row: 1;
   padding: 0 20px;
-  border-left: 1px solid var(--line);
-  border-right: 1px solid var(--line);
+  border-left: 1px solid var(--ax-border-color-light);
+  border-right: 1px solid var(--ax-border-color-light);
 }
 
 .cardBody > .errorBox {
@@ -604,11 +604,11 @@
   align-items: flex-start;
   gap: 7px;
   padding: 9px 10px;
-  border: 1px solid var(--danger-border);
-  border-radius: 9px;
-  background: var(--danger-bg);
-  color: var(--rose);
-  font-size: 11.5px;
+  border: 1px solid var(--ax-color-danger-border);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-color-danger-light-9);
+  color: var(--ax-color-danger);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
 }
 
@@ -630,9 +630,9 @@
   gap: 10px;
   min-height: 36px;
   padding: 0 8px 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--panel-2) 62%, transparent);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: color-mix(in srgb, var(--ax-bg-color-soft) 62%, transparent);
 }
 
 .modelEmptyText {
@@ -640,14 +640,14 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  color: var(--txt-2);
-  font-size: 12px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.4;
 }
 
 .modelEmptyText svg {
   flex: none;
-  color: var(--amber);
+  color: var(--ax-color-warning);
 }
 
 .modelEmptyAction {
@@ -657,16 +657,16 @@
   gap: 3px;
   height: 26px;
   padding: 0 6px;
-  border-radius: 6px;
-  color: var(--acc);
-  font-size: 11.5px;
+  border-radius: var(--ax-border-radius-extra-small);
+  color: var(--ax-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 600;
   white-space: nowrap;
   transition: background 0.16s ease;
 }
 
 .modelEmptyAction:hover {
-  background: var(--hover-subtle);
+  background: var(--ax-fill-color-light);
 }
 
 .controlsFooter {
@@ -680,15 +680,15 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.55;
 }
 
 .detailNote svg {
   flex: none;
   margin-top: 2px;
-  color: var(--acc-2);
+  color: var(--ax-color-success);
 }
 
 .restoreBtn {
@@ -699,11 +699,11 @@
   width: 100%;
   height: 36px;
   padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel-2);
-  color: var(--txt-2);
-  font-size: 12.5px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -713,9 +713,9 @@
 }
 
 .restoreBtn:hover:not(:disabled) {
-  border-color: var(--line-2);
-  background: var(--hover-subtle);
-  color: var(--txt);
+  border-color: var(--ax-border-color);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
 }
 
 .restoreBtn:disabled {
@@ -744,8 +744,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: var(--txt);
-  font-size: 13px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -757,19 +757,19 @@
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-extra-small);
+  background: var(--ax-bg-color);
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
   font-weight: 400;
   line-height: 1;
 }
 
 .installSub {
-  color: var(--txt-3);
-  font-size: 11.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
 }
 
@@ -785,17 +785,17 @@
   gap: 16px;
   align-items: center;
   padding: 11px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
   transition:
     background 0.18s ease,
     border-color 0.18s ease;
 }
 
 .installRow:hover {
-  border-color: var(--line-2);
+  border-color: var(--ax-border-color);
 }
 
 .installWho {
@@ -812,41 +812,41 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel-2);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-soft);
 }
 
 .installLogo[data-agent='claude-code'] {
-  border-color: color-mix(in srgb, #d97757 22%, var(--line));
-  background: color-mix(in srgb, #d97757 9%, var(--panel-2));
+  border-color: color-mix(in srgb, #d97757 22%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #d97757 9%, var(--ax-bg-color-soft));
 }
 
 .installLogo[data-agent='gemini-cli'] {
-  border-color: color-mix(in srgb, #4285f4 20%, var(--line));
-  background: color-mix(in srgb, #4285f4 8%, var(--panel-2));
+  border-color: color-mix(in srgb, #4285f4 20%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #4285f4 8%, var(--ax-bg-color-soft));
 }
 
 .installLogo[data-agent='pi'] {
-  border-color: color-mix(in srgb, var(--txt-2) 18%, var(--line));
-  background: color-mix(in srgb, var(--txt-2) 6%, var(--panel-2));
-  color: var(--txt);
+  border-color: color-mix(in srgb, var(--ax-text-color-regular) 18%, var(--ax-border-color-light));
+  background: color-mix(in srgb, var(--ax-text-color-regular) 6%, var(--ax-bg-color-soft));
+  color: var(--ax-text-color-primary);
 }
 
 .installLogo[data-agent='zcode'] {
-  border-color: color-mix(in srgb, #5b6cff 20%, var(--line));
-  background: color-mix(in srgb, #5b6cff 8%, var(--panel-2));
+  border-color: color-mix(in srgb, #5b6cff 20%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #5b6cff 8%, var(--ax-bg-color-soft));
 }
 
 .installLogo[data-agent='qoder'] {
-  border-color: color-mix(in srgb, #2adb5c 20%, var(--line));
-  background: color-mix(in srgb, #2adb5c 7%, var(--panel-2));
-  color: var(--txt);
+  border-color: color-mix(in srgb, #2adb5c 20%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #2adb5c 7%, var(--ax-bg-color-soft));
+  color: var(--ax-text-color-primary);
 }
 
 .installLogo[data-agent='workbuddy'] {
-  border-color: color-mix(in srgb, #01c886 20%, var(--line));
-  background: color-mix(in srgb, #01c886 7%, var(--panel-2));
+  border-color: color-mix(in srgb, #01c886 20%, var(--ax-border-color-light));
+  background: color-mix(in srgb, #01c886 7%, var(--ax-bg-color-soft));
 }
 
 .installText {
@@ -855,8 +855,8 @@
 
 .installName {
   display: block;
-  color: var(--txt);
-  font-size: 12.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -865,8 +865,8 @@
   display: block;
   margin-top: 1px;
   overflow: hidden;
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -889,9 +889,9 @@
 
 .shellLabel {
   overflow: hidden;
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -904,23 +904,23 @@
   min-width: 0;
   height: 32px;
   padding-left: 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel-2);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-small);
+  background: var(--ax-bg-color-soft);
   transition: border-color 0.16s ease;
 }
 
 .commandBox:hover {
-  border-color: var(--line-2);
+  border-color: var(--ax-border-color);
 }
 
 .commandCode {
   flex: 1;
   min-width: 0;
   overflow-x: auto;
-  color: var(--txt-2);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.4;
   scrollbar-width: none;
   white-space: nowrap;
@@ -939,19 +939,19 @@
   width: 30px;
   height: 30px;
   border-radius: 0 7px 7px 0;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
   transition:
     background 0.16s ease,
     color 0.16s ease;
 }
 
 .copyBtn:hover {
-  background: var(--hover-subtle);
-  color: var(--txt);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
 }
 
 .copyBtn[data-copied='true'] {
-  color: var(--acc-2);
+  color: var(--ax-color-success);
 }
 
 .emptyCard,
@@ -964,16 +964,16 @@
   gap: 8px;
   min-height: 260px;
   padding: 42px 24px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-extra-large);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
   text-align: center;
 }
 
 .loadingCard {
-  color: var(--txt-3);
-  font-size: 12.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-small);
 }
 
 .emptyIcon,
@@ -984,31 +984,31 @@
   width: 46px;
   height: 46px;
   margin-bottom: 3px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--nav-active-bg);
-  color: var(--acc);
-  box-shadow: 0 0 0 6px var(--hover-subtle);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-large);
+  background: var(--ax-nav-active-bg);
+  color: var(--ax-color-primary);
+  box-shadow: 0 0 0 6px var(--ax-fill-color-light);
 }
 
 .errorIcon {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
-  color: var(--rose);
+  border-color: var(--ax-color-danger-border);
+  background: var(--ax-color-danger-light-9);
+  color: var(--ax-color-danger);
 }
 
 .emptyCard strong,
 .errorCard strong {
-  color: var(--txt);
-  font-size: 14.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-base);
   font-weight: 600;
 }
 
 .emptyCard p,
 .errorCard p {
   max-width: 440px;
-  color: var(--txt-3);
-  font-size: 12.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-small);
   line-height: 1.65;
 }
 
@@ -1016,17 +1016,17 @@
   height: 34px;
   margin-top: 6px;
   padding: 0 14px;
-  border: 1px solid var(--line-2);
-  border-radius: 9px;
-  background: var(--panel-2);
-  color: var(--txt);
-  font-size: 12px;
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-soft);
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   transition: background 0.16s ease;
 }
 
 .retryBtn:hover {
-  background: var(--hover-subtle);
+  background: var(--ax-fill-color-light);
 }
 
 @keyframes spin {
@@ -1086,7 +1086,7 @@
     grid-column: 2;
     grid-row: 1 / span 3;
     padding-left: 24px;
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--ax-border-color-light);
   }
 }
 
@@ -1121,7 +1121,7 @@
   .cardBody > .controls {
     padding-top: 10px;
     padding-left: 0;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--ax-border-color-light);
     border-left: 0;
   }
 

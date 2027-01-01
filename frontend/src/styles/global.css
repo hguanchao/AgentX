@@ -16,9 +16,9 @@ body,
 body {
   overflow: hidden;
   overflow: clip;
-  background: var(--bg);
-  color: var(--txt);
-  font-family: var(--font-body);
+  background: var(--ax-bg-color-page);
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -43,7 +43,7 @@ textarea {
 }
 
 :focus-visible {
-  outline: 2px solid var(--acc-2);
+  outline: 2px solid var(--ax-color-success);
   outline-offset: 2px;
 }
 
@@ -60,8 +60,8 @@ textarea:focus-visible {
 
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  border-radius: 10px;
-  background: var(--scrollbar-thumb);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-scrollbar-thumb-bg);
   background-clip: content-box;
 }
 
@@ -96,7 +96,7 @@ textarea:focus-visible {
 }
 
 ::selection {
-  background: rgba(110, 115, 247, 0.28);
+  background: color-mix(in srgb, var(--ax-color-primary) 28%, transparent);
 }
 
 /* Theme switches cross-fade via the View Transition API when available. */

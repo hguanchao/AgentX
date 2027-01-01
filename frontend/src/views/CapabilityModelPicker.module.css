@@ -8,13 +8,13 @@
   height: 32px;
   padding: 0 10px;
   overflow: hidden;
-  border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-small);
   outline: none;
-  background: var(--bg);
-  color: var(--txt);
-  font-family: var(--font-body);
-  font-size: 12.5px;
+  background: var(--ax-bg-color-page);
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family);
+  font-size: var(--ax-font-size-small);
   line-height: 1.4;
   text-align: left;
   cursor: pointer;
@@ -26,8 +26,8 @@
 .trigger:focus-visible,
 .triggerOpen {
   outline: none;
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .triggerLabel {
@@ -38,12 +38,12 @@
 }
 
 .triggerMissing {
-  color: var(--amber);
+  color: var(--ax-color-warning);
 }
 
 .chevron {
   flex: none;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
   transition:
     color 0.18s ease,
     transform 0.18s ease;
@@ -51,23 +51,23 @@
 
 .triggerOpen .chevron,
 .chevronOpen {
-  color: var(--txt-2);
+  color: var(--ax-text-color-regular);
   transform: rotate(180deg);
 }
 
 .popover {
   position: fixed;
-  z-index: var(--z-popover);
+  z-index: var(--ax-z-index-popover);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--modal-bg);
-  box-shadow: var(--shadow-pop);
-  color: var(--txt);
-  font-family: var(--font-body);
-  font-size: 12.5px;
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color-overlay);
+  box-shadow: var(--ax-box-shadow);
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family);
+  font-size: var(--ax-font-size-small);
   transform-origin: var(--radix-popover-content-transform-origin, top right);
   animation: capability-picker-in 0.14s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
@@ -78,8 +78,8 @@
   align-items: center;
   gap: 8px;
   padding: 0 10px;
-  border-bottom: 1px solid var(--line);
-  color: var(--txt-3);
+  border-bottom: 1px solid var(--ax-border-color-light);
+  color: var(--ax-text-color-secondary);
 }
 
 .searchInput {
@@ -90,13 +90,13 @@
   border: none;
   outline: none;
   background: transparent;
-  color: var(--txt);
-  font-family: var(--font-body);
-  font-size: 12.5px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family);
+  font-size: var(--ax-font-size-small);
 }
 
 .searchInput::placeholder {
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .list {
@@ -109,7 +109,7 @@
 .resetGroup {
   padding-bottom: 4px;
   margin-bottom: 4px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--ax-border-color-light);
 }
 
 .group + .group {
@@ -121,8 +121,8 @@
   align-items: center;
   gap: 6px;
   padding: 7px 8px 4px 10px;
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -131,7 +131,7 @@
   flex: none;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--ax-border-radius-circle);
 }
 
 .groupName {
@@ -148,8 +148,8 @@
   width: 100%;
   height: 34px;
   padding: 0 8px 0 10px;
-  border-radius: 7px;
-  color: var(--txt-2);
+  border-radius: var(--ax-border-radius-extra-small);
+  color: var(--ax-text-color-regular);
   text-align: left;
   transition:
     background 0.14s ease,
@@ -158,13 +158,13 @@
 
 .item:hover,
 .itemActive {
-  background: var(--select-highlight-bg);
-  box-shadow: inset 0 0 0 1px var(--select-highlight-ring);
-  color: var(--txt);
+  background: var(--ax-select-highlight-bg);
+  box-shadow: inset 0 0 0 1px var(--ax-select-highlight-border);
+  color: var(--ax-text-color-primary);
 }
 
 .itemReset .itemTitle {
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
   font-weight: 500;
 }
 
@@ -183,8 +183,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.4;
 }
 
@@ -192,7 +192,7 @@
   display: inline-flex;
   flex: none;
   margin-left: auto;
-  color: var(--acc);
+  color: var(--ax-color-primary);
 }
 
 .empty {
@@ -200,14 +200,14 @@
   flex-direction: column;
   gap: 4px;
   padding: 12px 10px 14px;
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.55;
 }
 
 .empty strong {
-  color: var(--txt-2);
-  font-size: 12.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   font-weight: 500;
 }
 

@@ -9,21 +9,21 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--txt-2);
-  font-size: 12.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   font-weight: 500;
   white-space: nowrap;
   user-select: none;
 }
 
 .enabledLabel {
-  color: var(--txt-2);
+  color: var(--ax-text-color-regular);
 }
 
 .divider {
   width: 1px;
   height: 20px;
-  background: var(--line);
+  background: var(--ax-border-color-light);
 }
 
 .form {
@@ -38,7 +38,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px 0 16px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--ax-border-color-light);
 }
 
 .formSection:last-child {
@@ -60,8 +60,8 @@
 }
 
 .sectionTitle {
-  color: var(--txt);
-  font-size: 13px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -73,11 +73,11 @@
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 999px;
-  background: var(--hover);
-  color: var(--txt-2);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-fill-color);
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
 }
 
 .sectionActions {
@@ -96,8 +96,8 @@
 }
 
 .label {
-  color: var(--txt-2);
-  font-size: 12.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -121,67 +121,67 @@
 
 .fieldHint {
   margin: -1px 0 0;
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.45;
 }
 
 .fieldHintError {
-  color: var(--rose);
+  color: var(--ax-color-danger);
 }
 
 .input {
   width: 100%;
   height: 36px;
   padding: 0 11px;
-  border: 1px solid var(--line-2);
-  border-radius: 9px;
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
   outline: none;
-  background: var(--bg);
-  color: var(--txt);
-  font-family: var(--font-body);
-  font-size: 13px;
+  background: var(--ax-bg-color-page);
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family);
+  font-size: var(--ax-font-size-small);
   line-height: 1.4;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .input:focus,
 .input:focus-visible {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .input::placeholder {
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .input[data-invalid='true'] {
-  border-color: var(--rose);
-  box-shadow: 0 0 0 3px var(--danger-bg);
+  border-color: var(--ax-color-danger);
+  box-shadow: 0 0 0 3px var(--ax-color-danger-light-9);
 }
 
 .inputSmall {
   height: 32px;
   padding: 0 9px;
-  font-size: 12px;
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .endpointBox {
   overflow: hidden;
-  border: 1px solid var(--line-2);
-  border-radius: 10px;
-  background: var(--bg);
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-page);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .endpointBox:focus-within {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .endpointBox[data-invalid='true'] {
-  border-color: var(--rose);
-  box-shadow: 0 0 0 3px var(--danger-bg);
+  border-color: var(--ax-color-danger);
+  box-shadow: 0 0 0 3px var(--ax-color-danger-light-9);
 }
 
 .endpointTabs {
@@ -199,23 +199,23 @@
   gap: 4px;
   height: 30px;
   padding: 0 6px;
-  border-radius: 8px;
-  color: var(--txt-2);
-  font-size: 12px;
+  border-radius: var(--ax-border-radius-small);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   white-space: nowrap;
   transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .segBtn:hover {
-  color: var(--txt);
+  color: var(--ax-text-color-primary);
 }
 
 .segBtn[data-selected='true'] {
-  background: var(--acc);
-  color: var(--on-acc);
+  background: var(--ax-color-primary);
+  color: var(--ax-color-white);
   font-weight: 600;
-  box-shadow: var(--acc-shadow);
+  box-shadow: var(--ax-box-shadow-primary);
 }
 
 .endpointUrlRow {
@@ -224,12 +224,12 @@
   gap: 8px;
   min-height: 38px;
   padding: 0 7px 0 11px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--ax-border-color-light);
 }
 
 .endpointLinkIcon {
   flex: none;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .endpointUrlInput {
@@ -239,13 +239,13 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-small);
 }
 
 .endpointUrlInput::placeholder {
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .endpointDetect {
@@ -255,16 +255,16 @@
   gap: 5px;
   height: 26px;
   padding: 0 8px;
-  border-radius: 7px;
-  color: var(--acc);
-  font-size: 11.5px;
+  border-radius: var(--ax-border-radius-extra-small);
+  color: var(--ax-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   white-space: nowrap;
   transition: background 0.15s ease, opacity 0.15s ease;
 }
 
 .endpointDetect:hover:not(:disabled) {
-  background: var(--nav-active-bg);
+  background: var(--ax-nav-active-bg);
 }
 
 .endpointDetect:disabled {
@@ -288,23 +288,23 @@
   gap: 8px;
   min-height: 36px;
   padding: 0 7px 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel-2);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-soft);
 }
 
 .keyIcon {
   flex: none;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .keyValue {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -312,10 +312,10 @@
 .keyBadge {
   flex: none;
   padding: 2px 6px;
-  border-radius: 5px;
-  background: var(--nav-active-bg);
-  color: var(--acc);
-  font-size: 10.5px;
+  border-radius: var(--ax-border-radius-extra-small);
+  background: var(--ax-nav-active-bg);
+  color: var(--ax-color-primary);
+  font-size: var(--ax-font-size-caption);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -334,19 +334,19 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  color: var(--txt-3);
+  border-radius: var(--ax-border-radius-extra-small);
+  color: var(--ax-text-color-secondary);
   transition: background 0.15s ease, color 0.15s ease;
 }
 
 .iconBtn:hover:not(:disabled) {
-  background: var(--hover-subtle);
-  color: var(--txt);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
 }
 
 .iconBtnDanger:hover:not(:disabled) {
-  background: var(--danger-bg);
-  color: var(--rose);
+  background: var(--ax-color-danger-light-9);
+  color: var(--ax-color-danger);
 }
 
 .iconBtn:disabled {
@@ -361,10 +361,10 @@
   gap: 6px;
   width: 100%;
   height: 34px;
-  border: 1px dashed var(--line-2);
-  border-radius: 9px;
-  color: var(--txt-2);
-  font-size: 12px;
+  border: 1px dashed var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
@@ -375,9 +375,9 @@
 }
 
 .keyAddTrigger:hover {
-  border-color: color-mix(in srgb, var(--acc) 45%, var(--line-2));
-  background: var(--hover-subtle);
-  color: var(--acc);
+  border-color: color-mix(in srgb, var(--ax-color-primary) 45%, var(--ax-border-color));
+  background: var(--ax-fill-color-light);
+  color: var(--ax-color-primary);
 }
 
 .keyAddRow {
@@ -394,15 +394,15 @@
   min-width: 0;
   height: 34px;
   padding: 0 7px 0 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 9px;
-  background: var(--bg);
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-page);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .keyAddInput:focus-within {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .keyAddInput input {
@@ -411,14 +411,14 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .keyAddInput input::placeholder {
-  color: var(--txt-3);
-  font-family: var(--font-body);
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family);
 }
 
 .btn {
@@ -430,8 +430,8 @@
   height: 34px;
   padding: 0 13px;
   border: 1px solid transparent;
-  border-radius: 9px;
-  font-size: 12.5px;
+  border-radius: var(--ax-border-radius-base);
+  font-size: var(--ax-font-size-small);
   font-weight: 500;
   white-space: nowrap;
   transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, filter 0.16s ease;
@@ -445,33 +445,33 @@
 .btnSmall {
   height: 30px;
   padding: 0 10px;
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--ax-border-radius-small);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .btnChip {
   height: 30px;
   padding: 0 10px;
-  border-color: var(--line-2);
-  background: var(--panel);
-  color: var(--txt-2);
-  font-size: 12px;
+  border-color: var(--ax-border-color);
+  background: var(--ax-bg-color);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .btnChip:hover:not(:disabled) {
-  background: var(--hover-subtle);
-  color: var(--txt);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
 }
 
 .btnSubtle {
-  border-color: var(--line-2);
-  background: var(--panel);
-  color: var(--txt-2);
+  border-color: var(--ax-border-color);
+  background: var(--ax-bg-color);
+  color: var(--ax-text-color-regular);
 }
 
 .btnSubtle:hover:not(:disabled) {
-  background: var(--hover-subtle);
-  color: var(--txt);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
 }
 
 .textAction {
@@ -479,8 +479,8 @@
   flex: none;
   align-items: center;
   gap: 5px;
-  color: var(--acc);
-  font-size: 12px;
+  color: var(--ax-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   white-space: nowrap;
   transition: opacity 0.15s ease;
@@ -497,9 +497,9 @@
 
 .modelPanel {
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel-2);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color-soft);
 }
 
 .modelToolbar {
@@ -508,23 +508,23 @@
   justify-content: space-between;
   gap: 10px;
   padding: 7px 10px;
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel) 64%, transparent);
+  border-bottom: 1px solid var(--ax-border-color-light);
+  background: color-mix(in srgb, var(--ax-bg-color) 64%, transparent);
 }
 
 .modelToolbarTitle {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--txt-2);
-  font-size: 12px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 600;
   white-space: nowrap;
 }
 
 .modelToolbarTitle span {
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   font-weight: 400;
 }
 
@@ -543,15 +543,15 @@
   width: 148px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--txt-3);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-small);
+  background: var(--ax-bg-color-page);
+  color: var(--ax-text-color-secondary);
 }
 
 .miniSearch:focus-within {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .miniSearch input {
@@ -560,12 +560,12 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--txt);
-  font-size: 11.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .miniSearch input::placeholder {
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .modelGroups {
@@ -585,7 +585,7 @@
 
 .modelKindSection + .modelKindSection {
   padding-top: 12px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--ax-border-color-light);
 }
 
 .modelKindHead {
@@ -595,8 +595,8 @@
 }
 
 .modelKindLabel {
-  color: var(--txt-2);
-  font-size: 12px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -608,10 +608,10 @@
   min-width: 18px;
   height: 16px;
   padding: 0 5px;
-  border-radius: 999px;
-  background: var(--hover-subtle);
-  color: var(--txt-3);
-  font-size: 10px;
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-caption);
   font-weight: 500;
   line-height: 1;
 }
@@ -630,8 +630,8 @@
 }
 
 .modelGroupLabel {
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   font-weight: 500;
   letter-spacing: 0.01em;
 }
@@ -649,12 +649,12 @@
   max-width: 100%;
   height: 28px;
   padding: 0 10px 0 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--txt-2);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-bg-color);
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1;
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
@@ -666,8 +666,8 @@
 }
 
 .modelChip:hover {
-  border-color: color-mix(in srgb, var(--acc) 42%, var(--line-2));
-  color: var(--txt);
+  border-color: color-mix(in srgb, var(--ax-color-primary) 42%, var(--ax-border-color));
+  color: var(--ax-text-color-primary);
 }
 
 .chipCheck {
@@ -677,95 +677,95 @@
   justify-content: center;
   width: 15px;
   height: 15px;
-  border: 1.5px solid var(--line-2);
-  border-radius: 50%;
+  border: 1.5px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-circle);
   color: transparent;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .chipMeta {
   flex: none;
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
   font-weight: 400;
   white-space: nowrap;
 }
 
 .modelChip[data-selected='true'] .chipMeta {
-  color: color-mix(in srgb, var(--acc) 66%, var(--txt-3));
+  color: color-mix(in srgb, var(--ax-color-primary) 66%, var(--ax-text-color-secondary));
 }
 
 .modelChip[data-selected='true'] {
-  border-color: color-mix(in srgb, var(--acc) 38%, transparent);
-  background: color-mix(in srgb, var(--acc) 9%, var(--panel));
-  color: var(--acc);
+  border-color: color-mix(in srgb, var(--ax-color-primary) 38%, transparent);
+  background: color-mix(in srgb, var(--ax-color-primary) 9%, var(--ax-bg-color));
+  color: var(--ax-color-primary);
   font-weight: 500;
 }
 
 .modelChip[data-selected='true'] .chipCheck {
-  border-color: var(--acc);
-  background: var(--acc);
-  color: var(--on-acc);
+  border-color: var(--ax-color-primary);
+  background: var(--ax-color-primary);
+  color: var(--ax-color-white);
 }
 
 .modelChip[data-test-state='testing'] .chipCheck,
 .modelChip[data-selected='true'][data-test-state='testing'] .chipCheck {
   border-color: transparent;
   background: transparent;
-  color: var(--acc);
+  color: var(--ax-color-primary);
 }
 
 .modelChip[data-test-state='fail'] {
-  border-color: color-mix(in srgb, var(--rose) 42%, var(--line-2));
+  border-color: color-mix(in srgb, var(--ax-color-danger) 42%, var(--ax-border-color));
 }
 
 .modelChip[data-test-state='fail'] .chipCheck {
-  border-color: var(--rose);
-  background: color-mix(in srgb, var(--rose) 12%, transparent);
-  color: var(--rose);
+  border-color: var(--ax-color-danger);
+  background: color-mix(in srgb, var(--ax-color-danger) 12%, transparent);
+  color: var(--ax-color-danger);
 }
 
 .modelChip[data-selected='true'][data-test-state='fail'] {
-  border-color: color-mix(in srgb, var(--rose) 42%, transparent);
-  background: color-mix(in srgb, var(--rose) 9%, var(--panel));
-  color: var(--rose);
+  border-color: color-mix(in srgb, var(--ax-color-danger) 42%, transparent);
+  background: color-mix(in srgb, var(--ax-color-danger) 9%, var(--ax-bg-color));
+  color: var(--ax-color-danger);
 }
 
 .modelChip[data-selected='true'][data-test-state='fail'] .chipCheck {
-  border-color: var(--rose);
-  background: var(--rose);
-  color: var(--on-acc);
+  border-color: var(--ax-color-danger);
+  background: var(--ax-color-danger);
+  color: var(--ax-color-white);
 }
 
 .modelChip[data-test-state='fail'] .chipMeta {
-  color: color-mix(in srgb, var(--rose) 66%, var(--txt-3));
+  color: color-mix(in srgb, var(--ax-color-danger) 66%, var(--ax-text-color-secondary));
 }
 
 .modelChip[data-test-state='ok'] {
-  border-color: color-mix(in srgb, var(--acc-2) 38%, var(--line-2));
+  border-color: color-mix(in srgb, var(--ax-color-success) 38%, var(--ax-border-color));
 }
 
 .modelChip[data-test-state='ok'] .chipCheck {
-  border-color: var(--acc-2);
-  background: color-mix(in srgb, var(--acc-2) 12%, transparent);
-  color: var(--acc-2);
+  border-color: var(--ax-color-success);
+  background: color-mix(in srgb, var(--ax-color-success) 12%, transparent);
+  color: var(--ax-color-success);
 }
 
 .modelChip[data-selected='true'][data-test-state='ok'] {
-  border-color: color-mix(in srgb, var(--acc-2) 42%, transparent);
-  background: color-mix(in srgb, var(--acc-2) 9%, var(--panel));
-  color: var(--acc-2);
+  border-color: color-mix(in srgb, var(--ax-color-success) 42%, transparent);
+  background: color-mix(in srgb, var(--ax-color-success) 9%, var(--ax-bg-color));
+  color: var(--ax-color-success);
 }
 
 .modelChip[data-selected='true'][data-test-state='ok'] .chipCheck {
-  border-color: var(--acc-2);
-  background: var(--acc-2);
-  color: var(--on-acc);
+  border-color: var(--ax-color-success);
+  background: var(--ax-color-success);
+  color: var(--ax-color-white);
 }
 
 .modelChip[data-test-state='ok'] .chipMeta {
-  color: color-mix(in srgb, var(--acc-2) 66%, var(--txt-3));
+  color: color-mix(in srgb, var(--ax-color-success) 66%, var(--ax-text-color-secondary));
 }
 
 .modelEmpty {
@@ -775,10 +775,10 @@
   gap: 7px;
   min-height: 62px;
   margin: 10px;
-  border: 1px dashed var(--line-2);
-  border-radius: 10px;
-  color: var(--txt-3);
-  font-size: 12px;
+  border: 1px dashed var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   text-align: center;
 }
 
@@ -787,8 +787,8 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel) 64%, transparent);
+  border-top: 1px solid var(--ax-border-color-light);
+  background: color-mix(in srgb, var(--ax-bg-color) 64%, transparent);
 }
 
 .modelAddInput {
@@ -799,15 +799,15 @@
   min-width: 0;
   height: 32px;
   padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--txt-3);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-small);
+  background: var(--ax-bg-color-page);
+  color: var(--ax-text-color-secondary);
 }
 
 .modelAddInput:focus-within {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .modelAddInput input {
@@ -816,14 +816,14 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .modelAddInput input::placeholder {
-  color: var(--txt-3);
-  font-family: var(--font-body);
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family);
 }
 
 .advancedSection {
@@ -837,24 +837,24 @@
   gap: 12px;
   width: 100%;
   padding: 2px 0;
-  border-radius: 8px;
+  border-radius: var(--ax-border-radius-small);
   text-align: left;
   cursor: pointer;
 }
 
 .advancedToggle:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .advancedChevron {
   flex: none;
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
   transition: transform 0.18s ease, color 0.18s ease;
 }
 
 .advancedChevron[data-open='true'] {
-  color: var(--txt-2);
+  color: var(--ax-text-color-regular);
   transform: rotate(180deg);
 }
 
@@ -864,9 +864,9 @@
   gap: 12px;
   margin-top: 10px;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel-2);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-bg-color-soft);
   animation: panel-in 0.18s ease both;
 }
 
@@ -884,8 +884,8 @@
 }
 
 .blockTitle {
-  color: var(--txt-2);
-  font-size: 12px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 600;
 }
 
@@ -908,35 +908,35 @@
 
 .emptyRow {
   padding: 8px 10px;
-  border: 1px dashed var(--line-2);
-  border-radius: 8px;
-  color: var(--txt-3);
-  font-size: 11.5px;
+  border: 1px dashed var(--ax-border-color);
+  border-radius: var(--ax-border-radius-small);
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .textarea {
   width: 100%;
   min-height: 68px;
   padding: 8px 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 9px;
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
   outline: none;
-  background: var(--bg);
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  background: var(--ax-bg-color-page);
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
   resize: vertical;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .textarea:focus {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .textarea::placeholder {
-  color: var(--txt-3);
+  color: var(--ax-text-color-secondary);
 }
 
 .footLeft {
@@ -958,22 +958,22 @@
   height: 30px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
-  color: var(--rose);
-  font-size: 12px;
+  border-radius: var(--ax-border-radius-small);
+  color: var(--ax-color-danger);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   white-space: nowrap;
   transition: background 0.16s ease, border-color 0.16s ease;
 }
 
 .deleteBtn:hover:not(:disabled) {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
+  border-color: var(--ax-color-danger-border);
+  background: var(--ax-color-danger-light-9);
 }
 
 .deleteBtn[data-armed='true'] {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
+  border-color: var(--ax-color-danger-border);
+  background: var(--ax-color-danger-light-9);
   font-weight: 600;
 }
 
@@ -984,7 +984,7 @@
 
 .msSection {
   padding: 12px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--ax-border-color-light);
 }
 
 .msSection:first-child {
@@ -1012,8 +1012,8 @@
 }
 
 .msLabel {
-  color: var(--txt);
-  font-size: 12.5px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -1032,8 +1032,8 @@
 }
 
 .msFieldLabel {
-  color: var(--txt-2);
-  font-size: 11.5px;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   line-height: 1.4;
 }
@@ -1044,15 +1044,15 @@
   gap: 6px;
   height: 34px;
   padding: 0 9px;
-  border: 1px solid var(--line-2);
-  border-radius: 9px;
-  background: var(--bg);
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-page);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .msInputWrap:focus-within {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .msInputWrap input {
@@ -1062,27 +1062,27 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--txt);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  color: var(--ax-text-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .msInputWrap input::placeholder {
-  color: var(--txt-3);
-  font-family: var(--font-body);
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family);
 }
 
 .msPrefix {
   flex: none;
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .msUnit {
   flex: none;
-  color: var(--txt-3);
-  font-size: 10.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   white-space: nowrap;
 }
 
@@ -1094,8 +1094,8 @@
 
 .msHint {
   margin: 8px 0 0;
-  color: var(--txt-3);
-  font-size: 11.5px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.5;
 }
 
@@ -1105,24 +1105,24 @@
   gap: 6px;
   height: 30px;
   padding: 0 10px 0 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--txt-2);
-  font-size: 12px;
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-small);
+  background: var(--ax-bg-color);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1;
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
 .msChoice:hover {
-  border-color: color-mix(in srgb, var(--acc) 38%, var(--line-2));
-  color: var(--txt);
+  border-color: color-mix(in srgb, var(--ax-color-primary) 38%, var(--ax-border-color));
+  color: var(--ax-text-color-primary);
 }
 
 .msChoice[data-selected='true'] {
-  border-color: color-mix(in srgb, var(--acc) 38%, transparent);
-  background: color-mix(in srgb, var(--acc) 9%, var(--panel));
-  color: var(--acc);
+  border-color: color-mix(in srgb, var(--ax-color-primary) 38%, transparent);
+  background: color-mix(in srgb, var(--ax-color-primary) 9%, var(--ax-bg-color));
+  color: var(--ax-color-primary);
   font-weight: 500;
 }
 
@@ -1137,16 +1137,16 @@
   justify-content: center;
   width: 14px;
   height: 14px;
-  border: 1.5px solid var(--line-2);
-  border-radius: 4px;
+  border: 1.5px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-mini);
   color: transparent;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .msChoice[data-selected='true'] .msChoiceCheck {
-  border-color: var(--acc);
-  background: var(--acc);
-  color: var(--on-acc);
+  border-color: var(--ax-color-primary);
+  background: var(--ax-color-primary);
+  color: var(--ax-color-white);
 }
 
 .msMapList {
@@ -1160,24 +1160,24 @@
   align-items: center;
   gap: 7px;
   padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel-2);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-soft);
 }
 
 .msMapInput {
   flex: 1;
   min-width: 0;
   height: 32px !important;
-  background: var(--panel) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 12px !important;
+  background: var(--ax-bg-color) !important;
+  font-family: var(--ax-font-family-mono) !important;
+  font-size: var(--ax-font-size-extra-small) !important;
 }
 
 .msArrow {
   flex: none;
-  color: var(--txt-3);
-  font-size: 12px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
 }
 
 .msMapTarget {
@@ -1187,12 +1187,12 @@
   height: 32px;
   padding: 0 9px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--txt-2);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-small);
+  background: var(--ax-bg-color);
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 30px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1200,10 +1200,10 @@
 
 .msEmpty {
   padding: 12px;
-  border: 1px dashed var(--line-2);
-  border-radius: 10px;
-  color: var(--txt-3);
-  font-size: 11.5px;
+  border: 1px dashed var(--ax-border-color);
+  border-radius: var(--ax-border-radius-base);
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
   line-height: 1.55;
 }
 
@@ -1319,31 +1319,31 @@
   gap: 8px;
   min-width: 0;
   padding: 7px 9px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--bg);
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-bg-color-page);
   cursor: pointer;
   transition: border-color 0.16s ease, background 0.16s ease;
 }
 
 .clientIdentityOption:hover {
-  border-color: var(--line-2);
+  border-color: var(--ax-border-color);
 }
 
 .clientIdentityOption:focus-within {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ax-color-primary);
+  box-shadow: 0 0 0 3px var(--ax-focus-ring-color);
 }
 
 .clientIdentityActive {
-  border-color: var(--acc);
-  background: color-mix(in srgb, var(--acc) 7%, var(--bg));
+  border-color: var(--ax-color-primary);
+  background: color-mix(in srgb, var(--ax-color-primary) 7%, var(--ax-bg-color-page));
 }
 
 .clientIdentityOption input {
   flex: none;
   margin: 0;
-  accent-color: var(--acc);
+  accent-color: var(--ax-color-primary);
 }
 
 .clientIdentityText {
@@ -1354,17 +1354,17 @@
 }
 
 .clientIdentityText strong {
-  color: var(--txt);
-  font-size: 12px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 600;
   line-height: 1.3;
 }
 
 .clientIdentityText em {
   overflow: hidden;
-  color: var(--txt-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
   font-style: normal;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -1373,8 +1373,8 @@
 
 .clientIdentityHint {
   margin: 0;
-  color: var(--txt-3);
-  font-size: 11px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
   line-height: 1.5;
 }
 

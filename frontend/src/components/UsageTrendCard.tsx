@@ -26,9 +26,9 @@ interface MetricConfig {
 }
 
 const METRICS: MetricConfig[] = [
-  { id: 'tokens', label: 'Token', tone: 'var(--acc)' },
-  { id: 'requests', label: '请求', tone: 'var(--acc-2)' },
-  { id: 'cache', label: '缓存命中率', tone: 'var(--amber)' },
+  { id: 'tokens', label: 'Token', tone: 'var(--ax-color-primary)' },
+  { id: 'requests', label: '请求', tone: 'var(--ax-color-success)' },
+  { id: 'cache', label: '缓存命中率', tone: 'var(--ax-color-warning)' },
 ]
 
 const DEFAULT_METRIC = METRICS[0]!
@@ -389,7 +389,7 @@ export function UsageTrendCard({ points, range }: UsageTrendCardProps) {
                     cx={hover.x}
                     cy={hover.y}
                     r={4.2}
-                    fill="var(--panel)"
+                    fill="var(--ax-bg-color)"
                     stroke={config.tone}
                     strokeWidth={2.4}
                   />

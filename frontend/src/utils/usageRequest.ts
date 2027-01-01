@@ -67,7 +67,7 @@ export function requestProviderMeta(
   }
   const plugin = pluginUsageMeta(providerId, pluginProviders)
   if (plugin) return { ...plugin, removed: false }
-  return { name: providerId, protocol: null, accent: 'var(--txt-3)', removed: true }
+  return { name: providerId, protocol: null, accent: 'var(--ax-text-color-secondary)', removed: true }
 }
 
 export function protocolLabel(protocol: PublicProvider['protocol'] | null): string | null {

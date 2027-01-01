@@ -4,10 +4,10 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 8px;
-  color: var(--txt-2);
-  font-size: 12px;
+  border: 1px solid var(--ax-border-color);
+  border-radius: var(--ax-border-radius-small);
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
   font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;
@@ -15,11 +15,11 @@
 }
 
 .button:hover {
-  border-color: var(--line-2);
-  background: var(--hover-subtle);
-  color: var(--txt);
+  border-color: var(--ax-border-color);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-primary);
 }
 
 .button:active {
-  background: var(--hover);
+  background: var(--ax-fill-color);
 }
