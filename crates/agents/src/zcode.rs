@@ -4,6 +4,7 @@ use serde_json::{json, Map, Value};
 
 use crate::backup;
 use crate::json_file::{read_object, write_object};
+use crate::mcp;
 use crate::{
     effective_reasoning_efforts, effort_matches, empty_info, ordered_models, trim_url,
     AgentContext, AgentError, AgentId, AgentInfo, AgentModel,
@@ -26,7 +27,11 @@ fn provider_config_path(ctx: &AgentContext) -> PathBuf {
 }
 
 pub(crate) fn config_files(ctx: &AgentContext) -> Vec<PathBuf> {
-    vec![config_path(ctx), provider_config_path(ctx)]
+    vec![
+        config_path(ctx),
+        provider_config_path(ctx),
+        mcp::zcode_mcp_path(ctx),
+    ]
 }
 
 pub(crate) fn detected(ctx: &AgentContext) -> bool {

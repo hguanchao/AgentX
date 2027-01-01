@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crate::json_file;
+use crate::mcp;
 use crate::{empty_info, trim_url, AgentContext, AgentError, AgentId, AgentInfo, AgentModel};
 
 /// Claude Code asks an unknown model for at most 32K output unless told; it caps
@@ -23,7 +24,11 @@ fn settings_path(ctx: &AgentContext) -> PathBuf {
 
 pub(crate) fn inspect(ctx: &AgentContext) -> Result<AgentInfo, AgentError> {
     let path = settings_path(ctx);
-    let mut info = empty_info(ctx, AgentId::ClaudeCode, vec![path.clone()]);
+    let mut info = empty_info(
+        ctx,
+        AgentId::ClaudeCode,
+        vec![path.clone(), mcp::claude_mcp_path(ctx)],
+    );
     let detected = ctx.claude_dir.exists() || path.exists();
     info.detected = detected;
     if !detected {

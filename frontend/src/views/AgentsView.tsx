@@ -347,7 +347,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
     try {
       const updated = await connectAgent(agent.id, model)
       updateAgent(updated)
-      showToast('success', `${updated.name} 已接入 AgentX，新会话生效`)
+      showToast('success', `${updated.name} 已接入 AgentX（含 MCP 工具），新会话生效`)
     } catch (err) {
       showToast('error', `接入 ${agent.name} 失败：${errorText(err)}`)
     } finally {
@@ -617,6 +617,16 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                               >
                                 {agent.baseUrl ?? (connected ? '—' : '未接入')}
                               </code>
+                            </div>
+                            <div className={styles.statusItem}>
+                              <span className={styles.fieldLabel}>MCP 工具</span>
+                              <strong>
+                                {agent.mcpInstalled
+                                  ? '已安装识图 / 生图视频 / 联网搜索'
+                                  : connected
+                                    ? '未安装'
+                                    : '未接入'}
+                              </strong>
                             </div>
                           </div>
 

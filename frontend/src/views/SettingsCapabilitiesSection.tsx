@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import {
+  fetchAgents,
   fetchCapabilities,
   updateCapabilities,
   type CapabilitiesConfigView,
@@ -253,6 +254,7 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
   const { showToast } = useToast()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [models, setModels] = useState<CapabilityModelOption[]>([])
+  const [mcpAgents, setMcpAgents] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const draftRef = useRef<Draft | null>(null)
@@ -288,6 +290,26 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    let cancelled = false
+    const loadInstalledAgents = () => {
+      fetchAgents()
+        .then((list) => {
+          if (cancelled) return
+          setMcpAgents(list.filter((agent) => agent.mcpInstalled).map((agent) => agent.name))
+        })
+        .catch(() => {
+          // Agent 列表暂不可用时保留上次结果，不影响模型能力设置。
+        })
+    }
+    loadInstalledAgents()
+    window.addEventListener('focus', loadInstalledAgents)
+    return () => {
+      cancelled = true
+      window.removeEventListener('focus', loadInstalledAgents)
+    }
+  }, [])
 
   useEffect(
     () => () => {
@@ -908,7 +930,12 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
           <div className={viewStyles.row}>
             <div className={viewStyles.label}>
               MCP 服务器
-              <small>供 Claude Code、Codex、Cursor 等 Agent 作为 Streamable HTTP MCP 接入；请求需携带网关 API Key</small>
+              <small>
+                连接 Agent 时自动写入识图、生图/视频与联网搜索工具，无需手动配置
+                {mcpAgents.length > 0
+                  ? `；已安装到：${mcpAgents.join('、')}`
+                  : '；当前暂无已安装的 Agent'}
+              </small>
             </div>
           </div>
           {[

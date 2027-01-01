@@ -62,6 +62,8 @@ pub(crate) fn backup_available(ctx: &AgentContext, id: AgentId) -> bool {
 }
 
 /// Creates the pre-connect snapshot once; later model switches keep the original.
+/// When AgentX starts touching additional config files later, they are appended
+/// to the existing snapshot so disconnect still restores the pre-connect state.
 pub(crate) fn ensure_backup(
     ctx: &AgentContext,
     id: AgentId,
@@ -69,22 +71,29 @@ pub(crate) fn ensure_backup(
 ) -> Result<bool, AgentError> {
     let path = backup_path(ctx, id);
     if path.is_file() {
+        let content = read_optional(&path)?
+            .ok_or_else(|| AgentError::config("配置备份损坏：文件不存在"))?;
+        let mut record: BackupRecord = serde_json::from_str(&content)
+            .map_err(|err| AgentError::config(format!("配置备份损坏：{err}")))?;
+        if record.version != BACKUP_VERSION || record.agent_id != id.as_str() {
+            return Err(AgentError::config("配置备份版本或 Agent 不匹配"));
+        }
+        let mut added = false;
+        for file in files {
+            if record.files.iter().any(|item| item.path == *file) {
+                continue;
+            }
+            record.files.push(snapshot_file(file)?);
+            added = true;
+        }
+        if added {
+            write_record(&path, &record)?;
+        }
         return Ok(false);
     }
     let mut snapshots = Vec::with_capacity(files.len());
     for file in files {
-        match read_optional(file)? {
-            Some(content) => snapshots.push(BackupFile {
-                path: file.clone(),
-                existed: true,
-                content: Some(content),
-            }),
-            None => snapshots.push(BackupFile {
-                path: file.clone(),
-                existed: false,
-                content: None,
-            }),
-        }
+        snapshots.push(snapshot_file(file)?);
     }
     let record = BackupRecord {
         version: BACKUP_VERSION,
@@ -95,15 +104,35 @@ pub(crate) fn ensure_backup(
             .unwrap_or(0),
         files: snapshots,
     };
-    let content = serde_json::to_string_pretty(&record)
+    write_record(&path, &record)?;
+    Ok(true)
+}
+
+fn snapshot_file(file: &Path) -> Result<BackupFile, AgentError> {
+    match read_optional(file)? {
+        Some(content) => Ok(BackupFile {
+            path: file.to_path_buf(),
+            existed: true,
+            content: Some(content),
+        }),
+        None => Ok(BackupFile {
+            path: file.to_path_buf(),
+            existed: false,
+            content: None,
+        }),
+    }
+}
+
+fn write_record(path: &Path, record: &BackupRecord) -> Result<(), AgentError> {
+    let content = serde_json::to_string_pretty(record)
         .map_err(|err| AgentError::config(format!("保存配置备份失败：{err}")))?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|err| AgentError::io(parent, err))?;
         restrict_dir_permissions(parent);
     }
-    write_atomic(&path, &format!("{content}\n"))?;
-    restrict_file_permissions(&path);
-    Ok(true)
+    write_atomic(path, &format!("{content}\n"))?;
+    restrict_file_permissions(path);
+    Ok(())
 }
 
 pub(crate) fn restore_backup(ctx: &AgentContext, id: AgentId) -> Result<(), AgentError> {

@@ -105,6 +105,7 @@ export interface AgentInfo {
   baseUrl: string | null
   model: string | null
   backupAvailable: boolean
+  mcpInstalled: boolean
   error: string | null
 }
 

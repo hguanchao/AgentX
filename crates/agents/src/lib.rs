@@ -7,6 +7,7 @@ mod env_file;
 mod fsutil;
 mod gemini;
 mod json_file;
+mod mcp;
 mod pi;
 mod qoder;
 mod workbuddy;
@@ -125,6 +126,7 @@ impl AgentId {
 /// Local directories and gateway endpoint used by the agent adapters.
 #[derive(Debug, Clone)]
 pub struct AgentContext {
+    pub(crate) home_dir: PathBuf,
     pub(crate) claude_dir: PathBuf,
     pub(crate) codex_dir: PathBuf,
     pub(crate) gemini_dir: PathBuf,
@@ -193,6 +195,7 @@ impl AgentContext {
                 home.join(".workbuddy-ai")
             };
         Self {
+            home_dir: home.to_path_buf(),
             claude_dir: home.join(".claude"),
             codex_dir: home.join(".codex"),
             gemini_dir: home.join(".gemini"),
@@ -376,6 +379,7 @@ pub struct AgentInfo {
     pub base_url: Option<String>,
     pub model: Option<String>,
     pub backup_available: bool,
+    pub mcp_installed: bool,
     pub error: Option<String>,
 }
 
@@ -421,12 +425,14 @@ pub fn connect_agent_with_catalog(
 
     let files = agent_files(ctx, id);
     backup::ensure_backup(ctx, id, &files)?;
-    let applied = apply_agent(ctx, id, model, models).and_then(|()| {
-        if matches!(id, AgentId::ZCode | AgentId::WorkBuddy) {
-            backup::save_selected_model(ctx, id, model)?;
-        }
-        Ok(())
-    });
+    let applied = apply_agent(ctx, id, model, models)
+        .and_then(|()| mcp::apply(ctx, id))
+        .and_then(|()| {
+            if matches!(id, AgentId::ZCode | AgentId::WorkBuddy) {
+                backup::save_selected_model(ctx, id, model)?;
+            }
+            Ok(())
+        });
     if let Err(err) = applied {
         let _ = backup::restore_backup(ctx, id);
         return Err(err);
@@ -466,7 +472,7 @@ fn inspect_agent(ctx: &AgentContext, id: AgentId) -> AgentInfo {
         AgentId::Qoder => qoder::inspect(ctx),
         AgentId::WorkBuddy => workbuddy::inspect(ctx),
     };
-    match result {
+    let mut info = match result {
         Ok(info) => info,
         Err(err) => {
             let files = agent_files(ctx, id);
@@ -475,7 +481,9 @@ fn inspect_agent(ctx: &AgentContext, id: AgentId) -> AgentInfo {
             info.error = Some(err.to_string());
             info
         }
-    }
+    };
+    info.mcp_installed = mcp::has_agentx_mcp(ctx, id);
+    info
 }
 
 fn agent_detected(ctx: &AgentContext, id: AgentId) -> bool {
@@ -515,7 +523,10 @@ fn apply_agent(
 
 pub(crate) fn agent_files(ctx: &AgentContext, id: AgentId) -> Vec<PathBuf> {
     match id {
-        AgentId::ClaudeCode => vec![ctx.claude_dir.join("settings.json")],
+        AgentId::ClaudeCode => vec![
+            ctx.claude_dir.join("settings.json"),
+            mcp::claude_mcp_path(ctx),
+        ],
         AgentId::Codex => codex::config_files(ctx),
         AgentId::GeminiCli => vec![
             ctx.gemini_dir.join("settings.json"),
@@ -542,6 +553,7 @@ pub(crate) fn empty_info(ctx: &AgentContext, id: AgentId, files: Vec<PathBuf>) -
         base_url: None,
         model: None,
         backup_available: backup::backup_available(ctx, id),
+        mcp_installed: mcp::has_agentx_mcp(ctx, id),
         error: None,
     }
 }
@@ -1167,7 +1179,7 @@ mod tests {
 
         let info = connect_agent_with_catalog(&ctx, "zcode", "alias-model", &models).unwrap();
         assert!(info.detected && info.connected && info.backup_available);
-        assert_eq!(info.config_files.len(), 2);
+        assert_eq!(info.config_files.len(), 3);
         assert_eq!(info.model.as_deref(), Some("alias-model"));
         assert_eq!(info.base_url.as_deref(), Some("http://127.0.0.1:3426"));
 
@@ -1231,6 +1243,7 @@ mod tests {
         assert!(!restored.connected);
         assert_eq!(fs::read_to_string(&config).unwrap(), original);
         assert!(!provider_config.exists());
+        assert!(!ctx.zcode_dir.join("cli").join("config.json").exists());
         assert!(backup::selected_model(&ctx, AgentId::ZCode).is_none());
     }
 
@@ -1482,5 +1495,140 @@ mod tests {
             disconnect_agent(&ctx, "codex"),
             Err(AgentError::NoBackup)
         ));
+    }
+
+    fn read_json(path: &Path) -> serde_json::Value {
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn expected_auth(ctx: &AgentContext, id: AgentId) -> String {
+        format!("Bearer {}", ctx.api_key_for(id))
+    }
+
+    #[test]
+    fn mcp_servers_are_installed_for_every_agent_and_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(&dir);
+        for id in AgentId::ALL {
+            let info = connect_agent(&ctx, id.as_str(), "mcp-test-model").unwrap();
+            assert!(info.connected, "{} failed to connect", id.as_str());
+            assert!(info.mcp_installed, "{} missing MCP config", id.as_str());
+            let auth = expected_auth(&ctx, id);
+            match id {
+                AgentId::ClaudeCode => {
+                    let json = read_json(&mcp::claude_mcp_path(&ctx));
+                    let vision = &json["mcpServers"]["agentx-vision"];
+                    assert_eq!(vision["type"], "http");
+                    assert_eq!(vision["url"], "http://127.0.0.1:3426/mcp/agentx/vision");
+                    assert_eq!(vision["headers"]["Authorization"], auth);
+                }
+                AgentId::Codex => {
+                    let content = fs::read_to_string(ctx.codex_dir.join("config.toml")).unwrap();
+                    let doc = content.parse::<toml_edit::DocumentMut>().unwrap();
+                    let servers = doc["mcp_servers"].as_table().unwrap();
+                    assert_eq!(servers.len(), 3);
+                    let image = &doc["mcp_servers"]["agentx-image"];
+                    assert_eq!(image["url"].as_str(), Some("http://127.0.0.1:3426/mcp/agentx/image"));
+                    assert_eq!(
+                        image["http_headers"]["Authorization"].as_str(),
+                        Some(auth.as_str())
+                    );
+                }
+                AgentId::GeminiCli => {
+                    let json = read_json(&ctx.gemini_dir.join("settings.json"));
+                    let search = &json["mcpServers"]["agentx-web-search"];
+                    assert_eq!(search["httpUrl"], "http://127.0.0.1:3426/mcp/agentx/web-search");
+                    assert_eq!(search["headers"]["Authorization"], auth);
+                }
+                AgentId::Pi => {
+                    let json = read_json(&mcp::pi_mcp_path(&ctx));
+                    assert_eq!(
+                        json["mcpServers"]["agentx-vision"]["url"],
+                        "http://127.0.0.1:3426/mcp/agentx/vision"
+                    );
+                    assert_eq!(json["mcpServers"]["agentx-vision"]["headers"]["Authorization"], auth);
+                }
+                AgentId::ZCode => {
+                    let json = read_json(&mcp::zcode_mcp_path(&ctx));
+                    let vision = &json["mcp"]["servers"]["agentx-vision"];
+                    assert_eq!(vision["type"], "http");
+                    assert_eq!(vision["url"], "http://127.0.0.1:3426/mcp/agentx/vision");
+                    assert_eq!(vision["headers"]["Authorization"], auth);
+                }
+                AgentId::Qoder => {
+                    let json = read_json(&ctx.qoder_dir.join("settings.json"));
+                    let vision = &json["mcpServers"]["agentx-vision"];
+                    assert_eq!(vision["type"], "http");
+                    assert_eq!(vision["url"], "http://127.0.0.1:3426/mcp/agentx/vision");
+                    assert_eq!(vision["headers"]["Authorization"], auth);
+                }
+                AgentId::WorkBuddy => {
+                    let json = read_json(&mcp::workbuddy_mcp_path(&ctx));
+                    assert_eq!(json["mcpServers"].as_object().unwrap().len(), 3);
+                    assert_eq!(
+                        json["mcpServers"]["agentx-image"]["headers"]["Authorization"],
+                        auth
+                    );
+                }
+            }
+
+            let restored = disconnect_agent(&ctx, id.as_str()).unwrap();
+            assert!(!restored.mcp_installed, "{} kept MCP config", id.as_str());
+        }
+    }
+
+    #[test]
+    fn mcp_install_preserves_existing_servers_and_restores_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(&dir);
+
+        let claude_path = mcp::claude_mcp_path(&ctx);
+        write(
+            &claude_path,
+            "{\n  \"numStartups\": 3,\n  \"mcpServers\": {\n    \"mine\": {\"type\": \"http\", \"url\": \"https://example.com/mcp\"}\n  }\n}\n",
+        );
+        let claude_before = fs::read_to_string(&claude_path).unwrap();
+        connect_agent(&ctx, "claude-code", "mcp-test-model").unwrap();
+        let claude = read_json(&claude_path);
+        assert_eq!(claude["numStartups"], 3);
+        assert_eq!(claude["mcpServers"]["mine"]["url"], "https://example.com/mcp");
+        assert_eq!(
+            claude["mcpServers"]["agentx-vision"]["url"],
+            "http://127.0.0.1:3426/mcp/agentx/vision"
+        );
+        disconnect_agent(&ctx, "claude-code").unwrap();
+        assert_eq!(fs::read_to_string(&claude_path).unwrap(), claude_before);
+
+        let qoder_settings = ctx.qoder_dir.join("settings.json");
+        write(
+            &qoder_settings,
+            "{\n  \"mcpServers\": {\n    \"mine\": {\"type\": \"http\", \"url\": \"https://example.com/mcp\"}\n  }\n}\n",
+        );
+        let qoder_before = fs::read_to_string(&qoder_settings).unwrap();
+        connect_agent(&ctx, "qoder", "mcp-test-model").unwrap();
+        let qoder = read_json(&qoder_settings);
+        assert_eq!(qoder["mcpServers"]["mine"]["url"], "https://example.com/mcp");
+        assert_eq!(
+            qoder["mcpServers"]["agentx-web-search"]["url"],
+            "http://127.0.0.1:3426/mcp/agentx/web-search"
+        );
+        disconnect_agent(&ctx, "qoder").unwrap();
+        assert_eq!(fs::read_to_string(&qoder_settings).unwrap(), qoder_before);
+
+        let codex_config = ctx.codex_dir.join("config.toml");
+        write(
+            &codex_config,
+            "[mcp_servers.mine]\nurl = \"https://example.com/mcp\"\n",
+        );
+        let codex_before = fs::read_to_string(&codex_config).unwrap();
+        connect_agent(&ctx, "codex", "mcp-test-model").unwrap();
+        let doc = fs::read_to_string(&codex_config)
+            .unwrap()
+            .parse::<toml_edit::DocumentMut>()
+            .unwrap();
+        assert_eq!(doc["mcp_servers"]["mine"]["url"].as_str(), Some("https://example.com/mcp"));
+        assert!(doc["mcp_servers"].as_table().unwrap().contains_key("agentx-vision"));
+        disconnect_agent(&ctx, "codex").unwrap();
+        assert_eq!(fs::read_to_string(&codex_config).unwrap(), codex_before);
     }
 }
