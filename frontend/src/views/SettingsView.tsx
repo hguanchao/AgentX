@@ -174,6 +174,8 @@ export function SettingsView({
   const [activeSection, setActiveSection] = useState('appearance')
   const importInputRef = useRef<HTMLInputElement>(null)
   const pageRef = useRef<HTMLDivElement>(null)
+  const navRef = useRef<HTMLElement>(null)
+  const clickLockRef = useRef<string | null>(null)
   const prefs = preferences ?? FALLBACK_PREFERENCES
   const controlsDisabled = preferences === null || savingKey !== null
   const disabledSources = new Set(prefs.disabledSessionSources)
@@ -181,25 +183,82 @@ export function SettingsView({
   useEffect(() => {
     const scroller = pageRef.current?.closest('main')
     if (!scroller) return
+    let frame = 0
     const updateActive = () => {
-      let current = SETTINGS_SECTIONS[0]?.id ?? 'appearance'
-      for (const section of SETTINGS_SECTIONS) {
-        const element = document.getElementById(`settings-${section.id}`)
-        if (element && element.getBoundingClientRect().top <= 150) current = section.id
+      frame = 0
+      if (clickLockRef.current) return
+      const scrollerRect = scroller.getBoundingClientRect()
+      const navRect = navRef.current?.getBoundingClientRect()
+      let threshold = scrollerRect.top + 70
+      if (navRect && navRect.height > 0) {
+        threshold = Math.max(threshold, navRect.bottom + 12)
       }
-      setActiveSection(current)
+      let current = SETTINGS_SECTIONS[0]?.id ?? 'appearance'
+      if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) {
+        current = SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1]?.id ?? current
+      } else {
+        for (const section of SETTINGS_SECTIONS) {
+          const element = document.getElementById(`settings-${section.id}`)
+          if (element && element.getBoundingClientRect().top <= threshold) {
+            current = section.id
+          }
+        }
+      }
+      setActiveSection((previous) => (previous === current ? previous : current))
+    }
+    const onScroll = () => {
+      if (clickLockRef.current) return
+      if (!frame) frame = requestAnimationFrame(updateActive)
+    }
+    const releaseClickLock = (event?: Event) => {
+      if (!clickLockRef.current) return
+      if (
+        event?.type === 'pointerdown' &&
+        event.target instanceof Element &&
+        event.target !== scroller
+      ) {
+        return
+      }
+      clickLockRef.current = null
     }
     updateActive()
-    scroller.addEventListener('scroll', updateActive, { passive: true })
-    return () => scroller.removeEventListener('scroll', updateActive)
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    scroller.addEventListener('wheel', releaseClickLock, { passive: true })
+    scroller.addEventListener('touchstart', releaseClickLock, { passive: true })
+    scroller.addEventListener('pointerdown', releaseClickLock, { passive: true })
+    scroller.addEventListener('keydown', releaseClickLock)
+    window.addEventListener('resize', onScroll)
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onScroll)
+    if (observer && pageRef.current) observer.observe(pageRef.current)
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      scroller.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('wheel', releaseClickLock)
+      scroller.removeEventListener('touchstart', releaseClickLock)
+      scroller.removeEventListener('pointerdown', releaseClickLock)
+      scroller.removeEventListener('keydown', releaseClickLock)
+      window.removeEventListener('resize', onScroll)
+      observer?.disconnect()
+    }
   }, [])
 
   const jumpToSection = (id: string) => {
+    clickLockRef.current = id
     setActiveSection(id)
-    document.getElementById(`settings-${id}`)?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
-    })
+    const scroller = pageRef.current?.closest('main')
+    const target = document.getElementById(`settings-${id}`)
+    if (!target || !scroller) return
+    const navHeight = navRef.current?.getBoundingClientRect().height ?? 0
+    const scrollerTop = scroller.getBoundingClientRect().top
+    const targetTop =
+      target.getBoundingClientRect().top - scrollerTop + scroller.scrollTop
+    const isLast = id === SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1]?.id
+    const maxScroll = scroller.scrollHeight - scroller.clientHeight
+    const top = isLast
+      ? maxScroll
+      : Math.min(maxScroll, Math.max(0, targetTop - navHeight - 18))
+    scroller.scrollTo({ top, behavior: 'smooth' })
   }
 
   useEffect(() => {
@@ -416,7 +475,7 @@ export function SettingsView({
 
   return (
     <div ref={pageRef} className={`anim ${styles.page}`}>
-      <nav className={styles.sectionNav} aria-label="设置分组">
+      <nav ref={navRef} className={styles.sectionNav} aria-label="设置分组">
         {SETTINGS_SECTIONS.map((section) => (
           <button
             key={section.id}
