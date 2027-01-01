@@ -21,6 +21,7 @@ import {
   type PluginProviderMethod,
   type PluginSignInAuthorize,
 } from '@/api/client'
+import { openExternalUrl } from '@/api/http'
 import { CopyButton } from '@/components/CopyButton'
 import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, Input } from '@/ui'
 import { errorText } from '@/utils/errors'
@@ -63,7 +64,13 @@ type SignInStep =
       error: string | null
     }
 
-function SignInUrlLink({ url }: { url: string }) {
+function SignInUrlLink({
+  url,
+  onOpen,
+}: {
+  url: string
+  onOpen: (url: string) => void
+}) {
   return (
     <a
       className={styles.authUrl}
@@ -71,6 +78,10 @@ function SignInUrlLink({ url }: { url: string }) {
       target="_blank"
       rel="noreferrer"
       title={url}
+      onClick={(event) => {
+        event.preventDefault()
+        onOpen(url)
+      }}
     >
       {url}
     </a>
@@ -88,6 +99,7 @@ export function PluginSignInDialog({
 }) {
   const provider = target
   const [step, setStep] = useState<SignInStep | null>(null)
+  const [openError, setOpenError] = useState<string | null>(null)
   const stepRef = useRef<SignInStep | null>(null)
   stepRef.current = step
   const runRef = useRef(0)
@@ -159,6 +171,7 @@ export function PluginSignInDialog({
   useEffect(() => {
     const run = ++runRef.current
     completedRef.current = null
+    setOpenError(null)
     if (!target) {
       setStep(null)
       return
@@ -173,6 +186,13 @@ export function PluginSignInDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target])
+
+  const openAuthUrl = useCallback((url: string) => {
+    setOpenError(null)
+    void openExternalUrl(url).catch((err) => {
+      setOpenError(errorText(err))
+    })
+  }, [])
 
   const cancelActive = useCallback(() => {
     const current = stepRef.current
@@ -333,6 +353,12 @@ export function PluginSignInDialog({
       <DialogHeader title={title} subtitle={subtitle} />
 
       <DialogBody className={styles.modalBody}>
+            {openError ? (
+              <div className={styles.inlineError} role="alert">
+                <TriangleAlert size={13} strokeWidth={1.9} aria-hidden="true" />
+                <span>{openError}</span>
+              </div>
+            ) : null}
             {step?.kind === 'methods' || step === null ? (
               <>
                 {step?.error ? (
@@ -480,13 +506,17 @@ export function PluginSignInDialog({
                         target="_blank"
                         rel="noreferrer"
                         title={step.auth.url}
+                        onClick={(event) => {
+                          event.preventDefault()
+                          openAuthUrl(step.auth.url)
+                        }}
                       >
                         <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
                         打开授权页面
                       </a>
                       <CopyButton value={step.auth.url} label="复制链接" />
                     </div>
-                    <SignInUrlLink url={step.auth.url} />
+                    <SignInUrlLink url={step.auth.url} onOpen={openAuthUrl} />
                   </>
                 ) : null}
                 {step.auth.instructions ? (
@@ -527,13 +557,17 @@ export function PluginSignInDialog({
                         target="_blank"
                         rel="noreferrer"
                         title={step.auth.url}
+                        onClick={(event) => {
+                          event.preventDefault()
+                          openAuthUrl(step.auth.url)
+                        }}
                       >
                         <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
                         打开授权页面
                       </a>
                       <CopyButton value={step.auth.url} label="复制链接" />
                     </div>
-                    <SignInUrlLink url={step.auth.url} />
+                    <SignInUrlLink url={step.auth.url} onOpen={openAuthUrl} />
                   </>
                 ) : step.auth.instructions ? (
                   <p className={styles.instructions}>{step.auth.instructions}</p>

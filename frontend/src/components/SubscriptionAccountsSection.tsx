@@ -23,6 +23,7 @@ import { Button, Input } from '@/ui'
 import { CopyButton } from '@/components/CopyButton'
 import { SubscriptionAccountsPanel } from '@/components/SubscriptionAccounts'
 import { errorText } from '@/utils/errors'
+import { openExternalUrl } from '@/api/http'
 import { formatTime } from '@/utils/format'
 import styles from './SubscriptionAccountsSection.module.css'
 
@@ -250,6 +251,14 @@ export function SubscriptionAccountsSection({
               href={session.verificationUrl}
               target="_blank"
               rel="noreferrer"
+              onClick={(event) => {
+                event.preventDefault()
+                const url = session.verificationUrl
+                if (!url) return
+                void openExternalUrl(url).catch((err) => {
+                  setError(errorText(err))
+                })
+              }}
             >
               <ExternalLink size={13} aria-hidden="true" />
               重新打开

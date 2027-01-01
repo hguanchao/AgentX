@@ -4,6 +4,20 @@ export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
+/** Opens an http(s) URL in the system browser instead of inside the Tauri webview. */
+export async function openExternalUrl(url: string): Promise<void> {
+  const trimmed = url.trim()
+  if (!/^https?:\/\//i.test(trimmed)) {
+    throw new Error('仅支持打开 http/https 链接')
+  }
+  if (!isTauri()) {
+    window.open(trimmed, '_blank', 'noopener,noreferrer')
+    return
+  }
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('open_external_url', { url: trimmed })
+}
+
 /** Resolves the embedded gateway base URL exposed by the Tauri desktop shell. */
 async function resolveBaseUrl(): Promise<string> {
   if (cachedBaseUrl !== null) return cachedBaseUrl

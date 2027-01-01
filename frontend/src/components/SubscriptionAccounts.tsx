@@ -28,6 +28,7 @@ import {
 import { CopyButton } from '@/components/CopyButton'
 import { Button, Input, Switch } from '@/ui'
 import { errorText } from '@/utils/errors'
+import { openExternalUrl } from '@/api/http'
 import { formatTime } from '@/utils/format'
 import styles from './SubscriptionAccounts.module.css'
 
@@ -324,6 +325,14 @@ export function SubscriptionAccountsPanel({
                 target="_blank"
                 rel="noreferrer"
                 title={login.verificationUrl}
+                onClick={(event) => {
+                  event.preventDefault()
+                  const url = login.verificationUrl
+                  if (!url) return
+                  void openExternalUrl(url).catch((err) => {
+                    setError(errorText(err))
+                  })
+                }}
               >
                 {login.kind === 'claudeCode' ? '打开 Claude 授权页面' : '打开 ChatGPT 设备验证页面'}
               </a>

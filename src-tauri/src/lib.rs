@@ -62,6 +62,49 @@ fn open_directory(kind: String) -> Result<(), String> {
     open_in_file_manager(&path).map_err(|err| format!("打开目录失败：{err}"))
 }
 
+fn validate_external_url(url: &str) -> Result<String, String> {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err("仅支持打开 http/https 链接".to_string());
+    }
+    if trimmed.chars().any(|ch| ch.is_control() || ch.is_whitespace()) {
+        return Err("链接格式无效".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let url = validate_external_url(&url)?;
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("rundll32.exe")
+            .arg("url.dll,FileProtocolHandler")
+            .arg(&url)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|err| format!("打开外部链接失败：{err}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|err| format!("打开外部链接失败：{err}"))?;
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|err| format!("打开外部链接失败：{err}"))?;
+    }
+    Ok(())
+}
+
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -151,7 +194,11 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(endpoint)
-        .invoke_handler(tauri::generate_handler![gateway_base_url, open_directory])
+        .invoke_handler(tauri::generate_handler![
+                    gateway_base_url,
+                    open_directory,
+                    open_external_url
+                ])
         .setup(move |app| {
             tauri::async_runtime::spawn(start_embedded_gateway(bg_endpoint));
             build_tray(app)?;

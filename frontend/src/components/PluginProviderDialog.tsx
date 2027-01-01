@@ -70,6 +70,7 @@ import {
 import { lookupModelsDev } from '@/utils/modelsDev'
 import { copyText } from '@/utils/clipboard'
 import { errorText } from '@/utils/errors'
+import { openExternalUrl } from '@/api/http'
 import {
   MODEL_CAPABILITIES,
   MODEL_INPUT_TYPES,
@@ -617,6 +618,12 @@ export function PluginProviderDialog({
                 href={website}
                 target="_blank"
                 rel="noreferrer"
+                onClick={(event) => {
+                  event.preventDefault()
+                  void openExternalUrl(website).catch((err) => {
+                    showToast('error', `打开外部链接失败：${errorText(err)}`)
+                  })
+                }}
               >
                 {website.replace(/^https:\/\//, '')}
                 <ExternalLink size={11} strokeWidth={1.9} aria-hidden="true" />
