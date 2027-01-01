@@ -100,8 +100,9 @@ export function usagePercent(window: PluginProviderUsageWindow): number | null {
 export function usageDisplay(window: PluginProviderUsageWindow): string {
   const display = window.display.trim()
   if (display) {
+    const text = display.toLowerCase() === 'no plan' ? '无可用套餐' : display
     const unit = localizedUnit(window.unit)
-    return unit ? `${display} ${unit}` : display
+    return unit ? `${text} ${unit}` : text
   }
   if (window.limit > 0) {
     const unit = localizedUnit(window.unit)
@@ -129,7 +130,12 @@ export function checkinSummary(record: PluginProviderCheckinRecord): {
     case 'ineligible':
       return { label: message ? `当前不可签到：${message}` : '当前不可签到', tone: 'warn' }
     case 'inactive':
-      return { label: message ? `当前无签到活动：${message}` : '当前无签到活动', tone: 'warn' }
+      return {
+        label: message
+          ? `当前无签到活动：${message === 'no ZCode gift plan to claim' ? '当前没有可领取的 ZCode 赠送计划' : message}`
+          : '当前无签到活动',
+        tone: 'warn',
+      }
     case 'captcha':
       return {
         label: message ? `需要验证码：${message}` : '需要验证码，请在供应商页面签到',

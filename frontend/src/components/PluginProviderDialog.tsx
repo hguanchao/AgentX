@@ -453,16 +453,18 @@ export function PluginProviderDialog({
       const failed = records.filter((record) => record.outcome === 'failed').length
       const claimed = records.filter((record) => record.outcome === 'claimed').length
       const done = records.filter((record) => record.outcome === 'done').length
-      const other = records.length - failed - claimed - done
+      const inactive = records.filter((record) => record.outcome === 'inactive').length
+      const other = records.length - failed - claimed - done - inactive
+      const extras = `${inactive > 0 ? `，${inactive} 个无可领取活动` : ''}${other > 0 ? `，${other} 个需处理` : ''}`
       if (failed > 0) {
         showToast(
           'error',
-          `已开启并保存 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}，${failed} 个失败`,
+          `已开启并保存 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${extras}，${failed} 个失败`,
         )
       } else {
         showToast(
           'success',
-          `已开启并保存 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}`,
+          `已开启并保存 ${provider.name} 每日自动签到，今日签到：${claimed} 个成功，${done} 个已签到${extras}`,
         )
       }
       if (provider.usage) {
@@ -554,18 +556,20 @@ export function PluginProviderDialog({
         const failed = records.filter((record) => record.outcome === 'failed').length
         const claimed = records.filter((record) => record.outcome === 'claimed').length
         const done = records.filter((record) => record.outcome === 'done').length
-        const other = records.length - failed - claimed - done
+        const inactive = records.filter((record) => record.outcome === 'inactive').length
+        const other = records.length - failed - claimed - done - inactive
+        const extras = `${inactive > 0 ? `，${inactive} 个无可领取活动` : ''}${other > 0 ? `，${other} 个需处理` : ''}`
         if (records.length === 0) {
           showToast('info', `${provider.name} 未返回签到结果`)
         } else if (failed > 0) {
           showToast(
             'error',
-            `签到完成：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}，${failed} 个失败`,
+            `签到完成：${claimed} 个成功，${done} 个已签到${extras}，${failed} 个失败`,
           )
         } else {
           showToast(
             'success',
-            `签到完成：${claimed} 个成功，${done} 个已签到${other > 0 ? `，${other} 个需处理` : ''}`,
+            `签到完成：${claimed} 个成功，${done} 个已签到${extras}`,
           )
         }
         if (provider.usage) {
