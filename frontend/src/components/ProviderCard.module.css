@@ -10,10 +10,6 @@
   transition: background 0.16s ease;
 }
 
-.row[data-draggable='true'] {
-  cursor: grab;
-}
-
 .row[data-dragging='true'] {
   opacity: 0.45;
 }
@@ -48,7 +44,13 @@
   margin-left: -8px;
   color: var(--txt-3);
   cursor: grab;
+  touch-action: none;
+  user-select: none;
   transition: color 0.15s ease;
+}
+
+.grip:active {
+  cursor: grabbing;
 }
 
 .grip:hover {

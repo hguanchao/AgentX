@@ -372,6 +372,7 @@ export default function App() {
               onEdit={openEditProvider}
               onAdd={openAddProvider}
               onChanged={refreshAll}
+              onProvidersUpdated={setProviders}
               onHasProvidersChange={setProvidersViewHasAny}
               onPluginProviderCountChange={setPluginProviderCount}
             />

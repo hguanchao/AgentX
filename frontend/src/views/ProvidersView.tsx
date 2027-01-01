@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { DragEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Boxes, Plus, Search, X } from 'lucide-react'
 import {
   reorderPluginProviders,
@@ -33,6 +33,7 @@ interface ProvidersViewProps {
   onEdit: (id: string) => void
   onAdd: () => void
   onChanged: () => Promise<void> | void
+  onProvidersUpdated?: (providers: PublicProvider[]) => void
   /** 供应商列表是否非空（含已登录的插件供应商），用于标题栏「添加供应商」按钮。 */
   onHasProvidersChange?: (hasAny: boolean) => void
   /** 已登录插件供应商数量同步给侧栏角标，避免角标只统计自定义供应商。 */
@@ -45,6 +46,7 @@ export function ProvidersView({
   onEdit,
   onAdd,
   onChanged,
+  onProvidersUpdated,
   onHasProvidersChange,
   onPluginProviderCountChange,
 }: ProvidersViewProps) {
@@ -57,7 +59,12 @@ export function ProvidersView({
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null)
   const [reordering, setReordering] = useState(false)
   const [pluginSyncToken, setPluginSyncToken] = useState(0)
+  const dragRef = useRef<{ id: string; kind: DragKind } | null>(null)
+  const dropRef = useRef<{ id: string; after: boolean } | null>(null)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
   const { showToast } = useToast()
+
+  useEffect(() => () => dragCleanupRef.current?.(), [])
 
   const handleCatalogChange = useCallback((next: PluginProvidersCatalog) => {
     setPluginCatalog(next)
@@ -138,37 +145,6 @@ export function ProvidersView({
   const canReorderPlugins =
     status === 'all' && keyword === '' && pluginProviders.length > 1 && !reordering
 
-  const handleDragStart = (event: DragEvent<HTMLElement>, id: string, kind: DragKind) => {
-    if (kind === 'provider' && !canReorder) return
-    if (kind === 'plugin' && !canReorderPlugins) return
-    setDragId(id)
-    setDragKind(kind)
-    setDropTarget(null)
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', id)
-  }
-
-  const handleDragOver = (event: DragEvent<HTMLElement>, id: string, kind: DragKind) => {
-    if (!dragId || dragKind !== kind || dragId === id) return
-    event.preventDefault()
-    event.dataTransfer.dropEffect = 'move'
-    const rect = event.currentTarget.getBoundingClientRect()
-    const after = event.clientY > rect.top + rect.height / 2
-    setDropTarget((prev) => (prev?.id === id && prev.after === after ? prev : { id, after }))
-  }
-
-  const handleDragLeave = (event: DragEvent<HTMLElement>, id: string) => {
-    const related = event.relatedTarget
-    if (related instanceof Node && event.currentTarget.contains(related)) return
-    setDropTarget((prev) => (prev?.id === id ? null : prev))
-  }
-
-  const endDrag = () => {
-    setDragId(null)
-    setDragKind(null)
-    setDropTarget(null)
-  }
-
   const computeReorder = (ids: string[], sourceId: string, targetId: string, after: boolean) => {
     const from = ids.indexOf(sourceId)
     const targetIndex = ids.indexOf(targetId)
@@ -181,20 +157,22 @@ export function ProvidersView({
     return remaining.every((id, index) => id === ids[index]) ? null : remaining
   }
 
-  const handleDrop = async (event: DragEvent<HTMLElement>, targetId: string, kind: DragKind) => {
-    event.preventDefault()
-    const sourceId = dragId
-    const edge = dropTarget?.id === targetId ? dropTarget.after : null
-    const matches = dragKind === kind
-    endDrag()
-    if (!matches || !sourceId || sourceId === targetId) return
+  const commitReorder = async (
+    kind: DragKind,
+    sourceId: string,
+    targetId: string,
+    after: boolean,
+  ) => {
     if (kind === 'provider') {
       const ids = providers.map((provider) => provider.id)
-      const remaining = computeReorder(ids, sourceId, targetId, edge ?? false)
+      const remaining = computeReorder(ids, sourceId, targetId, after)
       if (!remaining) return
       setReordering(true)
       try {
-        await reorderProviders(remaining)
+        const ordered = await reorderProviders(remaining)
+        // Apply the server-confirmed order right away; onChanged refreshes
+        // derived state (agents model catalogs etc.) in the background.
+        onProvidersUpdated?.(ordered)
         await onChanged()
         showToast('success', '供应商顺序已保存')
       } catch (err) {
@@ -205,7 +183,7 @@ export function ProvidersView({
       return
     }
     const ids = pluginProviders.map((provider) => provider.id)
-    const remaining = computeReorder(ids, sourceId, targetId, edge ?? false)
+    const remaining = computeReorder(ids, sourceId, targetId, after)
     if (!remaining) return
     setReordering(true)
     try {
@@ -218,6 +196,101 @@ export function ProvidersView({
     } finally {
       setReordering(false)
     }
+  }
+
+  const handleGripPointerDown = (
+    event: ReactPointerEvent<HTMLElement>,
+    id: string,
+    kind: DragKind,
+  ) => {
+    if (event.button !== 0) return
+    if (kind === 'provider' && !canReorder) return
+    if (kind === 'plugin' && !canReorderPlugins) return
+    event.preventDefault()
+    dragCleanupRef.current?.()
+    const pointerId = event.pointerId
+    const scroller = event.currentTarget.closest('main')
+    dragRef.current = { id, kind }
+    dropRef.current = null
+    setDragId(id)
+    setDragKind(kind)
+    setDropTarget(null)
+
+    let lastY = event.clientY
+    const updateTarget = () => {
+      if (scroller) {
+        const rect = scroller.getBoundingClientRect()
+        const edge = 48
+        if (lastY < rect.top + edge) {
+          scroller.scrollTop -= Math.max(6, (rect.top + edge - lastY) * 0.35)
+        } else if (lastY > rect.bottom - edge) {
+          scroller.scrollTop += Math.max(6, (lastY - (rect.bottom - edge)) * 0.35)
+        }
+      }
+      const cards = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-provider-drag-id]'),
+      )
+      let next: { id: string; after: boolean } | null = null
+      let nearest = Number.POSITIVE_INFINITY
+      for (const card of cards) {
+        if (card.dataset.providerDragKind !== kind) continue
+        const cardId = card.dataset.providerDragId ?? ''
+        if (!cardId || cardId === id) continue
+        const rect = card.getBoundingClientRect()
+        if (lastY < rect.top - 24 || lastY > rect.bottom + 24) continue
+        if (lastY >= rect.top && lastY <= rect.bottom) {
+          next = { id: cardId, after: lastY > rect.top + rect.height / 2 }
+          break
+        }
+        const center = rect.top + rect.height / 2
+        const distance = Math.abs(lastY - center)
+        if (distance < nearest) {
+          nearest = distance
+          next = { id: cardId, after: lastY > center }
+        }
+      }
+      const previous = dropRef.current
+      if (previous?.id !== next?.id || previous?.after !== next?.after) {
+        dropRef.current = next
+        setDropTarget(next)
+      }
+    }
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return
+      lastY = e.clientY
+      updateTarget()
+    }
+    const cleanup = () => {
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('blur', onWindowBlur)
+      dragCleanupRef.current = null
+      dragRef.current = null
+      dropRef.current = null
+      setDragId(null)
+      setDragKind(null)
+      setDropTarget(null)
+    }
+    const finish = () => {
+      const active = dragRef.current
+      const target = dropRef.current
+      cleanup()
+      if (!active || !target || target.id === active.id) return
+      void commitReorder(active.kind, active.id, target.id, target.after)
+    }
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId === pointerId) finish()
+    }
+    const onCancel = (e: PointerEvent) => {
+      if (e.pointerId === pointerId) cleanup()
+    }
+    const onWindowBlur = () => cleanup()
+    dragCleanupRef.current = cleanup
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onCancel)
+    window.addEventListener('blur', onWindowBlur)
   }
 
   const handlePluginToggle = useCallback(
@@ -346,19 +419,15 @@ export function ProvidersView({
                   onToggle={onToggle}
                   onEdit={onEdit}
                   reorderEnabled={canReorder}
-                  dragging={dragId === provider.id}
+                  dragging={dragKind === 'provider' && dragId === provider.id}
                   dropEdge={
-                    dropTarget?.id === provider.id
+                    dragKind === 'provider' && dropTarget?.id === provider.id
                       ? dropTarget.after
                         ? 'after'
                         : 'before'
                       : null
                   }
-                  onDragStart={(event) => handleDragStart(event, provider.id, 'provider')}
-                  onDragOver={(event) => handleDragOver(event, provider.id, 'provider')}
-                  onDragLeave={(event) => handleDragLeave(event, provider.id)}
-                  onDrop={(event) => void handleDrop(event, provider.id, 'provider')}
-                  onDragEnd={endDrag}
+                  onGripPointerDown={(event) => handleGripPointerDown(event, provider.id, 'provider')}
                 />
               ))}
               {filteredPlugins.map((provider, index) => (
@@ -378,11 +447,7 @@ export function ProvidersView({
                         : 'before'
                       : null
                   }
-                  onDragStart={(event) => handleDragStart(event, provider.id, 'plugin')}
-                  onDragOver={(event) => handleDragOver(event, provider.id, 'plugin')}
-                  onDragLeave={(event) => handleDragLeave(event, provider.id)}
-                  onDrop={(event) => void handleDrop(event, provider.id, 'plugin')}
-                  onDragEnd={endDrag}
+                  onGripPointerDown={(event) => handleGripPointerDown(event, provider.id, 'plugin')}
                 />
               ))}
             </div>

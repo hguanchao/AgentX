@@ -1,4 +1,4 @@
-import type { CSSProperties, DragEvent } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { GripVertical, Plug } from 'lucide-react'
 import type { PluginProviderInfo } from '@/api/client'
 import { PluginIcon } from '@/components/PluginIcon'
@@ -49,11 +49,7 @@ interface PluginProviderCardProps {
   reorderEnabled?: boolean
   dragging?: boolean
   dropEdge?: 'before' | 'after' | null
-  onDragStart?: (event: DragEvent<HTMLElement>) => void
-  onDragOver?: (event: DragEvent<HTMLElement>) => void
-  onDragLeave?: (event: DragEvent<HTMLElement>) => void
-  onDrop?: (event: DragEvent<HTMLElement>) => void
-  onDragEnd?: () => void
+  onGripPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
 }
 
 /**
@@ -70,11 +66,7 @@ export function PluginProviderCard({
   reorderEnabled = false,
   dragging = false,
   dropEdge = null,
-  onDragStart,
-  onDragOver,
-  onDragLeave,
-  onDrop,
-  onDragEnd,
+  onGripPointerDown,
 }: PluginProviderCardProps) {
   const style: CSSProperties = { animationDelay: `${Math.min(index, 6) * 30}ms` }
   // 只统计 AgentX 能转发且已选中的模型；账号返回但暂不支持转发的模型不当作可用模型展示。
@@ -114,12 +106,8 @@ export function PluginProviderCard({
       data-draggable={reorderEnabled ? 'true' : undefined}
       data-dragging={dragging ? 'true' : undefined}
       data-drop-edge={dropEdge ?? undefined}
-      draggable={reorderEnabled}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-      onDragEnd={onDragEnd}
+      data-provider-drag-id={provider.id}
+      data-provider-drag-kind="plugin"
       tabIndex={0}
       onClick={onManage}
       onKeyDown={(event) => {
@@ -135,6 +123,10 @@ export function PluginProviderCard({
           className={styles.grip}
           title="拖拽调整顺序"
           aria-hidden="true"
+          onPointerDown={(event) => {
+            event.stopPropagation()
+            onGripPointerDown?.(event)
+          }}
           onClick={(event) => event.stopPropagation()}
         >
           <GripVertical size={15} strokeWidth={1.8} />

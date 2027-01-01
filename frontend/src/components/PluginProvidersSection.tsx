@@ -199,8 +199,27 @@ export function PluginProvidersSection({
     [applyCatalog, onChanged, showToast],
   )
 
+  const dialogs = (
+    <>
+      <PluginSignInDialog
+        target={signInTarget}
+        onClose={closeSignIn}
+        onSignedIn={(provider) => void handleSignedIn(provider)}
+      />
+      <PluginProviderDialog
+        provider={activeProvider}
+        open={Boolean(activeProvider)}
+        onClose={closeProviderDialog}
+        onCatalog={applyCatalog}
+        onChanged={onChanged}
+        onAddAccount={(provider) => setSignInTarget(provider)}
+        usageRefreshSeed={providerUsageSeed}
+      />
+    </>
+  )
+
   if (state === 'ready' && providers.length > 0 && pendingProviders.length === 0) {
-    return null
+    return dialogs
   }
 
   return (
@@ -442,20 +461,7 @@ export function PluginProvidersSection({
         </>
       )}
 
-      <PluginSignInDialog
-        target={signInTarget}
-        onClose={closeSignIn}
-        onSignedIn={(provider) => void handleSignedIn(provider)}
-      />
-      <PluginProviderDialog
-        provider={activeProvider}
-        open={Boolean(activeProvider)}
-        onClose={closeProviderDialog}
-        onCatalog={applyCatalog}
-        onChanged={onChanged}
-        onAddAccount={(provider) => setSignInTarget(provider)}
-        usageRefreshSeed={providerUsageSeed}
-      />
+      {dialogs}
     </section>
   )
 }

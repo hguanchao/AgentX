@@ -1,4 +1,4 @@
-import type { CSSProperties, DragEvent } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import type { PublicProvider } from '@/api/client'
 import { GripVertical } from 'lucide-react'
 import { ClaudeLogo, CodexLogo } from '@/components/BrandLogos'
@@ -15,11 +15,7 @@ interface ProviderCardProps {
   reorderEnabled?: boolean
   dragging?: boolean
   dropEdge?: 'before' | 'after' | null
-  onDragStart?: (event: DragEvent<HTMLElement>) => void
-  onDragOver?: (event: DragEvent<HTMLElement>) => void
-  onDragLeave?: (event: DragEvent<HTMLElement>) => void
-  onDrop?: (event: DragEvent<HTMLElement>) => void
-  onDragEnd?: () => void
+  onGripPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
 }
 
 export function ProviderCard({
@@ -30,11 +26,7 @@ export function ProviderCard({
   reorderEnabled = false,
   dragging = false,
   dropEdge = null,
-  onDragStart,
-  onDragOver,
-  onDragLeave,
-  onDrop,
-  onDragEnd,
+  onGripPointerDown,
 }: ProviderCardProps) {
   const style: CSSProperties = { animationDelay: `${Math.min(index, 6) * 30}ms` }
   const modelPreview = provider.modelNames.slice(0, 3).join('、')
@@ -69,12 +61,8 @@ export function ProviderCard({
       data-draggable={reorderEnabled ? 'true' : undefined}
       data-dragging={dragging ? 'true' : undefined}
       data-drop-edge={dropEdge ?? undefined}
-      draggable={reorderEnabled}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-      onDragEnd={onDragEnd}
+      data-provider-drag-id={provider.id}
+      data-provider-drag-kind="provider"
       tabIndex={0}
       onClick={() => onEdit(provider.id)}
       onKeyDown={(event) => {
@@ -90,6 +78,10 @@ export function ProviderCard({
           className={styles.grip}
           title="拖拽调整顺序"
           aria-hidden="true"
+          onPointerDown={(event) => {
+            event.stopPropagation()
+            onGripPointerDown?.(event)
+          }}
           onClick={(event) => event.stopPropagation()}
         >
           <GripVertical size={15} strokeWidth={1.8} />
