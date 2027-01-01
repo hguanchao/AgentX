@@ -98,14 +98,16 @@ export function Select({
                     disabled={option.disabled}
                     className={styles.item}
                   >
-                    <SelectPrimitive.ItemText className={styles.itemText}>
-                      <span className={styles.itemLabel}>{option.label}</span>
+                    <span className={styles.itemText}>
+                      <SelectPrimitive.ItemText>
+                        <span className={styles.itemLabel}>{option.label}</span>
+                      </SelectPrimitive.ItemText>
                       {option.description ? (
                         <span className={styles.itemDescription} title={option.description}>
                           {option.description}
                         </span>
                       ) : null}
-                    </SelectPrimitive.ItemText>
+                    </span>
                     <SelectPrimitive.ItemIndicator className={styles.indicator}>
                       <Check size={13} strokeWidth={2.2} aria-hidden="true" />
                     </SelectPrimitive.ItemIndicator>
