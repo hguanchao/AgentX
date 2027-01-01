@@ -1,7 +1,8 @@
 //! Built-in subscription provider adapters (WorkBuddy AI, WorkBuddy,
-//! QwenWork, QwenWork Intl) running in the provider host under Node.
+//! QwenWork, QwenWork Intl, CodeArts, Raccoon, SenseNova, ZCode) running in
+//! the provider host under Node.
 //!
-//! [`ProviderManager`] owns one host process loaded with the two built-in
+//! [`ProviderManager`] owns one host process loaded with the built-in
 //! adapters, caches the providers/models the host lists and drives the
 //! sign-in flows (`prompt` / `validate` / `authorize` / `callback` /
 //! `apiKey`).
@@ -153,8 +154,32 @@ const SENSENOVA_FILES: &[(&str, &str)] = &[
     ),
 ];
 
+const ZCODE_SPEC: &str = "@magpie-community/opencode-zcode-auth";
+const ZCODE_FILES: &[(&str, &str)] = &[
+    (
+        "index.mjs",
+        include_str!("../../assets/providers/opencode-zcode-auth/index.mjs"),
+    ),
+    (
+        "opencode.mjs",
+        include_str!("../../assets/providers/opencode-zcode-auth/opencode.mjs"),
+    ),
+    (
+        "opencode2.mjs",
+        include_str!("../../assets/providers/opencode-zcode-auth/opencode2.mjs"),
+    ),
+    (
+        "prompt.mjs",
+        include_str!("../../assets/providers/opencode-zcode-auth/prompt.mjs"),
+    ),
+    (
+        "package.json",
+        include_str!("../../assets/providers/opencode-zcode-auth/package.json"),
+    ),
+];
+
 /// Subscription providers available in AgentX.
-const BUILTIN_PROVIDER_IDS: [&str; 7] = [
+const BUILTIN_PROVIDER_IDS: [&str; 8] = [
     "workbuddy-ai",
     "workbuddy",
     "qwenwork",
@@ -162,6 +187,7 @@ const BUILTIN_PROVIDER_IDS: [&str; 7] = [
     "codearts",
     "raccoon",
     "sensenova-token-plan",
+    "zcode",
 ];
 
 struct BuiltinPackage {
@@ -170,7 +196,7 @@ struct BuiltinPackage {
     files: &'static [(&'static str, &'static str)],
 }
 
-fn builtin_packages() -> [BuiltinPackage; 5] {
+fn builtin_packages() -> [BuiltinPackage; 6] {
     [
         BuiltinPackage {
             spec: WORKBUDDY_SPEC,
@@ -196,6 +222,11 @@ fn builtin_packages() -> [BuiltinPackage; 5] {
             spec: SENSENOVA_SPEC,
             folder: "opencode-sensenova-auth",
             files: SENSENOVA_FILES,
+        },
+        BuiltinPackage {
+            spec: ZCODE_SPEC,
+            folder: "opencode-zcode-auth",
+            files: ZCODE_FILES,
         },
     ]
 }
@@ -1670,6 +1701,18 @@ mod tests {
         let mut changed = entry.clone();
         changed.options = Some(json!({"k": true}));
         assert_ne!(first, entries_signature(&[changed]));
+    }
+
+    #[test]
+    fn builtin_packages_include_zcode_adapter() {
+        assert!(BUILTIN_PROVIDER_IDS.contains(&"zcode"));
+        let packages = builtin_packages();
+        let zcode = packages
+            .iter()
+            .find(|package| package.spec == ZCODE_SPEC)
+            .expect("zcode adapter package");
+        assert!(zcode.files.iter().any(|(name, _)| *name == "index.mjs"));
+        assert!(zcode.files.iter().any(|(name, _)| *name == "prompt.mjs"));
     }
 
     #[test]

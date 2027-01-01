@@ -7,6 +7,7 @@ const PLUGIN_ICON_FILES: Record<string, 'svg' | 'png'> = {
   'qoder': 'svg',
   'huawei-color': 'svg',
   'sensenova-color': 'svg',
+  'zcode': 'png',
 }
 
 interface ResolvedPluginIcon {
@@ -67,6 +68,7 @@ const BUILTIN_PROVIDER_ICONS: Record<string, string> = {
   '@magpie-community/opencode-qoder-auth': 'qoder',
   '@magpie-community/opencode-codearts-auth': 'huawei-color',
   '@magpie-community/opencode-sensenova-auth': 'sensenova-color',
+  '@magpie-community/opencode-zcode-auth': 'zcode',
 }
 
 /**

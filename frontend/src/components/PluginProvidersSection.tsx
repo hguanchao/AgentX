@@ -231,7 +231,7 @@ export function PluginProvidersSection({
             <h2 className={styles.title}>登录订阅供应商</h2>
           </div>
           <p className={styles.sub}>
-            内置 WorkBuddy AI、WorkBuddy、QwenWork、QwenWork Intl、华为云码、商汤小浣熊、商汤日日新；这里只展示尚未登录的供应商，登录后会加入上方供应商列表，账号、模型与启停统一在上方卡片中管理。
+            内置 WorkBuddy AI、WorkBuddy、QwenWork、QwenWork Intl、华为云码、商汤小浣熊、商汤日日新、ZCode；这里只展示尚未登录的供应商，登录后会加入上方供应商列表，账号、模型与启停统一在上方卡片中管理。
           </p>
         </div>
         <div className={styles.headRight}>

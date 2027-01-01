@@ -1,5 +1,5 @@
 //! Built-in subscription provider host (Node runtime) backing the
-//! WorkBuddy / QwenWork / Huawei Cloud / Raccoon / SenseNova adapters.
+//! WorkBuddy / QwenWork / Huawei Cloud / Raccoon / SenseNova / ZCode adapters.
 #![forbid(unsafe_code)]
 
 pub mod models_dev;
