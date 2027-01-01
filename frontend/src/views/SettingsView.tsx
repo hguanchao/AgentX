@@ -14,6 +14,7 @@ import {
 import { ClaudeLogo, CodexLogo, QoderLogo } from '@/components/BrandLogos'
 import { CopyButton } from '@/components/CopyButton'
 import { Section, Segmented } from '@/components/SettingsControls'
+import { Tabs } from '@/components/Tabs'
 import { ThemeSwitch } from '@/components/ThemeSwitch'
 import { Toggle } from '@/components/Toggle'
 import { useToast } from '@/components/Toast'
@@ -174,7 +175,7 @@ export function SettingsView({
   const [activeSection, setActiveSection] = useState('appearance')
   const importInputRef = useRef<HTMLInputElement>(null)
   const pageRef = useRef<HTMLDivElement>(null)
-  const navRef = useRef<HTMLElement>(null)
+  const navRef = useRef<HTMLDivElement>(null)
   const clickLockRef = useRef<string | null>(null)
   const prefs = preferences ?? FALLBACK_PREFERENCES
   const controlsDisabled = preferences === null || savingKey !== null
@@ -475,23 +476,18 @@ export function SettingsView({
 
   return (
     <div ref={pageRef} className={`anim ${styles.page}`}>
-      <nav ref={navRef} className={styles.sectionNav} aria-label="设置分组">
-        {SETTINGS_SECTIONS.map((section) => (
-          <button
-            key={section.id}
-            type="button"
-            className={
-              activeSection === section.id
-                ? `${styles.sectionNavBtn} ${styles.sectionNavBtnActive}`
-                : styles.sectionNavBtn
-            }
-            aria-current={activeSection === section.id ? 'true' : undefined}
-            onClick={() => jumpToSection(section.id)}
-          >
-            {section.label}
-          </button>
-        ))}
-      </nav>
+      <div ref={navRef} className={styles.sectionNav}>
+        <Tabs
+          variant="tabs"
+          value={activeSection}
+          options={SETTINGS_SECTIONS.map((section) => ({
+            value: section.id,
+            label: section.label,
+          }))}
+          onChange={jumpToSection}
+          label="设置分组"
+        />
+      </div>
 
       <Section id="appearance" title="外观" hint="界面主题、缩放与动效" badge="即时生效">
         <div className={styles.row}>

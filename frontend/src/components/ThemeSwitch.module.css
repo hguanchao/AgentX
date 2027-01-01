@@ -36,7 +36,8 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 7px 8px;
+  height: 32px;
+  padding: 0 8px;
   border-radius: 9px;
   color: var(--txt-2);
   font-family: var(--font-body);

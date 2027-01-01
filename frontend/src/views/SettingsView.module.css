@@ -10,40 +10,8 @@
   position: sticky;
   top: 0;
   z-index: 6;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--bg) 55%, transparent);
-  backdrop-filter: blur(12px);
-}
-
-.sectionNavBtn {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  color: var(--txt-2);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition:
-    background 0.16s ease,
-    color 0.16s ease;
-}
-
-.sectionNavBtn:hover {
-  background: var(--hover-subtle);
-  color: var(--txt);
-}
-
-.sectionNavBtnActive,
-.sectionNavBtnActive:hover {
-  background: var(--nav-active-bg);
-  color: var(--acc);
-  font-weight: 600;
+  align-self: flex-start;
+  max-width: 100%;
 }
 
 .section {
@@ -187,52 +155,6 @@
   justify-content: flex-end;
   gap: 8px;
   color: var(--txt-2);
-}
-
-.segmented {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--bg);
-}
-
-.segBtn {
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--txt-2);
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition:
-    background 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.18s ease;
-}
-
-.segBtn:hover:not(:disabled) {
-  color: var(--txt);
-}
-
-.segBtn:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.segActive,
-.segActive:hover:not(:disabled) {
-  background: var(--acc);
-  color: var(--on-acc);
-  font-weight: 600;
-  box-shadow: var(--acc-shadow);
-}
-
-.segActive:disabled {
-  opacity: 0.72;
 }
 
 .selectTrigger {
@@ -530,7 +452,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-reduce-motion='off']) .segBtn,
+  :root:not([data-reduce-motion='off']) .selectTrigger,
   :root:not([data-reduce-motion='off']) .actionBtn {
     transition: none;
   }

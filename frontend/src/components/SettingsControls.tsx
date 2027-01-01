@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import * as Select from '@radix-ui/react-select'
 import { Check, ChevronDown } from 'lucide-react'
+import { Tabs } from './Tabs'
 import styles from '../views/SettingsView.module.css'
 
 export interface SegmentedOption<T extends string | number> {
@@ -106,25 +107,13 @@ export function Segmented<T extends string | number>({
   disabled?: boolean
 }) {
   return (
-    <div className={styles.segmented} role="group" aria-label={label}>
-      {options.map((option) => {
-        const active = option.value === value
-        return (
-          <button
-            key={String(option.value)}
-            type="button"
-            className={active ? `${styles.segBtn} ${styles.segActive}` : styles.segBtn}
-            aria-pressed={active}
-            disabled={disabled}
-            onClick={() => {
-              if (!active) onChange(option.value)
-            }}
-          >
-            {option.label}
-          </button>
-        )
-      })}
-    </div>
+    <Tabs
+      value={value}
+      options={options}
+      onChange={onChange}
+      label={label}
+      disabled={disabled}
+    />
   )
 }
 
