@@ -11,7 +11,25 @@
 }
 
 .row[data-dragging='true'] {
-  opacity: 0.45;
+  background: var(--ax-fill-color-extra-light);
+  opacity: 1;
+  pointer-events: none;
+}
+
+.row[data-dragging='true'] > * {
+  visibility: hidden;
+}
+
+/* 拖拽起点：凹陷的虚线占位槽 */
+.row[data-dragging='true']::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px dashed var(--ax-border-color);
+  border-radius: var(--ax-border-radius-medium);
+  background: var(--ax-fill-color-lighter);
+  box-shadow: inset var(--ax-box-shadow-lighter);
+  pointer-events: none;
 }
 
 .row[data-drop-edge='before']::before,

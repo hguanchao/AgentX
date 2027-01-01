@@ -210,11 +210,47 @@ export function ProvidersView({
     dragCleanupRef.current?.()
     const pointerId = event.pointerId
     const scroller = event.currentTarget.closest('main')
+    const sourceCard = event.currentTarget.closest<HTMLElement>('[data-provider-drag-id]')
+    const sourceRect = sourceCard?.getBoundingClientRect() ?? null
+    const startX = event.clientX
+    const startY = event.clientY
     dragRef.current = { id, kind }
     dropRef.current = null
     setDragId(id)
     setDragKind(kind)
     setDropTarget(null)
+
+    // Drag lift：克隆被拖拽卡片作为浮层，原位置保留虚线槽位，其余行降低存在感。
+    const ghost = document.createElement('div')
+    ghost.className = styles.dragGhost ?? ''
+    ghost.setAttribute('aria-hidden', 'true')
+    ghost.setAttribute('inert', '')
+    let hasGhost = false
+    let previousCursor = ''
+    let previousUserSelect = ''
+    if (sourceCard && sourceRect) {
+      ghost.style.left = `${sourceRect.left}px`
+      ghost.style.top = `${sourceRect.top}px`
+      ghost.style.width = `${sourceRect.width}px`
+      ghost.style.height = `${sourceRect.height}px`
+      const lifted = sourceCard.cloneNode(true) as HTMLElement
+      lifted.classList.remove('anim')
+      if (styles.dragGhostCard) lifted.classList.add(styles.dragGhostCard)
+      lifted.removeAttribute('data-provider-drag-id')
+      lifted.removeAttribute('data-provider-drag-kind')
+      lifted.removeAttribute('data-dragging')
+      lifted.removeAttribute('data-drop-edge')
+      lifted.removeAttribute('data-draggable')
+      lifted.removeAttribute('tabindex')
+      lifted.style.animationDelay = ''
+      ghost.appendChild(lifted)
+      document.body.appendChild(ghost)
+      hasGhost = true
+      previousCursor = document.body.style.cursor
+      previousUserSelect = document.body.style.userSelect
+      document.body.style.cursor = 'grabbing'
+      document.body.style.userSelect = 'none'
+    }
 
     let lastY = event.clientY
     const updateTarget = () => {
@@ -258,6 +294,9 @@ export function ProvidersView({
     const onMove = (e: PointerEvent) => {
       if (e.pointerId !== pointerId) return
       lastY = e.clientY
+      if (hasGhost) {
+        ghost.style.transform = `translate3d(${e.clientX - startX}px, ${e.clientY - startY}px, 0)`
+      }
       updateTarget()
     }
     const cleanup = () => {
@@ -265,6 +304,11 @@ export function ProvidersView({
       document.removeEventListener('pointerup', onUp)
       document.removeEventListener('pointercancel', onCancel)
       window.removeEventListener('blur', onWindowBlur)
+      if (hasGhost) {
+        ghost.remove()
+        document.body.style.cursor = previousCursor
+        document.body.style.userSelect = previousUserSelect
+      }
       dragCleanupRef.current = null
       dragRef.current = null
       dropRef.current = null
@@ -406,7 +450,10 @@ export function ProvidersView({
               </Button>
             </div>
           ) : (
-            <div className={styles.listPanel}>
+            <div
+              className={styles.listPanel}
+              data-dragging={dragKind ? 'true' : undefined}
+            >
               {filtered.map((provider, index) => (
                 <ProviderCard
                   key={provider.id}

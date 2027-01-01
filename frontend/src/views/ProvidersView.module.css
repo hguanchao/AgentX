@@ -41,6 +41,66 @@
   box-shadow: var(--ax-box-shadow-light);
 }
 
+.listPanel > article {
+  transition: opacity var(--ax-transition-duration-fast) var(--ax-transition-function-ease-out);
+}
+
+.listPanel[data-dragging='true'] {
+  pointer-events: none;
+}
+
+.listPanel[data-dragging='true'] > article {
+  opacity: 0.55;
+}
+
+.listPanel[data-dragging='true'] > article[data-dragging='true'] {
+  opacity: 1;
+}
+
+.listPanel[data-dragging='true'] > article[data-drop-edge] {
+  opacity: 0.78;
+}
+
+/* 被拖起的浮层：跟随指针，1.03x 放大 + 分层阴影 */
+.dragGhost {
+  position: fixed;
+  z-index: var(--ax-z-index-drag);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.dragGhostCard {
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  border: 1px solid var(--ax-border-color) !important;
+  border-radius: var(--ax-border-radius-medium) !important;
+  background: var(--ax-bg-color) !important;
+  box-shadow: var(--ax-drag-lift-shadow);
+  animation: drag-lift-in var(--ax-transition-duration-fast)
+    var(--ax-transition-function-ease-out) both;
+}
+
+@keyframes drag-lift-in {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduce-motion='off']) .listPanel > article {
+    transition: none;
+  }
+
+  :root:not([data-reduce-motion='off']) .dragGhostCard {
+    animation: none;
+    transform: scale(1.03);
+  }
+}
+
 .listPanel > article + article {
   border-top: 1px solid var(--ax-border-color-light);
 }
