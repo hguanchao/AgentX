@@ -27,6 +27,7 @@ fn saved_provider(id: &str, protocol: Protocol, base_url: &str) -> ProviderConfi
         api_keys: vec!["sk-test".to_string()],
         accounts: Vec::new(),
         models: vec!["gpt-test".to_string()],
+        available_models: Vec::new(),
         model_map: HashMap::new(),
         model_settings: HashMap::new(),
         enabled: true,
@@ -283,6 +284,13 @@ async fn fetch_models_works_for_all_protocols_and_saved_keys() {
         .unwrap()
         .iter()
         .any(|m| m == "gpt-test"));
+    let cfg = state.config_snapshot().await;
+    let saved = cfg.providers.iter().find(|p| p.id == "saved-oai").unwrap();
+    assert!(
+        saved.available_models.iter().any(|m| m == "gpt-test"),
+        "fetched models must be persisted for the next edit: {:?}",
+        saved.available_models
+    );
 
     // Gemini embeddings are filtered out.
     let (_, body) = call(

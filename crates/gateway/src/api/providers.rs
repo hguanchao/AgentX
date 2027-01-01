@@ -62,6 +62,8 @@ pub struct ProviderInput {
     #[serde(default)]
     pub models: Vec<String>,
     #[serde(default)]
+    pub available_models: Vec<String>,
+    #[serde(default)]
     pub model_map: HashMap<String, String>,
     #[serde(default)]
     pub model_settings: HashMap<String, ModelSettings>,
@@ -125,6 +127,7 @@ pub(super) async fn create_provider(
         api_keys: normalize_api_keys(keys),
         accounts: Vec::new(),
         models: clean_list(input.models),
+        available_models: clean_list(input.available_models),
         model_map: clean_map(input.model_map),
         model_settings: clean_model_settings(input.model_settings),
         enabled: input.enabled,
@@ -158,6 +161,7 @@ pub struct ProviderUpdate {
     /// Zero-based indexes removed from the existing pool before additions.
     pub remove_api_keys: Option<Vec<usize>>,
     pub models: Option<Vec<String>>,
+    pub available_models: Option<Vec<String>>,
     pub model_map: Option<HashMap<String, String>>,
     pub model_settings: Option<HashMap<String, ModelSettings>>,
     pub enabled: Option<bool>,
@@ -248,6 +252,9 @@ pub(super) async fn update_provider(
     }
     if let Some(models) = input.models {
         provider.models = clean_list(models);
+    }
+    if let Some(models) = input.available_models {
+        provider.available_models = clean_list(models);
     }
     if let Some(map) = input.model_map {
         provider.model_map = clean_map(map);
@@ -432,6 +439,18 @@ pub(super) async fn fetch_provider_models(
     )
     .await
     .map_err(ApiError::bad_request)?;
+    if let Some(id) = input.id.as_deref() {
+        let cleaned = clean_list(models.clone());
+        let mut latest = state.config_snapshot().await;
+        if let Some(provider) = latest.providers.iter_mut().find(|p| p.id == id) {
+            if provider.available_models != cleaned {
+                provider.available_models = cleaned;
+                if let Err(err) = state.persist_config(latest).await {
+                    tracing::warn!(provider = %id, %err, "failed to persist fetched model list");
+                }
+            }
+        }
+    }
     Ok(Json(json!({ "models": models })))
 }
 

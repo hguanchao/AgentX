@@ -31,6 +31,7 @@ fn provider(id: &str, protocol: Protocol, base_url: &str, api_key: &str) -> Prov
         api_keys: vec![api_key.to_string()],
         accounts: Vec::new(),
         models: vec!["m".to_string()],
+        available_models: Vec::new(),
         model_map: HashMap::new(),
         model_settings: HashMap::new(),
         enabled: true,

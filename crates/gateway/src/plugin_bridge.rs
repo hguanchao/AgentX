@@ -254,6 +254,7 @@ fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<Provide
                 api_keys: account_keys.clone(),
                 accounts: Vec::new(),
                 models: model_names,
+                available_models: Vec::new(),
                 model_map,
                 model_settings,
                 enabled: true,

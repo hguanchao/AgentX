@@ -225,6 +225,9 @@ pub struct ProviderConfig {
     pub accounts: Vec<AccountConfig>,
     #[serde(default)]
     pub models: Vec<String>,
+    /// 最近一次从供应商获取到的完整模型列表，用于编辑时展示全部可勾选模型。
+    #[serde(default)]
+    pub available_models: Vec<String>,
     #[serde(default)]
     pub model_map: HashMap<String, String>,
     #[serde(default)]
@@ -277,6 +280,7 @@ impl ProviderConfig {
             accounts: self.accounts.iter().map(AccountConfig::to_public).collect(),
             models: self.models.len() as u64,
             model_names: self.models.clone(),
+            available_models: self.available_models.clone(),
             model_map: self.model_map.clone(),
             model_settings: self.model_settings.clone(),
             enabled: self.enabled,
@@ -500,6 +504,7 @@ pub struct PublicProvider {
     pub accounts: Vec<PublicAccount>,
     pub models: u64,
     pub model_names: Vec<String>,
+    pub available_models: Vec<String>,
     pub model_map: HashMap<String, String>,
     pub model_settings: HashMap<String, ModelSettings>,
     pub enabled: bool,
@@ -529,6 +534,7 @@ mod tests {
             api_keys: vec!["sk-secret".into()],
             accounts: vec![],
             models: vec![],
+            available_models: Vec::new(),
             model_map: HashMap::new(),
             model_settings: HashMap::new(),
             enabled: true,
@@ -566,6 +572,7 @@ mod tests {
             api_keys: vec![],
             accounts: vec![],
             models: vec![],
+            available_models: Vec::new(),
             model_map: HashMap::new(),
             model_settings: HashMap::new(),
             enabled: true,
@@ -597,6 +604,7 @@ mod tests {
             api_keys: vec![],
             accounts: vec![],
             models: vec![],
+            available_models: Vec::new(),
             model_map: HashMap::new(),
             model_settings: HashMap::new(),
             enabled: true,

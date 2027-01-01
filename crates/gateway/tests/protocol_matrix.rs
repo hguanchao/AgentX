@@ -43,6 +43,7 @@ fn provider_for(id: &str, proto: Protocol, base_url: &str, api_key: &str) -> Pro
         api_keys: vec![api_key.to_string()],
         accounts: Vec::new(),
         models: vec!["shared-model".to_string()],
+        available_models: Vec::new(),
         model_map: HashMap::new(),
         model_settings: HashMap::new(),
         enabled: true,

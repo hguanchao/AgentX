@@ -356,6 +356,7 @@ export function ProviderDialog({
       // 已有供应商各协议地址独立保存，不再自动填充
       urlTouchedRef.current = { openai: true, responses: true, anthropic: true, gemini: true }
       setSelectedModels(cleanModelIds(provider.modelNames ?? []))
+      setFetchedModels(cleanModelIds(provider.availableModels ?? []))
       const drafts: Record<string, ModelSettingsDraft> = {}
       for (const [modelId, settings] of Object.entries(provider.modelSettings ?? {})) {
         drafts[modelId] = draftFromModelSettings(settings, modelId)
@@ -389,6 +390,7 @@ export function ProviderDialog({
       setBaseUrls(emptyProtocolUrls())
       urlTouchedRef.current = emptyTouchedUrls()
       setSelectedModels([])
+      setFetchedModels([])
       setModelConfigs({})
       setMappings([])
       setHeadersRows([])
@@ -396,7 +398,6 @@ export function ProviderDialog({
       setClientIdentity('passthrough')
     }
     setIdTouched(false)
-    setFetchedModels([])
     setExtraModels([])
     setModelFilter('')
     setManualModel('')
@@ -608,6 +609,7 @@ export function ProviderDialog({
       })
       setFetchedModels(cleanModelIds(result.models))
       setModelFilter('')
+      if (provider) void onSaved()
       showToast(
         result.models.length > 0 ? 'success' : 'info',
         result.models.length > 0
@@ -982,6 +984,7 @@ export function ProviderDialog({
       baseUrl: currentUrl,
       baseUrls: payloadUrls,
       models: cleanModelIds(selectedModels),
+      availableModels: cleanModelIds([...fetchedModels, ...extraModels, ...selectedModels]),
       modelMap: modelFields.value.modelMap,
       modelSettings: modelFields.value.modelSettings,
       accent: provider?.accent ?? DEFAULT_ACCENT,

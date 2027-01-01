@@ -27,6 +27,7 @@ fn provider(id: &str, base_url: &str) -> ProviderConfig {
         api_keys: vec!["sk-test".to_string()],
         accounts: Vec::new(),
         models: vec!["m".to_string()],
+        available_models: Vec::new(),
         model_map: HashMap::new(),
         model_settings: HashMap::new(),
         enabled: true,
@@ -454,6 +455,7 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
             },
             "apiKeys": ["sk-one"],
             "models": ["deepseek-chat", "deepseek-reasoner"],
+            "availableModels": ["deepseek-chat", "deepseek-reasoner", "deepseek-coder"],
             "modelMap": { "deepseek-v3": "deepseek-chat" },
             "modelSettings": {
                 "deepseek-chat": {
@@ -476,6 +478,10 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
         "https://api.deepseek.com/anthropic"
     );
     assert_eq!(created["baseUrl"], "https://api.deepseek.com/v1");
+    assert_eq!(
+        created["availableModels"],
+        json!(["deepseek-chat", "deepseek-reasoner", "deepseek-coder"])
+    );
     assert_eq!(created["modelMap"]["deepseek-v3"], "deepseek-chat");
     assert_eq!(
         created["modelSettings"]["deepseek-chat"]["capabilities"],
@@ -494,6 +500,12 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
                 "openai": "https://api.deepseek.com/v1",
                 "anthropic": "https://api.deepseek.com/anthropic-proxy"
             },
+            "availableModels": [
+                "deepseek-chat",
+                "deepseek-reasoner",
+                "deepseek-coder",
+                "deepseek-v4"
+            ],
             "modelSettings": {
                 "deepseek-reasoner": {
                     "contextWindow": 128000,
@@ -514,6 +526,15 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
         updated["baseUrls"]["anthropic"],
         "https://api.deepseek.com/anthropic-proxy"
     );
+    assert_eq!(
+        updated["availableModels"],
+        json!([
+            "deepseek-chat",
+            "deepseek-reasoner",
+            "deepseek-coder",
+            "deepseek-v4"
+        ])
+    );
     assert!(updated["modelSettings"].get("deepseek-chat").is_none());
     assert_eq!(
         updated["modelSettings"]["deepseek-reasoner"]["maxOutput"],
@@ -533,6 +554,15 @@ async fn provider_form_extended_fields_roundtrip_and_id_edit() {
     assert_eq!(
         saved.model_settings["deepseek-reasoner"].max_output,
         Some(32768)
+    );
+    assert_eq!(
+        saved.available_models,
+        vec![
+            "deepseek-chat".to_string(),
+            "deepseek-reasoner".to_string(),
+            "deepseek-coder".to_string(),
+            "deepseek-v4".to_string()
+        ]
     );
 
     let (status, other) = call_json(

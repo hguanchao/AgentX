@@ -90,6 +90,7 @@ fn subscription_provider(
         api_keys: vec![],
         accounts: vec![],
         models: models.iter().map(|s| s.to_string()).collect(),
+        available_models: Vec::new(),
         model_map: HashMap::new(),
         model_settings: HashMap::new(),
         enabled: true,

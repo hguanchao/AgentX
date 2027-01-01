@@ -65,6 +65,7 @@ export interface PublicProvider extends Provider {
   apiKeyPreviews: string[]
   accounts: PublicAccount[]
   modelNames: string[]
+  availableModels: string[]
   modelMap: Record<string, string>
   modelSettings: Record<string, ModelSettings>
   headers: Record<string, string>
@@ -393,6 +394,7 @@ interface ProviderBasePayload {
   authMode?: AuthMode
   subscriptionKind?: SubscriptionKind | null
   models: string[]
+  availableModels: string[]
   modelMap: Record<string, string>
   modelSettings: Record<string, ModelSettings>
   accent: string

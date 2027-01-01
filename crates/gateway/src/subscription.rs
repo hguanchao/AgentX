@@ -854,6 +854,7 @@ async fn complete_account_binding(
                     api_keys: Vec::new(),
                     accounts: Vec::new(),
                     models: Vec::new(),
+                    available_models: Vec::new(),
                     model_map: HashMap::new(),
                     model_settings: HashMap::new(),
                     enabled: true,

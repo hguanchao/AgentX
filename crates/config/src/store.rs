@@ -412,6 +412,7 @@ mod tests {
             api_keys: vec!["sk-test".into()],
             accounts: vec![],
             models: vec!["m".into()],
+            available_models: Vec::new(),
             model_map: HashMap::new(),
             model_settings: HashMap::new(),
             enabled: true,

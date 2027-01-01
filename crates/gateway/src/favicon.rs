@@ -1280,6 +1280,7 @@ mod tests {
             api_keys: vec![],
             accounts: vec![],
             models: vec![],
+            available_models: vec![],
             model_map: HashMap::new(),
             model_settings: HashMap::new(),
             enabled: true,

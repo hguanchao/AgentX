@@ -28,6 +28,7 @@ fn sample_provider(id: &str, base_url: &str) -> ProviderConfig {
         api_keys: vec!["sk-secret-1234567890".to_string()],
         accounts: Vec::new(),
         models: vec!["deepseek-chat".to_string()],
+        available_models: Vec::new(),
         model_map: HashMap::from([("client-alias".to_string(), "upstream-model".to_string())]),
         model_settings: HashMap::new(),
         enabled: true,

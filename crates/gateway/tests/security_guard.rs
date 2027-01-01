@@ -32,6 +32,7 @@ fn provider(base_url: &str) -> ProviderConfig {
         api_keys: vec!["sk-provider-secret".into()],
         accounts: Vec::new(),
         models: vec!["mock-chat".into()],
+        available_models: Vec::new(),
         model_map: HashMap::new(),
         model_settings: HashMap::new(),
         enabled: true,
