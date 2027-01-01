@@ -541,7 +541,7 @@ export function fetchProviderModels(input: ProbeProviderInput): Promise<{ models
   return apiFetch<{ models: string[] }>(
     '/api/providers/models',
     { method: 'POST', body: JSON.stringify(input) },
-    25_000,
+    45_000,
   )
 }
 

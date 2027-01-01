@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 
 use crate::client_identity::apply_client_identity;
 
-const MODELS_TIMEOUT: Duration = Duration::from_secs(15);
+const MODELS_TIMEOUT: Duration = Duration::from_secs(30);
 const TEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_ERROR_CHARS: usize = 240;
 
@@ -232,9 +232,15 @@ async fn fetch_models_with_key(
         request = request.header(name.as_str(), value.as_str());
     }
 
-    let response = request.send().await.map_err(describe_transport_error)?;
+    let response = request
+        .send()
+        .await
+        .map_err(|err| describe_fetch_models_error(err, MODELS_TIMEOUT))?;
     let status = response.status();
-    let body = response.text().await.map_err(describe_transport_error)?;
+    let body = response
+        .text()
+        .await
+        .map_err(|err| describe_fetch_models_error(err, MODELS_TIMEOUT))?;
     if !status.is_success() {
         return Err(format!(
             "HTTP {}：{}",
@@ -662,5 +668,16 @@ fn describe_transport_error(err: reqwest::Error) -> String {
         "请求超时".to_string()
     } else {
         format!("连接失败：{}", err.without_url())
+    }
+}
+
+fn describe_fetch_models_error(err: reqwest::Error, timeout: Duration) -> String {
+    if err.is_timeout() {
+        format!(
+            "请求超时：上游在 {} 秒内未返回模型列表，请检查网络、系统代理或 Base URL",
+            timeout.as_secs()
+        )
+    } else {
+        describe_transport_error(err)
     }
 }
