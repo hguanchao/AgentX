@@ -7,7 +7,6 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
 import {
   Check,
   CheckCircle2,
@@ -42,8 +41,16 @@ import {
   type PluginProviderUsage,
 } from '@/api/client'
 import { PluginIcon } from '@/components/PluginIcon'
-import { Toggle } from '@/components/Toggle'
-import { useToast } from '@/components/Toast'
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  DialogHeader,
+  DialogIcon,
+  Switch,
+  useToast,
+} from '@/ui'
 import { groupModelsByKindAndMaker, modelGroupFor } from '@/utils/modelGroups'
 import { lookupModelsDev } from '@/utils/modelsDev'
 import { copyText } from '@/utils/clipboard'
@@ -484,68 +491,66 @@ export function PluginProviderDialog({
   const website = provider.website.trim()
 
   return (
-    <Dialog.Root open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className={styles.backdrop} />
-        <Dialog.Content
-          className={styles.modal}
-          aria-describedby={undefined}
-          onEscapeKeyDown={(event) => {
-            if (contextMenu) {
-              event.preventDefault()
-              setContextMenu(null)
-            }
-          }}
-        >
-          <div className={styles.header}>
-            <div className={styles.headerMain}>
-              <span className={styles.avatar} aria-hidden="true">
-                <PluginIcon
-                  icon={providerIconValue(provider)}
-                  size={20}
-                  fallback={<Plug size={19} strokeWidth={1.8} aria-hidden="true" />}
-                />
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose()
+      }}
+      size="xl"
+      onEscapeKeyDown={(event) => {
+        if (contextMenu) {
+          event.preventDefault()
+          setContextMenu(null)
+        }
+      }}
+    >
+      <DialogHeader
+        title={
+          <>
+            {provider.name}
+            <code className={styles.idChip}>{provider.id}</code>
+            {signedIn ? (
+              <span className={styles.signedTag}>
+                <ShieldCheck size={11} strokeWidth={2} aria-hidden="true" />
+                已登录 {provider.accounts.length} 个账号
               </span>
-              <div className={styles.heading}>
-                <div className={styles.titleRow}>
-                  <Dialog.Title className={styles.title}>{provider.name}</Dialog.Title>
-                  <code className={styles.idChip}>{provider.id}</code>
-                  {signedIn ? (
-                    <span className={styles.signedTag}>
-                      <ShieldCheck size={11} strokeWidth={2} aria-hidden="true" />
-                      已登录 {provider.accounts.length} 个账号
-                    </span>
-                  ) : (
-                    <span className={styles.unsignedTag}>未登录</span>
-                  )}
-                  {signInExpired ? <span className={styles.expiredTag}>登录已过期</span> : null}
-                </div>
-                <div className={styles.subTitle}>
-                  <span className={styles.apiUrl} title={provider.api}>
-                    {provider.api || '订阅供应商'}
-                  </span>
-                  {website ? (
-                    <a
-                      className={styles.websiteLink}
-                      href={website}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {website.replace(/^https:\/\//, '')}
-                      <ExternalLink size={11} strokeWidth={1.9} aria-hidden="true" />
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-            <Dialog.Close asChild>
-              <button type="button" className={styles.closeBtn} aria-label="关闭">
-                <X size={16} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            </Dialog.Close>
-          </div>
+            ) : (
+              <span className={styles.unsignedTag}>未登录</span>
+            )}
+            {signInExpired ? <span className={styles.expiredTag}>登录已过期</span> : null}
+          </>
+        }
+        subtitle={
+          <>
+            <span className={styles.apiUrl} title={provider.api}>
+              {provider.api || '订阅供应商'}
+            </span>
+            {website ? (
+              <a
+                className={styles.websiteLink}
+                href={website}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {website.replace(/^https:\/\//, '')}
+                <ExternalLink size={11} strokeWidth={1.9} aria-hidden="true" />
+              </a>
+            ) : null}
+          </>
+        }
+        subtitleClassName={styles.subTitle}
+        leading={
+          <DialogIcon>
+            <PluginIcon
+              icon={providerIconValue(provider)}
+              size={20}
+              fallback={<Plug size={19} strokeWidth={1.8} aria-hidden="true" />}
+            />
+          </DialogIcon>
+        }
+      />
 
-          <div className={styles.body}>
+      <DialogBody className={styles.body}>
             <section className={styles.section}>
               <div className={styles.sectionHead}>
                 <div className={styles.sectionTitleRow}>
@@ -553,7 +558,7 @@ export function PluginProviderDialog({
                   {provider.checkin ? (
                     <span className={styles.autoCheckin}>
                       <span>每日自动签到</span>
-                      <Toggle
+                      <Switch
                         checked={autoCheckin}
                         onChange={handleAutoCheckinChange}
                         label="每日自动签到"
@@ -926,9 +931,9 @@ export function PluginProviderDialog({
               )}
             </section>
 
-          </div>
+          </DialogBody>
 
-          <div className={styles.footer}>
+          <DialogFooter>
             <span className={styles.footerHint}>
               {provider.autoCheckin && autoCheckin
                 ? '每日自动签到已开启，保存后按北京时间每日执行一次'
@@ -937,14 +942,11 @@ export function PluginProviderDialog({
                   : ''}
             </span>
             <div className={styles.footerActions}>
-              <Dialog.Close asChild>
-                <button type="button" className={styles.ghostBtn} disabled={busy === 'save'}>
-                  关闭
-                </button>
-              </Dialog.Close>
-              <button
-                type="button"
-                className={styles.primaryBtn}
+              <Button variant="secondary" disabled={busy === 'save'} onClick={onClose}>
+                关闭
+              </Button>
+              <Button
+                variant="primary"
                 disabled={busy !== null || !dirty}
                 onClick={() => void handleSave()}
               >
@@ -952,9 +954,9 @@ export function PluginProviderDialog({
                   <LoaderCircle size={13} className={styles.spin} aria-hidden="true" />
                 ) : null}
                 {busy === 'save' ? '保存中…' : '保存修改'}
-              </button>
+              </Button>
             </div>
-          </div>
+          </DialogFooter>
 
           {contextMenu ? (
             <ModelMenu
@@ -981,42 +983,35 @@ export function PluginProviderDialog({
           ) : null}
 
           {modelSettingsId && modelSettingsDraft ? (
-            <Dialog.Root
+            <Dialog
               open
               onOpenChange={(nextOpen) => {
                 if (!nextOpen && !modelSettingsSaving) setModelSettingsId(null)
               }}
+              size="md"
             >
-              <Dialog.Portal>
-                <Dialog.Overlay className={providerStyles.modelBackdrop} />
-                <Dialog.Content
-                  className={providerStyles.modelSheet}
-                  aria-describedby={undefined}
-                  tabIndex={-1}
-                >
-                  <header className={providerStyles.msHead}>
-                    <div className={providerStyles.msHeadLeft}>
-                      <span className={providerStyles.msIcon} aria-hidden="true">
-                        <SlidersHorizontal size={16} strokeWidth={1.8} />
-                      </span>
-                      <div className={providerStyles.msTitleWrap}>
-                        <Dialog.Title className={providerStyles.msTitle}>模型设置</Dialog.Title>
-                        <p className={providerStyles.msSub}>
-                          {provider.name} · {modelSettingsId} · {modelGroupFor(modelSettingsId)}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className={providerStyles.msDone}
-                      disabled={modelSettingsSaving}
-                      onClick={() => void handleSaveModelSettings()}
-                    >
-                      {modelSettingsSaving ? '保存中…' : '完成'}
-                    </button>
-                  </header>
+              <DialogHeader
+                title="模型设置"
+                subtitle={`${provider.name} · ${modelSettingsId} · ${modelGroupFor(modelSettingsId)}`}
+                leading={
+                  <DialogIcon size="sm">
+                    <SlidersHorizontal size={16} strokeWidth={1.8} />
+                  </DialogIcon>
+                }
+                closable={false}
+                extra={
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={modelSettingsSaving}
+                    onClick={() => void handleSaveModelSettings()}
+                  >
+                    {modelSettingsSaving ? '保存中…' : '完成'}
+                  </Button>
+                }
+              />
 
-                  <div className={providerStyles.msBody}>
+                  <DialogBody>
                     <section className={providerStyles.msSection}>
                       <div className={providerStyles.msSectionHead}>
                         <div className={providerStyles.msLabelRow}>
@@ -1202,14 +1197,10 @@ export function PluginProviderDialog({
                       )}
                       <span className={styles.modelSettingsHint}>留空字段使用插件默认值</span>
                     </div>
-                  </div>
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
+                  </DialogBody>
+            </Dialog>
           ) : null}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </Dialog>
   )
 }
 

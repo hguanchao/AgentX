@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
-import * as Select from '@radix-ui/react-select'
-import { Check, ChevronDown } from 'lucide-react'
-import { Tabs } from './Tabs'
+import { Select, Tabs } from '@/ui'
 import styles from '../views/SettingsView.module.css'
 
 export interface SegmentedOption<T extends string | number> {
@@ -20,7 +18,11 @@ export interface SettingsSelectGroup {
   options: SettingsSelectOption[]
 }
 
-/** Custom select used across settings, matching the AgentX popover styling. */
+/**
+ * Settings-page facade over the shared Select primitive.
+ * Keeps the historical API (size: default/compact/full) while delegating every
+ * visual and interaction detail to @/ui.
+ */
 export function SettingsSelect({
   value,
   onChange,
@@ -38,57 +40,17 @@ export function SettingsSelect({
   size?: 'default' | 'compact' | 'full'
   disabled?: boolean
 }) {
-  const triggerClass =
-    size === 'compact'
-      ? `${styles.selectTrigger} ${styles.selectTriggerCompact}`
-      : size === 'full'
-        ? `${styles.selectTrigger} ${styles.selectTriggerFull}`
-        : styles.selectTrigger
-  const selectedLabel = groups
-    .flatMap((group) => group.options)
-    .find((option) => option.value === value)?.label
   return (
-    <Select.Root value={value} onValueChange={onChange} disabled={disabled}>
-      <Select.Trigger className={triggerClass} aria-label={label} title={selectedLabel}>
-        <Select.Value placeholder={placeholder} />
-        <Select.Icon className={styles.selectIcon}>
-          <ChevronDown size={15} strokeWidth={1.8} aria-hidden="true" />
-        </Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Content
-          className={styles.selectContent}
-          position="popper"
-          sideOffset={6}
-          collisionPadding={12}
-        >
-          <Select.Viewport className={styles.selectViewport}>
-            {groups.map((group, index) => (
-              <Select.Group key={`${group.label ?? 'group'}-${index}`}>
-                {group.label ? (
-                  <Select.Label className={styles.selectGroupLabel}>{group.label}</Select.Label>
-                ) : null}
-                {group.options.map((option) => (
-                  <Select.Item
-                    key={option.value}
-                    value={option.value}
-                    disabled={option.disabled}
-                    className={styles.selectItem}
-                  >
-                    <Select.ItemText className={styles.selectItemText}>
-                      {option.label}
-                    </Select.ItemText>
-                    <Select.ItemIndicator className={styles.selectIndicator}>
-                      <Check size={13} strokeWidth={2.2} aria-hidden="true" />
-                    </Select.ItemIndicator>
-                  </Select.Item>
-                ))}
-              </Select.Group>
-            ))}
-          </Select.Viewport>
-        </Select.Content>
-      </Select.Portal>
-    </Select.Root>
+    <Select
+      value={value}
+      onChange={onChange}
+      groups={groups}
+      label={label}
+      placeholder={placeholder}
+      size="sm"
+      width={size === 'compact' ? 'compact' : size === 'full' ? 'full' : 'auto'}
+      disabled={disabled}
+    />
   )
 }
 

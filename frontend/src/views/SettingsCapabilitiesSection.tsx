@@ -16,8 +16,7 @@ import {
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
 import { Section, Segmented, SettingsSelect } from '@/components/SettingsControls'
-import { Toggle } from '@/components/Toggle'
-import { useToast } from '@/components/Toast'
+import { Switch, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import {
   CapabilityModelPicker,
@@ -561,7 +560,7 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
                       >
                         <ArrowDown size={13} strokeWidth={1.8} aria-hidden="true" />
                       </button>
-                      <Toggle
+                      <Switch
                         checked={api.enabled}
                         onChange={() => updateApi(index, { enabled: !api.enabled })}
                         label={`启用 ${api.name || meta.label}`}

@@ -8,7 +8,6 @@ import {
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
 import {
   Activity,
   Check,
@@ -52,9 +51,18 @@ import {
   type ModelKind,
 } from '@/utils/modelGroups'
 import { lookupModelsDev } from '@/utils/modelsDev'
-import { Toggle } from '@/components/Toggle'
-import { useToast } from '@/components/Toast'
-import { HelpTip } from '@/components/HelpTip'
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  DialogHeader,
+  DialogIcon,
+  Switch,
+  Tooltip,
+  useToast,
+} from '@/ui'
 import { ModelContextMenu } from '@/components/ModelContextMenu'
 import { copyText } from '@/utils/clipboard'
 import { errorText } from '@/utils/errors'
@@ -1156,99 +1164,84 @@ export function ProviderDialog({
   }
 
   return (
-    <Dialog.Root
+    <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) requestClose()
       }}
+      size="lg"
+      onOpenAutoFocus={(event) => {
+        event.preventDefault()
+        nameInputRef.current?.focus()
+      }}
+      onEscapeKeyDown={(event) => {
+        if (confirmClose) {
+          event.preventDefault()
+          setConfirmClose(false)
+          return
+        }
+        if (contextMenu) {
+          event.preventDefault()
+          setContextMenu(null)
+          return
+        }
+        if (modelSettingsId) {
+          event.preventDefault()
+          void handleModelSettingsDone()
+          return
+        }
+        if (isDirty) {
+          event.preventDefault()
+          setConfirmClose(true)
+        }
+      }}
     >
-      <Dialog.Portal>
-        <Dialog.Overlay className={styles.backdrop} />
-        <Dialog.Content
-          className={styles.modal}
-          aria-describedby={undefined}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault()
-            nameInputRef.current?.focus()
-          }}
-          onEscapeKeyDown={(event) => {
-            if (confirmClose) {
-              event.preventDefault()
-              setConfirmClose(false)
-              return
+      <DialogHeader
+        title={provider ? '编辑供应商' : '添加供应商'}
+        subtitle={`${providerId.trim() || '未设置 ID'} / ${name.trim() || '未命名供应商'} · ${PROTOCOL_LABELS[protocol]}`}
+        leading={
+          <DialogIcon
+            style={
+              provider
+                ? {
+                    color: provider.accent,
+                    background: `${provider.accent}1a`,
+                    borderColor: `${provider.accent}33`,
+                  }
+                : undefined
             }
-            if (contextMenu) {
-              event.preventDefault()
-              setContextMenu(null)
-              return
-            }
-            if (modelSettingsId) {
-              event.preventDefault()
-              void handleModelSettingsDone()
-              return
-            }
-            if (isDirty) {
-              event.preventDefault()
-              setConfirmClose(true)
-            }
-          }}
-        >
-          <div className={styles.header}>
-            <div className={styles.headerMain}>
-              <span
-                className={styles.avatar}
-                aria-hidden="true"
-                style={
-                  provider
-                    ? {
-                        color: provider.accent,
-                        background: `${provider.accent}1a`,
-                        borderColor: `${provider.accent}33`,
-                      }
-                    : undefined
-                }
-              >
-                {faviconSrc ? (
-                  <img src={faviconSrc} alt="" />
-                ) : provider ? (
-                  provider.name.charAt(0).toUpperCase()
-                ) : (
-                  <Sparkles size={19} strokeWidth={1.8} />
-                )}
-              </span>
-              <div className={styles.titleWrap}>
-                <Dialog.Title className={styles.title}>
-                  {provider ? '编辑供应商' : '添加供应商'}
-                </Dialog.Title>
-                <p className={styles.subtitle}>
-                  {providerId.trim() || '未设置 ID'} / {name.trim() || '未命名供应商'} ·{' '}
-                  {PROTOCOL_LABELS[protocol]}
-                </p>
-              </div>
+          >
+            {faviconSrc ? (
+              <img src={faviconSrc} alt="" />
+            ) : provider ? (
+              provider.name.charAt(0).toUpperCase()
+            ) : (
+              <Sparkles size={19} strokeWidth={1.8} />
+            )}
+          </DialogIcon>
+        }
+        extra={
+          <div className={styles.headerActions}>
+            <div className={styles.enabledToggle}>
+              <span className={styles.enabledLabel}>{enabled ? '已启用' : '未启用'}</span>
+              <Switch
+                checked={enabled}
+                onChange={() => setEnabled((value) => !value)}
+                label="启用供应商"
+              />
             </div>
-            <div className={styles.headerActions}>
-              <div className={styles.enabledToggle}>
-                <span className={styles.enabledLabel}>{enabled ? '已启用' : '未启用'}</span>
-                <Toggle
-                  checked={enabled}
-                  onChange={() => setEnabled((value) => !value)}
-                  label="启用供应商"
-                />
-              </div>
-              <span className={styles.divider} aria-hidden="true" />
-              <button type="button" className={styles.close} aria-label="关闭弹窗" onClick={requestClose}>
-                <X size={18} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            </div>
+            <span className={styles.divider} aria-hidden="true" />
           </div>
-
-          <form onSubmit={handleSubmit} className={styles.form}>
-            <div className={styles.body} id="sheetBody">
+        }
+        closeLabel="关闭弹窗"
+      />
+      <form onSubmit={handleSubmit} className={styles.form}>
+        <DialogBody id="sheetBody">
               <section className={styles.formSection}>
                 <div className={styles.sectionHead}>
                   <div className={styles.sectionTitleGroup}>
                     <h3 className={styles.sectionTitle}>连接配置</h3>
-                    <HelpTip text="上游服务的基础信息" label="连接配置说明" />
+                    <Tooltip text="上游服务的基础信息" label="连接配置说明" />
                   </div>
                 </div>
 
@@ -1281,7 +1274,7 @@ export function ProviderDialog({
                       <label className={styles.label} htmlFor="providerIdInput">
                         ID
                       </label>
-                      <HelpTip
+                      <Tooltip
                         text="唯一标识，用于模型引用，如 deepseek/deepseek-chat"
                         label="ID 说明"
                       />
@@ -1317,7 +1310,7 @@ export function ProviderDialog({
                     <span id={protocolLabelId} className={styles.label}>
                       Base URL
                     </span>
-                    <HelpTip
+                    <Tooltip
                       text={`新建供应商时填写任一协议的地址会自动填充其他协议，也可分别修改；已有供应商各协议独立保存。${protocolMeta.hint}`}
                       label="Base URL 说明"
                     />
@@ -1427,7 +1420,7 @@ export function ProviderDialog({
                     <div className={styles.sectionTitleGroup}>
                       <h3 className={styles.sectionTitle}>API 密钥</h3>
                       <span className={styles.countBadge}>{savedKeys.length + newKeys.length}</span>
-                      <HelpTip
+                      <Tooltip
                         text="多个密钥按请求轮询，失败时自动切换；已保存的密钥不会回显明文。"
                         label="API 密钥说明"
                       />
@@ -1560,7 +1553,7 @@ export function ProviderDialog({
                   <div className={styles.sectionTitleGroup}>
                     <h3 className={styles.sectionTitle}>模型</h3>
                     <span className={styles.countBadge}>{selectedModels.length}</span>
-                    <HelpTip
+                    <Tooltip
                       text="已选模型会暴露给客户端；也可手动添加模型 ID。右键模型可测试、复制 ID 或打开高级设置。"
                       label="模型说明"
                     />
@@ -1770,7 +1763,7 @@ export function ProviderDialog({
                 >
                   <span className={styles.sectionTitleGroup}>
                     <span className={styles.sectionTitle}>高级设置</span>
-                    <HelpTip
+                    <Tooltip
                       text="客户端标识、自定义请求头、额外请求体；模型映射在模型的右键「模型高级设置」中配置。"
                       label="高级设置说明"
                     />
@@ -1896,9 +1889,9 @@ export function ProviderDialog({
                   </div>
                 ) : null}
               </section>
-            </div>
+            </DialogBody>
 
-            <div className={styles.footer}>
+            <DialogFooter>
               <div className={styles.footLeft}>
                 {provider ? (
                   <button
@@ -1914,18 +1907,18 @@ export function ProviderDialog({
                 ) : null}
               </div>
               <div className={styles.footRight}>
-                <button type="button" className={styles.btnGhost} onClick={requestClose}>
+                <Button variant="secondary" onClick={requestClose}>
                   取消
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
-                  className={styles.btnPrimary}
+                  variant="primary"
                   disabled={submitting || deleting || fetching || testing || detecting}
                 >
                   {submitting ? '保存中…' : provider ? '保存修改' : '添加供应商'}
-                </button>
+                </Button>
               </div>
-            </div>
+            </DialogFooter>
           </form>
 
           {contextMenu ? (
@@ -1954,7 +1947,7 @@ export function ProviderDialog({
             />
           ) : null}
 
-          <Dialog.Root
+          <Dialog
             open={modelSettingsId !== null}
             onOpenChange={(nextOpen) => {
               if (nextOpen) return
@@ -1964,49 +1957,44 @@ export function ProviderDialog({
                 closeModelSettings()
               }
             }}
+            size="md"
+            contentRef={modelSheetRef}
+            tabIndex={-1}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault()
+              modelSheetRef.current?.focus()
+            }}
           >
             {modelSettingsId && activeConfig ? (
-              <Dialog.Portal>
-                <Dialog.Overlay className={styles.modelBackdrop} />
-                <Dialog.Content
-                  ref={modelSheetRef}
-                  className={styles.modelSheet}
-                  aria-describedby={undefined}
-                  tabIndex={-1}
-                  onOpenAutoFocus={(event) => {
-                    event.preventDefault()
-                    modelSheetRef.current?.focus()
-                  }}
-                >
-                  <header className={styles.msHead}>
-                    <div className={styles.msHeadLeft}>
-                      <span className={styles.msIcon} aria-hidden="true">
-                        <SlidersHorizontal size={16} strokeWidth={1.8} />
-                      </span>
-                      <div className={styles.msTitleWrap}>
-                        <Dialog.Title className={styles.msTitle}>模型高级设置</Dialog.Title>
-                        <p className={styles.msSub}>
-                          {modelSettingsId} · {modelGroupFor(modelSettingsId)}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className={styles.msDone}
+              <>
+                <DialogHeader
+                  title="模型高级设置"
+                  subtitle={`${modelSettingsId} · ${modelGroupFor(modelSettingsId)}`}
+                  leading={
+                    <DialogIcon size="sm">
+                      <SlidersHorizontal size={16} strokeWidth={1.8} />
+                    </DialogIcon>
+                  }
+                  closable={false}
+                  extra={
+                    <Button
+                      variant="primary"
+                      size="sm"
                       id="modelSettingsDone"
                       disabled={savingModelSettings}
                       onClick={() => void handleModelSettingsDone()}
                     >
                       {savingModelSettings ? '保存中…' : '完成'}
-                    </button>
-                  </header>
+                    </Button>
+                  }
+                />
 
-                  <div className={styles.msBody} id="modelSettingsBody">
+                <DialogBody id="modelSettingsBody">
                     <section className={styles.msSection}>
                       <div className={styles.msSectionHead}>
                         <div className={styles.msLabelRow}>
                           <span className={styles.msLabel}>请求协议</span>
-                          <HelpTip
+                          <Tooltip
                             text="自动：Claude 模型优先走 Anthropic，OpenAI 官方/PipeLLM/Azure 地址上的 GPT 模型优先 Responses，其余跟随供应商当前协议；固定后该模型始终使用所选协议。"
                             label="请求协议说明"
                           />
@@ -2058,7 +2046,7 @@ export function ProviderDialog({
                       <div className={styles.msSectionHead}>
                         <div className={styles.msLabelRow}>
                           <span className={styles.msLabel}>上下文与输出</span>
-                          <HelpTip text="留空时使用默认配置" label="上下文与输出说明" />
+                          <Tooltip text="留空时使用默认配置" label="上下文与输出说明" />
                         </div>
                       </div>
                       <div className={styles.msGrid2}>
@@ -2105,7 +2093,7 @@ export function ProviderDialog({
                       <div className={styles.msSectionHead}>
                         <div className={styles.msLabelRow}>
                           <span className={styles.msLabel}>价格</span>
-                          <HelpTip text="每百万 tokens 单价（USD）" label="价格说明" />
+                          <Tooltip text="每百万 tokens 单价（USD）" label="价格说明" />
                         </div>
                       </div>
                       <div className={styles.msGrid2}>
@@ -2154,7 +2142,7 @@ export function ProviderDialog({
                       <div className={styles.msSectionHead}>
                         <div className={styles.msLabelRow}>
                           <span className={styles.msLabel}>输入类型</span>
-                          <HelpTip text="模型可接收的内容类型" label="输入类型说明" />
+                          <Tooltip text="模型可接收的内容类型" label="输入类型说明" />
                         </div>
                       </div>
                       {renderChoiceGroup(
@@ -2170,7 +2158,7 @@ export function ProviderDialog({
                       <div className={styles.msSectionHead}>
                         <div className={styles.msLabelRow}>
                           <span className={styles.msLabel}>模型能力</span>
-                          <HelpTip
+                          <Tooltip
                             text="用于客户端识别模型支持的能力"
                             label="模型能力说明"
                           />
@@ -2189,7 +2177,7 @@ export function ProviderDialog({
                       <div className={styles.msSectionHead}>
                         <div className={styles.msLabelRow}>
                           <span className={styles.msLabel}>推理强度</span>
-                          <HelpTip
+                          <Tooltip
                             text="支持的推理档位；全不选表示不支持调节"
                             label="推理强度说明"
                           />
@@ -2208,7 +2196,7 @@ export function ProviderDialog({
                       <div className={styles.msSectionHead}>
                         <div className={styles.msLabelRow}>
                           <span className={styles.msLabel}>模型映射</span>
-                          <HelpTip
+                          <Tooltip
                             text="将客户端请求的模型别名映射到当前模型"
                             label="模型映射说明"
                           />
@@ -2261,49 +2249,22 @@ export function ProviderDialog({
                         )}
                       </div>
                     </section>
-                  </div>
-                </Dialog.Content>
-              </Dialog.Portal>
+                  </DialogBody>
+              </>
             ) : null}
-          </Dialog.Root>
-          <Dialog.Root
+          </Dialog>
+          <ConfirmDialog
             open={confirmClose}
             onOpenChange={(nextOpen) => {
               if (!nextOpen) setConfirmClose(false)
             }}
-          >
-            <Dialog.Portal>
-              <Dialog.Overlay className={styles.confirmBackdrop} />
-              <Dialog.Content className={styles.confirmCard} aria-describedby={undefined}>
-                <Dialog.Title className={styles.confirmTitle}>放弃未保存的修改？</Dialog.Title>
-                <Dialog.Description className={styles.confirmText}>
-                  关闭后，本次修改不会被保存。
-                </Dialog.Description>
-                <div className={styles.confirmActions}>
-                  <button
-                    type="button"
-                    className={styles.btnGhost}
-                    autoFocus
-                    onClick={() => setConfirmClose(false)}
-                  >
-                    继续编辑
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.btnDanger}
-                    onClick={() => {
-                      setConfirmClose(false)
-                      onClose()
-                    }}
-                  >
-                    放弃修改
-                  </button>
-                </div>
-              </Dialog.Content>
-            </Dialog.Portal>
-          </Dialog.Root>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            title="放弃未保存的修改？"
+            description="关闭后，本次修改不会被保存。"
+            confirmLabel="放弃修改"
+            cancelLabel="继续编辑"
+            tone="danger"
+            onConfirm={onClose}
+          />
+    </Dialog>
   )
 }

@@ -10,8 +10,7 @@ import {
   type SecurityRule,
 } from '@/api/client'
 import { Section, Segmented } from '@/components/SettingsControls'
-import { Toggle } from '@/components/Toggle'
-import { useToast } from '@/components/Toast'
+import { Switch, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import styles from './SettingsView.module.css'
 
@@ -213,7 +212,7 @@ export function SettingsSecuritySection() {
           </small>
         </div>
         <div className={styles.control}>
-          <Toggle
+          <Switch
             checked={securityDraft.enabled}
             onChange={() => patchSecurityDraft({ enabled: !securityDraft.enabled })}
             label="安全防护"
@@ -234,7 +233,7 @@ export function SettingsSecuritySection() {
           <small>API Key、私钥、JWT、URL 密码、password/secret/token 等字段值</small>
         </div>
         <div className={styles.control}>
-          <Toggle
+          <Switch
             checked={securityDraft.maskSecrets}
             onChange={() => patchSecurityDraft({ maskSecrets: !securityDraft.maskSecrets })}
             label="密钥脱敏"
@@ -256,7 +255,7 @@ export function SettingsSecuritySection() {
           <small>邮箱、中国大陆手机号、身份证号、银行卡号（带校验位检查）</small>
         </div>
         <div className={styles.control}>
-          <Toggle
+          <Switch
             checked={securityDraft.maskPersonal}
             onChange={() => patchSecurityDraft({ maskPersonal: !securityDraft.maskPersonal })}
             label="个人信息脱敏"
@@ -278,7 +277,7 @@ export function SettingsSecuritySection() {
           <small>检测请求体积、Git diff 文件数量和 .git 结构，疑似整仓上传时提醒或拦截</small>
         </div>
         <div className={styles.control}>
-          <Toggle
+          <Switch
             checked={securityDraft.maskCode}
             onChange={() => patchSecurityDraft({ maskCode: !securityDraft.maskCode })}
             label="代码批量外发检测"

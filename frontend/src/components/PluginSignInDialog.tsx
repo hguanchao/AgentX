@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
 import {
   ExternalLink,
   Eye,
@@ -8,7 +7,6 @@ import {
   LoaderCircle,
   ShieldCheck,
   TriangleAlert,
-  X,
 } from 'lucide-react'
 import {
   cancelPluginSignIn,
@@ -24,6 +22,7 @@ import {
   type PluginSignInAuthorize,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
+import { Button, Dialog, DialogBody, DialogFooter, DialogHeader } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { localizeSignInLabel } from '@/utils/pluginProvider'
 import styles from './PluginProvidersSection.module.css'
@@ -316,23 +315,10 @@ export function PluginSignInDialog({
   }
 
   return (
-    <Dialog.Root open={provider !== null} onOpenChange={handleOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className={styles.backdrop} />
-        <Dialog.Content className={styles.modal} aria-describedby={undefined}>
-          <div className={styles.modalHead}>
-            <div className={styles.modalHeading}>
-              <Dialog.Title className={styles.modalTitle}>{title}</Dialog.Title>
-              <p className={styles.modalSub}>{subtitle}</p>
-            </div>
-            <Dialog.Close asChild>
-              <button type="button" className={styles.closeBtn} aria-label="关闭">
-                <X size={16} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            </Dialog.Close>
-          </div>
+    <Dialog open={provider !== null} onOpenChange={handleOpenChange} size="sm">
+      <DialogHeader title={title} subtitle={subtitle} />
 
-          <div className={styles.modalBody}>
+      <DialogBody className={styles.modalBody}>
             {step?.kind === 'methods' || step === null ? (
               <>
                 {step?.error ? (
@@ -548,43 +534,40 @@ export function PluginSignInDialog({
                 )}
               </>
             ) : null}
-          </div>
+          </DialogBody>
 
-          <div className={styles.modalFoot}>
+          <DialogFooter>
             <div className={styles.modalFootLeft}>
               {showBack ? (
-                <button
-                  type="button"
-                  className={styles.ghostBtn}
+                <Button
+                  variant="secondary"
                   onClick={() => {
                     runRef.current += 1
                     setStep({ kind: 'methods', error: null })
                   }}
                 >
                   上一步
-                </button>
+                </Button>
               ) : null}
               {step?.kind === 'oauth-wait' && step.error ? (
-                <button type="button" className={styles.ghostBtn} onClick={retryFromError}>
+                <Button variant="secondary" onClick={retryFromError}>
                   重新登录
-                </button>
+                </Button>
               ) : null}
             </div>
             <div className={styles.modalFootRight}>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
+              <Button
+                variant="secondary"
                 onClick={() => {
                   cancelActive()
                   onClose()
                 }}
               >
                 取消
-              </button>
+              </Button>
               {step?.kind === 'prompt' ? (
-                <button
-                  type="button"
-                  className={styles.primaryBtn}
+                <Button
+                  variant="primary"
                   onClick={() => void submitPrompt()}
                   disabled={step.validating}
                 >
@@ -592,11 +575,10 @@ export function PluginSignInDialog({
                     <LoaderCircle size={13} className={styles.spin} aria-hidden="true" />
                   ) : null}
                   继续
-                </button>
+                </Button>
               ) : step?.kind === 'apikey' ? (
-                <button
-                  type="button"
-                  className={styles.primaryBtn}
+                <Button
+                  variant="primary"
                   onClick={() => void submitApiKey()}
                   disabled={step.submitting}
                 >
@@ -604,11 +586,10 @@ export function PluginSignInDialog({
                     <LoaderCircle size={13} className={styles.spin} aria-hidden="true" />
                   ) : null}
                   登录
-                </button>
+                </Button>
               ) : step?.kind === 'oauth-code' ? (
-                <button
-                  type="button"
-                  className={styles.primaryBtn}
+                <Button
+                  variant="primary"
                   onClick={() => void submitOAuthCode()}
                   disabled={step.submitting}
                 >
@@ -616,12 +597,10 @@ export function PluginSignInDialog({
                     <LoaderCircle size={13} className={styles.spin} aria-hidden="true" />
                   ) : null}
                   完成登录
-                </button>
+                </Button>
               ) : null}
             </div>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </DialogFooter>
+    </Dialog>
   )
 }

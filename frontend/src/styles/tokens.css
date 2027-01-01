@@ -79,6 +79,39 @@
   --font-display: var(--font-body);
   --font-brand: "Montserrat", var(--font-body);
   --font-mono: "Fragment Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* Shared geometry, motion and layering scale. Every UI primitive in src/ui reads these. */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 18px;
+
+  --z-sticky: 10;
+  --z-modal-overlay: 100;
+  --z-modal: 101;
+  --z-modal-overlay-nested: 102;
+  --z-modal-nested: 103;
+  --z-dropdown: 120;
+  --z-popover: 130;
+  --z-tooltip: 140;
+  --z-toast: 150;
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --duration-fast: 0.16s;
+  --duration-normal: 0.22s;
+
+  --control-height-sm: 30px;
+  --control-height-md: 34px;
+
+  --dialog-pad-x: 22px;
+  --dialog-radius: var(--radius-2xl);
+  --dialog-max-height: calc(100vh - 48px);
+  --dialog-w-xs: 400px;
+  --dialog-w-sm: 480px;
+  --dialog-w-md: 640px;
+  --dialog-w-lg: 780px;
+  --dialog-w-xl: 860px;
 }
 
 :root[data-theme="light"] {

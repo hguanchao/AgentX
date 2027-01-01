@@ -7,10 +7,10 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleHelp } from 'lucide-react'
-import styles from './HelpTip.module.css'
+import styles from './Tooltip.module.css'
 
 /** Hover/focus tooltip anchored to a question-mark trigger; pinned on click. */
-export function HelpTip({ text, label }: { text: string; label: string }) {
+export function Tooltip({ text, label }: { text: string; label: string }) {
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
   const [pos, setPos] = useState<{

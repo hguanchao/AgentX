@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from '@/App'
-import { ToastProvider } from '@/components/Toast'
+import { ToastProvider } from '@/ui'
 import { loadModelsDevCatalog } from '@/utils/modelsDev'
 import '@/styles/tokens.css'
 import '@/styles/global.css'

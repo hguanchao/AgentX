@@ -14,10 +14,8 @@ import {
 import { ClaudeLogo, CodexLogo, QoderLogo } from '@/components/BrandLogos'
 import { CopyButton } from '@/components/CopyButton'
 import { Section, Segmented } from '@/components/SettingsControls'
-import { Tabs } from '@/components/Tabs'
 import { ThemeSwitch } from '@/components/ThemeSwitch'
-import { Toggle } from '@/components/Toggle'
-import { useToast } from '@/components/Toast'
+import { Switch, Tabs, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import type { ThemeMode } from '@/types'
 import { SettingsCapabilitiesSection } from './SettingsCapabilitiesSection'
@@ -585,7 +583,7 @@ export function SettingsView({
                 <small>{source.description}</small>
               </div>
               <div className={styles.control}>
-                <Toggle
+                <Switch
                   checked={enabled}
                   onChange={() => toggleSessionSource(source.id, source.label)}
                   label={`读取 ${source.label} 会话`}
@@ -706,7 +704,7 @@ export function SettingsView({
             <small>开启后错误提示保持显示，直到手动关闭；选择后立即生效</small>
           </div>
           <div className={styles.control}>
-            <Toggle
+            <Switch
               checked={prefs.stickyErrorToasts}
               onChange={toggleStickyErrors}
               label="错误提示常驻"

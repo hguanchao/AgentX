@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
-import * as Select from '@radix-ui/react-select'
 import {
   ArrowRight,
   Bot,
   Check,
-  ChevronDown,
   CircleAlert,
   Copy,
   FolderOpen,
@@ -33,8 +31,7 @@ import {
   WorkBuddyLogo,
   ZCodeLogo,
 } from '@/components/BrandLogos'
-import { useToast } from '@/components/Toast'
-import { Toggle } from '@/components/Toggle'
+import { Select, Switch, useToast } from '@/ui'
 import { prefersReducedMotion } from '@/utils/motion'
 import { copyText } from '@/utils/clipboard'
 import { errorText } from '@/utils/errors'
@@ -584,7 +581,7 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                             aria-hidden="true"
                           />
                         ) : null}
-                        <Toggle
+                        <Switch
                           checked={connected}
                           disabled={switchDisabled}
                           label={
@@ -686,60 +683,17 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                                 </button>
                               </div>
                             ) : (
-                              <Select.Root
+                              <Select
                                 value={modelValue}
-                                onValueChange={(value) => handleModelChange(agent, value)}
+                                onChange={(value) => handleModelChange(agent, value)}
+                                label={`${agent.name} 使用的 AgentX 模型`}
+                                placeholder="选择模型"
+                                options={cardModels.map((model) => ({ value: model, label: model }))}
+                                size="md"
+                                width="full"
+                                loading={busyHere === 'model'}
                                 disabled={busy !== null || Boolean(agent.error)}
-                              >
-                                <Select.Trigger
-                                  className={styles.selectTrigger}
-                                  aria-label={`${agent.name} 使用的 AgentX 模型`}
-                                >
-                                  <Select.Value
-                                    className={styles.selectValue}
-                                    placeholder="选择模型"
-                                  />
-                                  <Select.Icon className={styles.selectIcon}>
-                                    {busyHere === 'model' ? (
-                                      <RefreshCw
-                                        size={14}
-                                        strokeWidth={2}
-                                        className={styles.spin}
-                                        aria-hidden="true"
-                                      />
-                                    ) : (
-                                      <ChevronDown
-                                        size={15}
-                                        strokeWidth={1.8}
-                                        aria-hidden="true"
-                                      />
-                                    )}
-                                  </Select.Icon>
-                                </Select.Trigger>
-                                <Select.Portal>
-                                  <Select.Content
-                                    className={styles.selectContent}
-                                    position="popper"
-                                    sideOffset={6}
-                                    collisionPadding={12}
-                                  >
-                                    <Select.Viewport className={styles.selectViewport}>
-                                      {cardModels.map((model) => (
-                                        <Select.Item
-                                          key={model}
-                                          value={model}
-                                          className={styles.selectItem}
-                                        >
-                                          <Select.ItemText>{model}</Select.ItemText>
-                                          <Select.ItemIndicator className={styles.selectIndicator}>
-                                            <Check size={13} strokeWidth={2.2} aria-hidden="true" />
-                                          </Select.ItemIndicator>
-                                        </Select.Item>
-                                      ))}
-                                    </Select.Viewport>
-                                  </Select.Content>
-                                </Select.Portal>
-                              </Select.Root>
+                              />
                             )}
 
                             {!noModels || agent.backupAvailable ? (

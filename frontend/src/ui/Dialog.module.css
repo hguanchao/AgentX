@@ -1,0 +1,234 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-overlay);
+  background: var(--backdrop);
+  backdrop-filter: blur(3px);
+  animation: dialog-overlay-in 0.18s ease both;
+}
+
+.overlay[data-nesting='1'] {
+  z-index: var(--z-modal-overlay-nested);
+}
+
+.overlay[data-nesting='2'] {
+  z-index: calc(var(--z-modal-overlay-nested) + 2);
+}
+
+.content {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  width: min(var(--dialog-width), calc(100vw - 32px));
+  height: fit-content;
+  max-height: var(--dialog-max-height);
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: var(--dialog-radius);
+  background: var(--modal-bg);
+  box-shadow: var(--shadow-modal);
+  outline: none;
+  animation: dialog-content-in var(--duration-normal) var(--ease-out) both;
+}
+
+.content[data-size='xs'] {
+  --dialog-width: var(--dialog-w-xs);
+}
+
+.content[data-size='sm'] {
+  --dialog-width: var(--dialog-w-sm);
+}
+
+.content[data-size='md'] {
+  --dialog-width: var(--dialog-w-md);
+}
+
+.content[data-size='lg'] {
+  --dialog-width: var(--dialog-w-lg);
+}
+
+.content[data-size='xl'] {
+  --dialog-width: var(--dialog-w-xl);
+}
+
+.content[data-nesting='1'] {
+  z-index: var(--z-modal-nested);
+}
+
+.content[data-nesting='2'] {
+  z-index: calc(var(--z-modal-nested) + 2);
+}
+
+.content:focus,
+.content:focus-visible {
+  outline: none;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px var(--dialog-pad-x) 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+.headerMain {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.heading {
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  color: var(--txt);
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.subtitle {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--txt-2);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.headerExtra {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--acc) 24%, var(--line));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--acc) 11%, var(--panel-2));
+  color: var(--acc);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.icon[data-size='sm'] {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+}
+
+.icon img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  color: var(--txt-3);
+  transition:
+    color var(--duration-fast) ease,
+    background var(--duration-fast) ease;
+}
+
+.close:hover {
+  background: var(--hover-subtle);
+  color: var(--txt);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px var(--dialog-pad-x) 16px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px var(--dialog-pad-x);
+  border-top: 1px solid var(--line);
+}
+
+.confirmPanel {
+  padding: 18px;
+}
+
+.confirmTitle {
+  margin: 0 0 6px;
+  color: var(--txt);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.confirmText {
+  margin: 0 0 16px;
+  color: var(--txt-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@keyframes dialog-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

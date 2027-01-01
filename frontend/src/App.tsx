@@ -16,7 +16,7 @@ import {
 } from '@/api/client'
 import { ProviderDialog } from '@/components/ProviderDialog'
 import { Sidebar } from '@/components/Sidebar'
-import { useToast } from '@/components/Toast'
+import { useToast } from '@/ui'
 import { VIEWS } from '@/constants/views'
 import { useThemeMode } from '@/theme/useThemeMode'
 import type { ViewId } from '@/types'

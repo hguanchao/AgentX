@@ -1,6 +1,6 @@
 .contextMenu {
   position: fixed;
-  z-index: 70;
+  z-index: var(--z-popover);
   min-width: 212px;
   padding: 6px;
   border: 1px solid var(--line-2);

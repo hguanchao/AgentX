@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ShieldCheck, X } from 'lucide-react'
-import * as Dialog from '@radix-ui/react-dialog'
+import { ShieldCheck } from 'lucide-react'
 import { fetchUsageRequestDetail, type UsageRecord, type UsageRequestDiagnostics } from '@/api/client'
+import { Dialog, DialogBody, DialogHeader } from '@/ui'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
 import { errorText } from '@/utils/errors'
 import { formatInteger, formatShare } from '@/utils/usage'
@@ -132,37 +132,28 @@ export function UsageRequestDetailDialog({
     diagTab === 'responseBody' && !bodyText && record.error ? record.error : bodyText
 
   return (
-    <Dialog.Root
+    <Dialog
       open
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
+      size="lg"
     >
-      <Dialog.Portal>
-        <Dialog.Overlay className={styles.backdrop} />
-        <Dialog.Content className={styles.modal} aria-describedby={undefined}>
-          <header className={styles.head}>
-            <div className={styles.headMain}>
-              <div className={styles.headTitleRow}>
-                <Dialog.Title className={styles.title}>请求详情</Dialog.Title>
-                <span className={`${styles.statusChip} ${success ? styles.ok : styles.fail}`}>
-                  <i aria-hidden="true" />
-                  {success ? '成功' : '失败'} ·{' '}
-                  {record.status > 0 ? `HTTP ${record.status}` : '无响应'}
-                </span>
-              </div>
-              <p className={styles.subtitle}>
-                {formatRequestDateTime(record.timestampMs)} · {record.model || '未知模型'}
-              </p>
-            </div>
-            <Dialog.Close asChild>
-              <button type="button" className={styles.closeBtn} aria-label="关闭">
-                <X size={17} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            </Dialog.Close>
-          </header>
+      <DialogHeader
+        title={
+          <>
+            请求详情
+            <span className={`${styles.statusChip} ${success ? styles.ok : styles.fail}`}>
+              <i aria-hidden="true" />
+              {success ? '成功' : '失败'} ·{' '}
+              {record.status > 0 ? `HTTP ${record.status}` : '无响应'}
+            </span>
+          </>
+        }
+        subtitle={`${formatRequestDateTime(record.timestampMs)} · ${record.model || '未知模型'}`}
+      />
 
-          <div className={styles.body}>
+      <DialogBody className={styles.body}>
             <section className={styles.overview}>
               <div className={styles.routeRow}>
                 <div className={styles.providerIdentity}>
@@ -505,9 +496,7 @@ export function UsageRequestDetailDialog({
               </section>
             ) : null}
 
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </DialogBody>
+    </Dialog>
   )
 }

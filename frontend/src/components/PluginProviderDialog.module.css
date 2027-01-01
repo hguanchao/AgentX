@@ -1,110 +1,6 @@
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 48;
-  background: var(--backdrop);
-  backdrop-filter: blur(3px);
-  animation: plugin-provider-dialog-fade 0.18s ease both;
-}
-
-.modal {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  z-index: 49;
-  display: flex;
-  flex-direction: column;
-  width: min(860px, calc(100vw - 40px));
-  max-height: min(88vh, 900px);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
-  transform: translate(-50%, -50%);
-  animation: plugin-provider-dialog-in 0.2s ease both;
-}
-
-@keyframes plugin-provider-dialog-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes plugin-provider-dialog-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, calc(-50% + 10px)) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
-
-.header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 18px 20px 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.headerMain {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.avatar {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--acc) 24%, var(--line));
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--acc) 11%, var(--panel-2));
-  color: var(--acc);
-}
-
-.avatar img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 4px;
-  object-fit: contain;
-}
-
-.heading {
-  min-width: 0;
-}
-
-.titleRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.title {
-  margin: 0;
-  color: var(--txt);
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
 .idChip {
   padding: 1px 6px;
+  font-weight: 400;
   border-radius: 5px;
   background: var(--hover-subtle);
   color: var(--txt-3);
@@ -136,16 +32,19 @@
   color: var(--txt-3);
 }
 
-.subTitle {
+.subTitle.subTitle {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 5px 10px;
-  margin-top: 4px;
   min-width: 0;
+  margin-top: 2px;
+  overflow: visible;
   color: var(--txt-3);
   font-size: 11.5px;
   line-height: 1.5;
+  white-space: normal;
+  text-overflow: clip;
 }
 
 .apiUrl {
@@ -169,33 +68,8 @@
   text-decoration: underline;
 }
 
-.closeBtn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--txt-3);
-  cursor: pointer;
-}
-
-.closeBtn:hover {
-  background: var(--hover-subtle);
-  color: var(--txt);
-}
-
 .body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
   gap: 14px;
-  min-height: 0;
-  padding: 16px 20px;
-  overflow-y: auto;
 }
 
 .section {
@@ -257,27 +131,6 @@
 
 .ghostBtn,
 .primaryGhostBtn,
-.primaryBtn,
-.iconGhostBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease,
-    opacity 0.16s ease;
-}
-
 .ghostBtn {
   border: 1px solid var(--line);
   background: var(--panel);
@@ -325,26 +178,6 @@
 
 .ghostBtn:disabled,
 .primaryGhostBtn:disabled,
-.primaryBtn:disabled,
-.iconGhostBtn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.primaryBtn {
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--acc);
-  background: var(--acc);
-  color: var(--on-acc);
-  font-weight: 600;
-  box-shadow: var(--acc-shadow);
-}
-
-.primaryBtn:hover:not(:disabled) {
-  filter: brightness(1.04);
-}
-
 .spin {
   animation: plugin-provider-dialog-spin 0.9s linear infinite;
 }
@@ -696,7 +529,7 @@
 
 .contextMenu {
   position: fixed;
-  z-index: 70;
+  z-index: var(--z-popover);
   min-width: 196px;
   padding: 6px;
   border: 1px solid var(--line-2);
@@ -885,17 +718,6 @@
   color: var(--txt-3);
   font-size: 11px;
   line-height: 1.5;
-}
-
-.footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
-  border-radius: 0 0 16px 16px;
 }
 
 .footerHint {

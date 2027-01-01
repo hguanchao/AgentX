@@ -2,7 +2,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import type { PublicProvider } from '@/api/client'
 import { GripVertical } from 'lucide-react'
 import { ClaudeLogo, CodexLogo } from '@/components/BrandLogos'
-import { Toggle } from '@/components/Toggle'
+import { Switch } from '@/ui'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
 import { useProviderFavicon } from '@/utils/providerFavicon'
 import styles from './ProviderCard.module.css'
@@ -167,7 +167,7 @@ export function ProviderCard({
 
       <div className={styles.actions} onClick={(event) => event.stopPropagation()}>
         <div className={styles.toggleWrap}>
-          <Toggle
+          <Switch
             checked={provider.enabled}
             onChange={() => onToggle(provider.id)}
             label={`${provider.enabled ? '停用' : '启用'} ${provider.name}`}

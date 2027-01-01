@@ -2,7 +2,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { GripVertical, Plug } from 'lucide-react'
 import type { PluginProviderInfo } from '@/api/client'
 import { PluginIcon } from '@/components/PluginIcon'
-import { Toggle } from '@/components/Toggle'
+import { Switch } from '@/ui'
 import { pluginSpecPackage } from '@/utils/pluginIcons'
 import { providerAccountTitle, providerSignInExpired } from '@/utils/pluginProvider'
 import styles from './ProviderCard.module.css'
@@ -211,7 +211,7 @@ export function PluginProviderCard({
           管理账号
         </button>
         <div className={styles.toggleWrap}>
-          <Toggle
+          <Switch
             checked={provider.enabled}
             onChange={() => onToggle(provider.id)}
             label={`${provider.enabled ? '停用' : '启用'} ${provider.name}`}

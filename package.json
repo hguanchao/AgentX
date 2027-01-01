@@ -2,7 +2,8 @@
   "name": "agentx",
   "private": true,
   "scripts": {
-    "build": "pnpm --dir frontend build",
+    "build": "node scripts/check-ui-conventions.mjs && pnpm --dir frontend build",
+    "check:ui": "node scripts/check-ui-conventions.mjs",
     "desktop": "tauri"
   },
   "devDependencies": {

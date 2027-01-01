@@ -19,7 +19,7 @@ import {
 import { PluginIcon } from '@/components/PluginIcon'
 import { PluginProviderDialog } from '@/components/PluginProviderDialog'
 import { PluginSignInDialog } from '@/components/PluginSignInDialog'
-import { useToast } from '@/components/Toast'
+import { useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { pluginSpecPackage, providerIconValue } from '@/utils/pluginIcons'
 import { providerSignInExpired } from '@/utils/pluginProvider'

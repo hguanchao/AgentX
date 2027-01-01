@@ -1,0 +1,68 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-family: var(--font-body);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    filter var(--duration-fast) ease,
+    opacity var(--duration-fast) ease;
+}
+
+.button[data-size='md'] {
+  height: var(--control-height-md);
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+
+.button[data-size='sm'] {
+  height: var(--control-height-sm);
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.button[data-variant='primary'] {
+  border-color: var(--acc);
+  background: var(--acc);
+  color: var(--on-acc);
+  font-weight: 600;
+  box-shadow: var(--acc-shadow);
+}
+
+.button[data-variant='primary']:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.button[data-variant='secondary'] {
+  border-color: var(--line-2);
+  background: transparent;
+  color: var(--txt-2);
+}
+
+.button[data-variant='secondary']:hover:not(:disabled) {
+  background: var(--hover-subtle);
+  color: var(--txt);
+}
+
+.button[data-variant='danger'] {
+  background: var(--rose);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.button[data-variant='danger']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--rose) 88%, #000000);
+}

@@ -26,7 +26,7 @@ import {
   type SubscriptionKind,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { Toggle } from '@/components/Toggle'
+import { Switch } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { formatTime } from '@/utils/format'
 import styles from './SubscriptionAccounts.module.css'
@@ -435,7 +435,7 @@ export function SubscriptionAccountsPanel({
                     </div>
                   </div>
                   <div className={styles.accountToggle}>
-                    <Toggle
+                    <Switch
                       checked={account.enabled}
                       onChange={() => handleToggle(account)}
                       label={`${account.enabled ? '停用' : '启用'}账号 ${account.label}`}

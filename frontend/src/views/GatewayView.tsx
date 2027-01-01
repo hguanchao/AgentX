@@ -18,7 +18,7 @@ import {
   type SettingsPayload,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { useToast } from '@/components/Toast'
+import { useToast } from '@/ui'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
 import type { Protocol } from '@/types'
 import { gatewayRootUrl } from '@/utils/address'
