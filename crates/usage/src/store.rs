@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use thiserror::Error;
@@ -7,14 +7,19 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::Mutex;
 
 use crate::record::{
-    range_start_ms, summarize, summarize_report, UsageRange, UsageRecord, UsageRequestsPage,
-    UsageSummary,
+    range_start_ms, summarize, summarize_report, RequestDiagnostics, UsageRange, UsageRecord,
+    UsageRequestsPage, UsageSummary,
 };
 
 /// Upper bound for the in-memory usage cache. Larger logs fall back to
 /// streaming reads from disk so memory use stays bounded.
 const MAX_CACHED_RECORDS: usize = 50_000;
 const MAX_CACHED_FILE_BYTES: u64 = 32 * 1024 * 1024;
+/// Number of per-request diagnostic files kept in `usage-details/`.
+const MAX_DETAIL_FILES: usize = 300;
+/// Prune diagnostic files every N writes instead of listing the directory on
+/// every single request.
+const DETAIL_PRUNE_EVERY: u64 = 20;
 
 #[derive(Debug, Error)]
 pub enum UsageError {
@@ -33,6 +38,14 @@ fn io_err(path: &Path, source: std::io::Error) -> UsageError {
     }
 }
 
+fn valid_detail_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 96
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
 #[derive(Debug)]
 struct UsageCache {
     file_len: u64,
@@ -47,6 +60,7 @@ pub struct UsageStore {
     write_lock: Arc<Mutex<()>>,
     cache: Arc<RwLock<Option<UsageCache>>>,
     initialized: Arc<AtomicBool>,
+    detail_writes: Arc<AtomicU64>,
 }
 
 impl UsageStore {
@@ -56,6 +70,7 @@ impl UsageStore {
             write_lock: Arc::new(Mutex::new(())),
             cache: Arc::new(RwLock::new(None)),
             initialized: Arc::new(AtomicBool::new(false)),
+            detail_writes: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -77,7 +92,98 @@ impl UsageStore {
             file_len: 0,
             records: Vec::new(),
         });
+        let details = self.details_dir();
+        if details.exists() {
+            let _ = tokio::fs::remove_dir_all(&details).await;
+        }
         Ok(())
+    }
+
+    fn details_dir(&self) -> PathBuf {
+        self.path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("usage-details")
+    }
+
+    /// Persists a bounded diagnostics file for one request.
+    pub async fn save_detail(
+        &self,
+        id: &str,
+        detail: &RequestDiagnostics,
+    ) -> Result<(), UsageError> {
+        if !valid_detail_id(id) {
+            return Err(UsageError::Io {
+                path: self.details_dir(),
+                source: std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid detail id"),
+            });
+        }
+        let dir = self.details_dir();
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| io_err(&dir, e))?;
+        let path = dir.join(format!("{id}.json"));
+        let bytes = serde_json::to_vec(detail).map_err(|e| {
+            io_err(
+                &path,
+                std::io::Error::new(std::io::ErrorKind::InvalidData, e),
+            )
+        })?;
+        tokio::fs::write(&path, bytes)
+            .await
+            .map_err(|e| io_err(&path, e))?;
+        let writes = self.detail_writes.fetch_add(1, Ordering::Relaxed) + 1;
+        if writes == 1 || writes % DETAIL_PRUNE_EVERY == 0 {
+            self.prune_details(&dir).await;
+        }
+        Ok(())
+    }
+
+    /// Reads back one request's diagnostics, or `None` when it expired/was missing.
+    pub async fn get_detail(&self, id: &str) -> Result<Option<RequestDiagnostics>, UsageError> {
+        if !valid_detail_id(id) {
+            return Ok(None);
+        }
+        let path = self.details_dir().join(format!("{id}.json"));
+        let bytes = match tokio::fs::read(&path).await {
+            Ok(bytes) => bytes,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(io_err(&path, err)),
+        };
+        let detail = serde_json::from_slice(&bytes).map_err(|err| {
+            io_err(
+                &path,
+                std::io::Error::new(std::io::ErrorKind::InvalidData, err),
+            )
+        })?;
+        Ok(Some(detail))
+    }
+
+    async fn prune_details(&self, dir: &Path) {
+        let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
+            return;
+        };
+        let mut files: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            if !entry.file_name().to_string_lossy().ends_with(".json") {
+                continue;
+            }
+            let modified = entry
+                .metadata()
+                .await
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            files.push((modified, entry.path()));
+        }
+        if files.len() <= MAX_DETAIL_FILES {
+            return;
+        }
+        files.sort_by_key(|(modified, _)| *modified);
+        let remove_count = files.len() - MAX_DETAIL_FILES;
+        for (_, path) in files.into_iter().take(remove_count) {
+            let _ = tokio::fs::remove_file(path).await;
+        }
     }
 
     pub async fn init(&self) -> Result<(), UsageError> {
@@ -307,6 +413,7 @@ mod tests {
     fn rec(ts: i64, provider: &str, tokens: u64) -> UsageRecord {
         UsageRecord {
             timestamp_ms: ts,
+            request_id: None,
             provider_id: provider.into(),
             model: "m".into(),
             upstream_model: "m".into(),
@@ -341,6 +448,35 @@ mod tests {
         let recent = store.summary_since(Some(200)).await.unwrap();
         assert_eq!(recent.total_requests, 2);
         assert_eq!(recent.by_provider.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn diagnostics_roundtrip_and_clear_removes_details() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = UsageStore::new(dir.path().join("usage.jsonl"));
+        let detail = RequestDiagnostics {
+            method: "POST".into(),
+            upstream_url: "https://example.test/v1/chat/completions".into(),
+            request_body: "{\"model\":\"m\"}".into(),
+            response_status: 200,
+            response_body: "{\"ok\":true}".into(),
+            ..Default::default()
+        };
+        store.save_detail("101-1", &detail).await.unwrap();
+        assert_eq!(
+            store.get_detail("101-1").await.unwrap(),
+            Some(detail.clone())
+        );
+        assert_eq!(store.get_detail("../escape").await.unwrap(), None);
+        assert!(store.save_detail("bad/id", &detail).await.is_err());
+        assert!(dir
+            .path()
+            .join("usage-details")
+            .join("101-1.json")
+            .is_file());
+
+        store.clear().await.unwrap();
+        assert_eq!(store.get_detail("101-1").await.unwrap(), None);
     }
 
     #[tokio::test]

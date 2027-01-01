@@ -163,6 +163,8 @@ export interface UsageRequestsPage {
 
 export interface UsageRecord {
   timestampMs: number
+  /** 排查信息查询 ID（旧记录为空）。 */
+  requestId?: string
   providerId: string
   model: string
   upstreamModel: string
@@ -570,6 +572,25 @@ export function fetchUsage(range: UsageRange = '24h'): Promise<UsageSummary> {
   return apiFetch<UsageSummary>(`/api/usage?${params.toString()}`)
 }
 
+export interface UsageHeaderEntry {
+  name: string
+  value: string
+}
+
+export interface UsageRequestDiagnostics {
+  method: string
+  upstreamUrl: string
+  inboundHeaders: UsageHeaderEntry[]
+  upstreamHeaders: UsageHeaderEntry[]
+  requestBody: string
+  requestBodyTruncated: boolean
+  responseStatus: number
+  responseHeaders: UsageHeaderEntry[]
+  responseBody: string
+  responseBodyTruncated: boolean
+  stream: boolean
+}
+
 export function fetchUsageRequests(
   range: UsageRange,
   limit = 50,
@@ -583,6 +604,14 @@ export function fetchUsageRequests(
     offset: String(offset),
   })
   return apiFetch<UsageRequestsPage>(`/api/usage/requests?${params.toString()}`)
+}
+
+export function fetchUsageRequestDetail(
+  id: string,
+): Promise<{ detail: UsageRequestDiagnostics | null }> {
+  return apiFetch<{ detail: UsageRequestDiagnostics | null }>(
+    `/api/usage/requests/${encodeURIComponent(id)}`,
+  )
 }
 
 export function fetchSessions(): Promise<SessionsPayload> {

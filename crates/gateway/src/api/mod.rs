@@ -70,6 +70,10 @@ pub fn router(state: AppState) -> Router {
             get(usage::get_usage).delete(usage::clear_usage),
         )
         .route("/api/usage/requests", get(usage::list_usage_requests))
+        .route(
+            "/api/usage/requests/{id}",
+            get(usage::get_usage_request_detail),
+        )
         .route("/api/sessions", get(sessions::list_sessions))
         .route(
             "/api/sessions/{agent}/{id}",

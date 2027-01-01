@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react'
 import { ShieldCheck, TriangleAlert, X } from 'lucide-react'
 import * as Dialog from '@radix-ui/react-dialog'
-import type { UsageRecord } from '@/api/client'
+import { fetchUsageRequestDetail, type UsageRecord, type UsageRequestDiagnostics } from '@/api/client'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
+import { errorText } from '@/utils/errors'
 import { formatInteger, formatShare } from '@/utils/usage'
 import {
   formatCost,
@@ -27,6 +29,39 @@ export function UsageRequestDetailDialog({
   cost,
   onClose,
 }: UsageRequestDetailDialogProps) {
+  const [diagnostics, setDiagnostics] = useState<UsageRequestDiagnostics | null>(null)
+  const [diagLoading, setDiagLoading] = useState(false)
+  const [diagError, setDiagError] = useState<string | null>(null)
+  const [diagTab, setDiagTab] = useState<
+    'requestHeaders' | 'upstreamHeaders' | 'requestBody' | 'responseHeaders' | 'responseBody'
+  >('requestHeaders')
+
+  const requestId = record?.requestId
+  useEffect(() => {
+    setDiagnostics(null)
+    setDiagError(null)
+    setDiagTab('requestHeaders')
+    if (!requestId) {
+      setDiagLoading(false)
+      return
+    }
+    let cancelled = false
+    setDiagLoading(true)
+    fetchUsageRequestDetail(requestId)
+      .then((result) => {
+        if (!cancelled) setDiagnostics(result.detail)
+      })
+      .catch((err) => {
+        if (!cancelled) setDiagError(errorText(err))
+      })
+      .finally(() => {
+        if (!cancelled) setDiagLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [requestId])
+
   if (!record) return null
   const success = record.status >= 200 && record.status < 300
   const normalInput = Math.max(
@@ -52,6 +87,45 @@ export function UsageRequestDetailDialog({
   const share = (value: number) =>
     inputBreakdownTotal > 0 ? `${(value / inputBreakdownTotal) * 100}%` : '0%'
   const security = record.security
+  const diagTabs = [
+    {
+      id: 'requestHeaders' as const,
+      label: '请求头',
+      count: diagnostics?.inboundHeaders.length ?? 0,
+    },
+    {
+      id: 'upstreamHeaders' as const,
+      label: '上游请求头',
+      count: diagnostics?.upstreamHeaders.length ?? 0,
+    },
+    { id: 'requestBody' as const, label: '请求体' },
+    {
+      id: 'responseHeaders' as const,
+      label: '响应头',
+      count: diagnostics?.responseHeaders.length ?? 0,
+    },
+    { id: 'responseBody' as const, label: '响应体' },
+  ]
+  const activeHeaders =
+    diagTab === 'requestHeaders'
+      ? diagnostics?.inboundHeaders
+      : diagTab === 'upstreamHeaders'
+        ? diagnostics?.upstreamHeaders
+        : diagTab === 'responseHeaders'
+          ? diagnostics?.responseHeaders
+          : null
+  const bodyText =
+    diagTab === 'requestBody'
+      ? diagnostics?.requestBody
+      : diagTab === 'responseBody'
+        ? diagnostics?.responseBody
+        : null
+  const bodyTruncated =
+    diagTab === 'requestBody'
+      ? diagnostics?.requestBodyTruncated
+      : diagTab === 'responseBody'
+        ? diagnostics?.responseBodyTruncated
+        : false
 
   return (
     <Dialog.Root
@@ -272,6 +346,87 @@ export function UsageRequestDetailDialog({
                   <dd className={styles.mono}>{record.providerId}</dd>
                 </div>
               </dl>
+            </section>
+
+            <section className={styles.card}>
+              <div className={styles.cardHead}>
+                <h3 className={styles.cardTitle}>排查信息</h3>
+                <span className={styles.diagHint}>仅保存在本机 · 保留最近 300 条</span>
+              </div>
+              {!record.requestId ? (
+                <p className={styles.diagEmpty}>该请求为旧记录，没有排查信息。</p>
+              ) : diagLoading ? (
+                <p className={styles.diagEmpty}>正在读取排查信息…</p>
+              ) : diagError ? (
+                <p className={styles.diagError}>读取排查信息失败：{diagError}</p>
+              ) : !diagnostics ? (
+                <p className={styles.diagEmpty}>排查信息已过期或被清理（仅保留最近 300 条请求）。</p>
+              ) : (
+                <>
+                  <div className={styles.diagUrlRow}>
+                    <span className={styles.diagMethod}>{diagnostics.method || 'POST'}</span>
+                    <code title={diagnostics.upstreamUrl}>
+                      {diagnostics.upstreamUrl || '—'}
+                    </code>
+                  </div>
+                  <div className={styles.diagTabs} role="tablist" aria-label="排查信息分类">
+                    {diagTabs.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={diagTab === tab.id}
+                        className={
+                          diagTab === tab.id
+                            ? `${styles.diagTab} ${styles.diagTabActive}`
+                            : styles.diagTab
+                        }
+                        onClick={() => setDiagTab(tab.id)}
+                      >
+                        {tab.label}
+                        {tab.count != null ? (
+                          <span className={styles.diagTabCount}>{tab.count}</span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                  <div className={styles.diagPanel}>
+                    {activeHeaders ? (
+                      activeHeaders.length > 0 ? (
+                        <div className={styles.diagHeaders}>
+                          {activeHeaders.map((header, index) => (
+                            <div
+                              key={`${header.name}-${index}`}
+                              className={styles.diagHeaderRow}
+                            >
+                              <span className={styles.diagHeaderName}>{header.name}</span>
+                              <span className={styles.diagHeaderValue}>{header.value}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className={styles.diagEmpty}>无</p>
+                      )
+                    ) : (
+                      <>
+                        <div className={styles.diagBodyMeta}>
+                          <span>
+                            {diagTab === 'requestBody'
+                              ? '发送到上游的请求体'
+                              : diagnostics.stream
+                                ? '流式响应预览（原始 SSE）'
+                                : '上游响应体'}
+                          </span>
+                          {bodyTruncated ? (
+                            <span className={styles.diagTruncated}>仅显示前 8KB</span>
+                          ) : null}
+                        </div>
+                        <pre className={styles.diagCode}>{bodyText || '（空）'}</pre>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
             </section>
 
             {security &&

@@ -23,6 +23,44 @@ pub struct SecurityRecord {
     pub hits: Vec<SecurityHitRecord>,
 }
 
+/// One request/response header pair kept for troubleshooting.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HeaderEntry {
+    pub name: String,
+    pub value: String,
+}
+
+/// Bounded, redacted request/response diagnostics for one proxied request.
+/// Stored separately from the usage log so large previews stay out of the
+/// aggregate cache.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestDiagnostics {
+    #[serde(default)]
+    pub method: String,
+    #[serde(default)]
+    pub upstream_url: String,
+    #[serde(default)]
+    pub inbound_headers: Vec<HeaderEntry>,
+    #[serde(default)]
+    pub upstream_headers: Vec<HeaderEntry>,
+    #[serde(default)]
+    pub request_body: String,
+    #[serde(default)]
+    pub request_body_truncated: bool,
+    #[serde(default)]
+    pub response_status: u16,
+    #[serde(default)]
+    pub response_headers: Vec<HeaderEntry>,
+    #[serde(default)]
+    pub response_body: String,
+    #[serde(default)]
+    pub response_body_truncated: bool,
+    #[serde(default)]
+    pub stream: bool,
+}
+
 pub const HOUR_MS: i64 = 3_600_000;
 pub const DAY_MS: i64 = 86_400_000;
 /// Number of week columns rendered by the usage heatmap.
@@ -35,6 +73,9 @@ const MAX_ALL_TIMELINE_DAYS: i64 = 3_650;
 #[serde(rename_all = "camelCase")]
 pub struct UsageRecord {
     pub timestamp_ms: i64,
+    /// Lookup id for the bounded troubleshooting diagnostics sidecar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     pub provider_id: String,
     pub model: String,
     pub upstream_model: String,
@@ -396,6 +437,7 @@ mod tests {
     fn record(ts: i64, provider: &str, status: u16, duration_ms: u64) -> UsageRecord {
         UsageRecord {
             timestamp_ms: ts,
+            request_id: None,
             provider_id: provider.into(),
             model: "m".into(),
             upstream_model: "m".into(),

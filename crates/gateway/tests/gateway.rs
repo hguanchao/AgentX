@@ -240,6 +240,44 @@ async fn non_stream_maps_model_and_rewrites_response_model() {
         log.contains("\"totalTokens\":17"),
         "unexpected usage log: {log}"
     );
+    let record: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+    let request_id = record["requestId"].as_str().expect("request id recorded");
+    let (status, body) = call(
+        &state,
+        Request::get(format!("/api/usage/requests/{request_id}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let detail = serde_json::from_slice::<Value>(&body).unwrap()["detail"].clone();
+    assert_eq!(detail["responseStatus"], 200);
+    assert_eq!(detail["stream"], false);
+    assert!(detail["upstreamUrl"]
+        .as_str()
+        .unwrap()
+        .ends_with("/v1/chat/completions"));
+    assert!(detail["requestBody"]
+        .as_str()
+        .unwrap()
+        .contains("\"model\":\"upstream-model\""));
+    assert!(detail["responseBody"]
+        .as_str()
+        .unwrap()
+        .contains("\"content\":\"hello\""));
+    let upstream_headers = detail["upstreamHeaders"].as_array().unwrap();
+    assert!(upstream_headers
+        .iter()
+        .any(|h| h["name"] == "authorization" && h["value"] == "Bearer ••••••••"));
+    assert!(!body_string(&detail).contains("sk-secret-1234567890"));
+    let inbound_headers = detail["inboundHeaders"].as_array().unwrap();
+    assert!(inbound_headers
+        .iter()
+        .any(|h| h["name"] == "authorization" && h["value"] == "Bearer ••••••••"));
+}
+
+fn body_string(value: &Value) -> String {
+    serde_json::to_string(value).unwrap_or_default()
 }
 
 #[tokio::test]
@@ -405,6 +443,26 @@ async fn streams_sse_and_rewrites_model_in_chunks() {
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
     }
     assert!(found, "stream usage was not recorded");
+    let log = tokio::fs::read_to_string(&usage_path).await.unwrap();
+    let record: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+    let request_id = record["requestId"].as_str().expect("request id recorded");
+    let (status, body) = call(
+        &state,
+        Request::get(format!("/api/usage/requests/{request_id}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let detail = serde_json::from_slice::<Value>(&body).unwrap()["detail"].clone();
+    assert_eq!(detail["stream"], true);
+    assert_eq!(detail["responseStatus"], 200);
+    assert!(detail["responseBody"].as_str().unwrap().contains("Hel"));
+    assert!(detail["requestBody"]
+        .as_str()
+        .unwrap()
+        .contains("\"stream\":true"));
+    assert!(!body_string(&detail).contains("sk-secret-1234567890"));
 }
 
 #[tokio::test]

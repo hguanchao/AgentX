@@ -4,6 +4,7 @@
 mod affinity;
 mod api;
 mod client_identity;
+mod diagnostics;
 mod error;
 mod favicon;
 mod plugin_bridge;

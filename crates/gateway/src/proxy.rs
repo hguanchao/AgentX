@@ -41,6 +41,7 @@ struct ProxyCall {
     raw: Bytes,
     agent: Option<String>,
     caller_user_agent: Option<String>,
+    inbound_headers: Vec<agentx_usage::HeaderEntry>,
 }
 
 impl ProxyCall {
@@ -53,6 +54,7 @@ impl ProxyCall {
             raw,
             agent: detect_agent(headers),
             caller_user_agent: request_user_agent(headers),
+            inbound_headers: crate::diagnostics::header_entries(headers),
         }
     }
 }
@@ -156,6 +158,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         raw,
         agent,
         caller_user_agent,
+        inbound_headers,
     } = call;
     let mut value: Value = match serde_json::from_slice(&raw) {
         Ok(v) => v,
@@ -334,6 +337,13 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
     ) {
         crate::security::GuardOutcome::Allow(record) => record,
         crate::security::GuardOutcome::Block { record, message } => {
+            let diagnostics = crate::diagnostics::build_request_diagnostics(
+                &inbound_headers,
+                &url,
+                &[],
+                &upstream_body,
+                req.stream,
+            );
             record_blocked(
                 RecordContext {
                     state: &state,
@@ -346,6 +356,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 req.stream,
                 &message,
                 &record,
+                diagnostics,
             )
             .await;
             return proxy_error_response(inbound, StatusCode::FORBIDDEN, &message);
@@ -419,6 +430,13 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                     target.provider.client_identity,
                     caller_user_agent.as_deref(),
                 );
+                let diagnostics = crate::diagnostics::build_request_diagnostics(
+                    &inbound_headers,
+                    &url,
+                    &headers,
+                    &upstream_body,
+                    req.stream,
+                );
                 let started = Instant::now();
                 let response = match send_upstream(
                     &state.inner.http,
@@ -444,6 +462,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                             started,
                             req.stream,
                             &failure,
+                            diagnostics,
                         )
                         .await;
                         if failure.raw_status() == 401 && !refreshed_once {
@@ -511,6 +530,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                         agent: agent.clone(),
                         account: Some(account_label.clone()),
                         security: security_record.clone(),
+                        diagnostics: diagnostics.clone(),
                     },
                     response,
                 )
@@ -542,6 +562,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                             started,
                             req.stream,
                             &failure,
+                            diagnostics,
                         )
                         .await;
                         subscription::record_upstream_failure(
@@ -606,6 +627,13 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             target.provider.client_identity,
             caller_user_agent.as_deref(),
         );
+        let diagnostics = crate::diagnostics::build_request_diagnostics(
+            &inbound_headers,
+            &url,
+            &headers,
+            &upstream_body,
+            req.stream,
+        );
         let started = Instant::now();
 
         let response = match send_upstream(
@@ -632,6 +660,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                     started,
                     req.stream,
                     &failure,
+                    diagnostics,
                 )
                 .await;
                 if offset + 1 < keys.len() && should_try_next_key(&failure) {
@@ -665,6 +694,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 agent: agent.clone(),
                 account: account_label.clone(),
                 security: security_record.clone(),
+                diagnostics: diagnostics.clone(),
             },
             response,
         )
@@ -694,6 +724,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                     started,
                     req.stream,
                     &failure,
+                    diagnostics,
                 )
                 .await;
                 if let Some(key) = &affinity_key {
@@ -724,6 +755,7 @@ struct SuccessContext<'a> {
     agent: Option<String>,
     account: Option<String>,
     security: Option<SecurityRecord>,
+    diagnostics: agentx_usage::RequestDiagnostics,
 }
 
 async fn finalize_success(
@@ -743,18 +775,15 @@ async fn finalize_success(
         agent,
         account,
         security,
+        diagnostics,
     } = ctx;
+    let response_status = response.status().as_u16();
+    let response_headers = crate::diagnostics::header_entries(response.headers());
+    let mut diagnostics = diagnostics;
+    diagnostics.response_status = response_status;
+    diagnostics.response_headers = response_headers;
     if req.stream {
         let gemini_json_array = inbound == Protocol::Gemini && !gemini_sse;
-        let stream_context = || StreamContext {
-            target: target.clone(),
-            requested_model: requested_model.to_string(),
-            started,
-            agent: agent.clone(),
-            account: account.clone(),
-            security: security.clone(),
-            security_engine: state.inner.security.clone(),
-        };
         let response = if is_passthrough {
             stream_same_protocol_passthrough(
                 response,
@@ -762,7 +791,16 @@ async fn finalize_success(
                     protocol: target.protocol,
                     gemini_json_array,
                     usage_store: state.inner.usage_store.clone(),
-                    ctx: stream_context(),
+                    ctx: StreamContext {
+                        target: target.clone(),
+                        requested_model: requested_model.to_string(),
+                        started,
+                        agent: agent.clone(),
+                        account: account.clone(),
+                        security: security.clone(),
+                        security_engine: state.inner.security.clone(),
+                        diagnostics,
+                    },
                 },
             )
         } else {
@@ -773,7 +811,16 @@ async fn finalize_success(
                     inbound_protocol: inbound,
                     gemini_json_array,
                     usage_store: state.inner.usage_store.clone(),
-                    ctx: stream_context(),
+                    ctx: StreamContext {
+                        target: target.clone(),
+                        requested_model: requested_model.to_string(),
+                        started,
+                        agent: agent.clone(),
+                        account: account.clone(),
+                        security: security.clone(),
+                        security_engine: state.inner.security.clone(),
+                        diagnostics,
+                    },
                 },
             )
         };
@@ -782,6 +829,9 @@ async fn finalize_success(
 
     let bytes = read_non_stream_body(response, request_timeout).await?;
     let bytes = state.inner.security.restore_json_bytes(&bytes);
+    let (response_preview, response_truncated) = crate::diagnostics::bytes_preview(&bytes);
+    diagnostics.response_body = response_preview;
+    diagnostics.response_body_truncated = response_truncated;
     if is_passthrough {
         let (rewritten, usage) =
             rewrite_same_protocol_response(&bytes, target.protocol, requested_model);
@@ -796,6 +846,7 @@ async fn finalize_success(
             },
             started,
             usage.unwrap_or_default(),
+            diagnostics,
         )
         .await;
         let body = rewritten.unwrap_or_else(|| bytes.to_vec());
@@ -827,6 +878,7 @@ async fn finalize_success(
                 },
                 started,
                 usage,
+                diagnostics,
             )
             .await;
             let out = encode_response(inbound, &ir_resp, requested_model);
@@ -857,6 +909,7 @@ fn service_unavailable(message: impl Into<String>) -> UpstreamFailure {
     UpstreamFailure::Http {
         status: StatusCode::SERVICE_UNAVAILABLE,
         body: Bytes::from(body),
+        headers: Vec::new(),
     }
 }
 
@@ -880,7 +933,7 @@ fn failure_to_response(inbound: Protocol, failure: UpstreamFailure) -> Response 
             };
             proxy_error_response(inbound, code, &message)
         }
-        UpstreamFailure::Http { status, body } => {
+        UpstreamFailure::Http { status, body, .. } => {
             let msg = extract_upstream_error_message(&body);
             proxy_error_response(inbound, status, &msg)
         }

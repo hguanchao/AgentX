@@ -3,9 +3,10 @@
 use std::time::Instant;
 
 use agentx_core::routing::ProviderTarget;
-use agentx_usage::{SecurityRecord, UsageRecord};
+use agentx_usage::{RequestDiagnostics, SecurityRecord, UsageRecord};
 use axum::http::{header, HeaderMap, StatusCode};
 
+use crate::diagnostics::new_request_id;
 use crate::upstream::UpstreamFailure;
 use crate::{now_ms, AppState};
 /// Attribution fields shared by every usage row written from the proxy.
@@ -23,6 +24,7 @@ pub(super) async fn record_blocked(
     stream: bool,
     message: &str,
     security: &SecurityRecord,
+    mut diagnostics: RequestDiagnostics,
 ) {
     let RecordContext {
         state,
@@ -31,8 +33,12 @@ pub(super) async fn record_blocked(
         agent,
         ..
     } = ctx;
+    diagnostics.response_status = StatusCode::FORBIDDEN.as_u16();
+    diagnostics.response_body = message.to_string();
+    let request_id = new_request_id();
     let record = UsageRecord {
         timestamp_ms: now_ms(),
+        request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model.to_string(),
         upstream_model: target.upstream_model.clone(),
@@ -50,6 +56,14 @@ pub(super) async fn record_blocked(
         first_token_ms: None,
         security: Some(security.clone()),
     };
+    if let Err(err) = state
+        .inner
+        .usage_store
+        .save_detail(&request_id, &diagnostics)
+        .await
+    {
+        tracing::warn!(%err, "failed to persist blocked request diagnostics");
+    }
     if let Err(err) = state.inner.usage_store.append(&record).await {
         tracing::warn!(%err, "failed to persist blocked usage record");
     }
@@ -59,6 +73,7 @@ pub(super) async fn record_success(
     ctx: RecordContext<'_>,
     started: Instant,
     usage: agentx_core::ir::Usage,
+    diagnostics: RequestDiagnostics,
 ) {
     let RecordContext {
         state,
@@ -68,8 +83,10 @@ pub(super) async fn record_success(
         account,
         security,
     } = ctx;
+    let request_id = new_request_id();
     let record = UsageRecord {
         timestamp_ms: now_ms(),
+        request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model.to_string(),
         upstream_model: target.upstream_model.clone(),
@@ -87,6 +104,14 @@ pub(super) async fn record_success(
         first_token_ms: None,
         security,
     };
+    if let Err(err) = state
+        .inner
+        .usage_store
+        .save_detail(&request_id, &diagnostics)
+        .await
+    {
+        tracing::warn!(%err, "failed to persist request diagnostics");
+    }
     if let Err(err) = state.inner.usage_store.append(&record).await {
         tracing::warn!(%err, "failed to persist usage record");
     }
@@ -97,6 +122,7 @@ pub(super) async fn record_failure(
     started: Instant,
     stream: bool,
     failure: &UpstreamFailure,
+    mut diagnostics: RequestDiagnostics,
 ) {
     let RecordContext {
         state,
@@ -106,9 +132,12 @@ pub(super) async fn record_failure(
         account,
         security,
     } = ctx;
+    crate::diagnostics::apply_failure_diagnostics(&mut diagnostics, failure);
     tracing::warn!(provider = %target.provider.id, error = %failure.summary(), "upstream attempt failed");
+    let request_id = new_request_id();
     let record = UsageRecord {
         timestamp_ms: now_ms(),
+        request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model.to_string(),
         upstream_model: target.upstream_model.clone(),
@@ -126,6 +155,14 @@ pub(super) async fn record_failure(
         first_token_ms: None,
         security,
     };
+    if let Err(err) = state
+        .inner
+        .usage_store
+        .save_detail(&request_id, &diagnostics)
+        .await
+    {
+        tracing::warn!(%err, "failed to persist failed request diagnostics");
+    }
     if let Err(err) = state.inner.usage_store.append(&record).await {
         tracing::warn!(%err, "failed to persist failure usage record");
     }

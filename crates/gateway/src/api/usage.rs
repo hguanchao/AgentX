@@ -1,8 +1,8 @@
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::error::ApiError;
 use crate::{now_ms, AppState};
@@ -57,6 +57,19 @@ pub(super) async fn list_usage_requests(
     serde_json::to_value(page)
         .map(Json)
         .map_err(|e| ApiError::internal(e.to_string()))
+}
+
+pub(super) async fn get_usage_request_detail(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let detail = state
+        .inner
+        .usage_store
+        .get_detail(id.trim())
+        .await
+        .map_err(|e| ApiError::internal(format!("读取请求排查信息失败：{e}")))?;
+    Ok(Json(json!({ "detail": detail })))
 }
 
 pub(super) async fn clear_usage(State(state): State<AppState>) -> Result<StatusCode, ApiError> {

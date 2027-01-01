@@ -6,7 +6,7 @@ use agentx_core::codec::{response_usage, StreamDecoder, StreamEncodeOptions, Str
 use agentx_core::ir::{StreamEvent, Usage};
 use agentx_core::routing::ProviderTarget;
 use agentx_core::Protocol;
-use agentx_usage::{SecurityRecord, UsageRecord, UsageStore};
+use agentx_usage::{HeaderEntry, RequestDiagnostics, SecurityRecord, UsageRecord, UsageStore};
 use axum::body::Body;
 use axum::http::{header, StatusCode};
 use axum::response::Response;
@@ -31,7 +31,11 @@ pub enum UpstreamFailure {
     /// Network, TLS, timeout or header-timeout failure.
     Transport { message: String, timeout: bool },
     /// Upstream replied with a non-2xx HTTP status.
-    Http { status: StatusCode, body: Bytes },
+    Http {
+        status: StatusCode,
+        body: Bytes,
+        headers: Vec<HeaderEntry>,
+    },
 }
 
 impl UpstreamFailure {
@@ -52,7 +56,7 @@ impl UpstreamFailure {
     pub fn summary(&self) -> String {
         match self {
             Self::Transport { message, .. } => message.clone(),
-            Self::Http { status, body } => {
+            Self::Http { status, body, .. } => {
                 let msg = agentx_core::codec::extract_upstream_error_message(body);
                 format!("upstream HTTP {status}: {msg}")
             }
@@ -123,6 +127,7 @@ pub async fn send_upstream(
     }
 
     let status = response.status();
+    let headers = crate::diagnostics::header_entries(response.headers());
     let body = tokio::time::timeout(Duration::from_secs(10), response.bytes())
         .await
         .ok()
@@ -130,7 +135,11 @@ pub async fn send_upstream(
         .unwrap_or_else(|| {
             Bytes::from_static(b"{\"error\":\"failed to read upstream error body\"}")
         });
-    Err(UpstreamFailure::Http { status, body })
+    Err(UpstreamFailure::Http {
+        status,
+        body,
+        headers,
+    })
 }
 
 /// Reads a non-stream upstream body with a total timeout.
@@ -312,6 +321,7 @@ pub struct StreamContext {
     pub account: Option<String>,
     pub security: Option<SecurityRecord>,
     pub security_engine: Arc<SecurityEngine>,
+    pub diagnostics: RequestDiagnostics,
 }
 
 /// Parameters for same-protocol passthrough streaming.
@@ -343,6 +353,7 @@ pub fn stream_same_protocol_passthrough(
         account,
         security,
         security_engine,
+        mut diagnostics,
     } = ctx;
     let byte_stream = response
         .bytes_stream()
@@ -365,6 +376,7 @@ pub fn stream_same_protocol_passthrough(
         loop {
             match lines.next_line().await {
                 Ok(Some(line)) => {
+                    crate::diagnostics::push_stream_preview(&mut diagnostics, &line);
                     let trimmed = line.trim_start();
                     if protocol == Protocol::OpenAi
                         && trimmed.starts_with("data:")
@@ -500,6 +512,7 @@ pub fn stream_same_protocol_passthrough(
                 agent,
                 account,
                 security,
+                diagnostics,
             },
             StreamOutcome {
                 usage: Some(usage),
@@ -556,6 +569,7 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
         account,
         security,
         security_engine,
+        mut diagnostics,
     } = ctx;
 
     let byte_stream = response
@@ -610,6 +624,7 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
             }
             match lines.next_line().await {
                 Ok(Some(line)) => {
+                    crate::diagnostics::push_stream_preview(&mut diagnostics, &line);
                     let trimmed = line.trim();
                     let data_opt: Option<&str> = if let Some(rest) = trimmed.strip_prefix("data:") {
                         Some(rest.strip_prefix(' ').unwrap_or(rest).trim())
@@ -697,6 +712,7 @@ pub fn stream_translated(response: reqwest::Response, params: StreamTranslatePar
                 agent,
                 account,
                 security,
+                diagnostics,
             },
             StreamOutcome {
                 usage: Some(usage),
@@ -762,6 +778,7 @@ struct StreamUsageMeta {
     agent: Option<String>,
     account: Option<String>,
     security: Option<SecurityRecord>,
+    diagnostics: RequestDiagnostics,
 }
 
 /// How a relayed stream ended, persisted alongside its usage.
@@ -779,6 +796,7 @@ async fn record_stream_usage(store: &UsageStore, meta: StreamUsageMeta, outcome:
         agent,
         account,
         security,
+        diagnostics,
     } = meta;
     let StreamOutcome {
         usage,
@@ -786,8 +804,17 @@ async fn record_stream_usage(store: &UsageStore, meta: StreamUsageMeta, outcome:
         first_token_ms,
     } = outcome;
     let u = usage.unwrap_or_default();
+    let request_id = crate::diagnostics::new_request_id();
+    let mut diagnostics = diagnostics;
+    diagnostics.response_status =
+        if stream_error.is_some() && stream_error.as_deref() != Some("client disconnected") {
+            502
+        } else {
+            200
+        };
     let record = UsageRecord {
         timestamp_ms: crate::now_ms(),
+        request_id: Some(request_id.clone()),
         provider_id: target.provider.id.clone(),
         model: requested_model,
         upstream_model: target.upstream_model,
@@ -810,6 +837,9 @@ async fn record_stream_usage(store: &UsageStore, meta: StreamUsageMeta, outcome:
         first_token_ms,
         security,
     };
+    if let Err(err) = store.save_detail(&request_id, &diagnostics).await {
+        tracing::warn!(%err, "failed to persist stream request diagnostics");
+    }
     if let Err(err) = store.append(&record).await {
         tracing::warn!(%err, "failed to persist stream usage record");
     }
