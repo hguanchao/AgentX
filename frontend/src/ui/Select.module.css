@@ -131,11 +131,42 @@
     box-shadow 0.14s ease;
 }
 
+.itemWithDescription {
+  height: auto;
+  min-height: 48px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
 .itemText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.itemLabel {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.itemDescription {
+  min-width: 0;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.value .itemDescription {
+  display: none;
 }
 
 .item:hover:not([data-state='checked']):not([data-disabled]),
@@ -154,6 +185,11 @@
   box-shadow: var(--ax-box-shadow-primary);
   color: var(--ax-color-white);
   font-weight: 600;
+}
+
+.item[data-state='checked'] .itemDescription {
+  color: var(--ax-color-white);
+  opacity: 0.82;
 }
 
 .item[data-disabled] {

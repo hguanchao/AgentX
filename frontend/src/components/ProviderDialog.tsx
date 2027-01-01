@@ -348,7 +348,12 @@ export function ProviderDialog({
 
   const protocolMeta = PROTOCOL_META[protocol]
   const clientIdentityOptions = useMemo(
-    () => CLIENT_IDENTITY_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
+    () =>
+      CLIENT_IDENTITY_OPTIONS.map((option) => ({
+        value: option.value,
+        label: option.label,
+        description: option.sample,
+      })),
     [],
   )
   const clientIdentitySample = useMemo(

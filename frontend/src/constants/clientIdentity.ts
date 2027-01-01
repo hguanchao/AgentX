@@ -18,5 +18,5 @@ export const CLIENT_IDENTITY_OPTIONS: ClientIdentityOption[] = [
   },
   { value: 'opencode', label: 'OpenCode', sample: 'opencode/1.19.6' },
   { value: 'pi', label: 'Pi', sample: 'pi/1.8.0' },
-  { value: 'zcode', label: 'ZCode 桌面客户端', sample: 'ZCode/3.14.3' },
+  { value: 'zcode', label: 'ZCode', sample: 'ZCode/3.14.3' },
 ]

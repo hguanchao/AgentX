@@ -6,6 +6,8 @@ import styles from './Select.module.css'
 export interface SelectOption {
   value: string
   label: string
+  /** 选项次要说明（如 User-Agent）。仅在下拉选项中展示，触发器仍只显示 label。 */
+  description?: string
   disabled?: boolean
 }
 
@@ -90,11 +92,15 @@ export function Select({
                   <SelectPrimitive.Item
                     key={option.value}
                     value={option.value}
+                    textValue={option.label}
                     disabled={option.disabled}
-                    className={styles.item}
+                    className={cx(styles.item, option.description && styles.itemWithDescription)}
                   >
                     <SelectPrimitive.ItemText className={styles.itemText}>
-                      {option.label}
+                      <span className={styles.itemLabel}>{option.label}</span>
+                      {option.description ? (
+                        <span className={styles.itemDescription}>{option.description}</span>
+                      ) : null}
                     </SelectPrimitive.ItemText>
                     <SelectPrimitive.ItemIndicator className={styles.indicator}>
                       <Check size={13} strokeWidth={2.2} aria-hidden="true" />
