@@ -781,38 +781,3 @@ export function fetchPlugins(): Promise<PluginsPayload> {
   return apiFetch<PluginsPayload>('/api/plugins', undefined, 15_000)
 }
 
-export function refreshPluginsMarket(): Promise<PluginMarket> {
-  return apiFetch<PluginMarket>('/api/plugins/market/refresh', { method: 'POST' }, 60_000)
-}
-
-export function installPlugin(spec: string): Promise<PluginInfo> {
-  return apiFetch<PluginInfo>(
-    '/api/plugins/install',
-    { method: 'POST', body: JSON.stringify({ spec }) },
-    120_000,
-  )
-}
-
-export function setPluginEnabled(spec: string, enabled: boolean): Promise<PluginInfo> {
-  return apiFetch<PluginInfo>('/api/plugins/enabled', {
-    method: 'POST',
-    body: JSON.stringify({ spec, enabled }),
-  })
-}
-
-export function setPluginOptions(
-  spec: string,
-  options: Record<string, unknown> | null,
-): Promise<PluginInfo> {
-  return apiFetch<PluginInfo>('/api/plugins/options', {
-    method: 'PUT',
-    body: JSON.stringify({ spec, options }),
-  })
-}
-
-export function uninstallPlugin(spec: string): Promise<void> {
-  return apiFetch<void>(`/api/plugins?spec=${encodeURIComponent(spec)}`, {
-    method: 'DELETE',
-  })
-}
-

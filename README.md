@@ -20,16 +20,15 @@ AgentX/
 │   ├── config/                 # agentx-config：配置模型、读写、校验
 │   ├── usage/                  # agentx-usage：JSONL 记账、查询
 │   ├── sessions/               # agentx-sessions：本机 Codex / Claude / Qoder 会话文件扫描与用量汇总
-│   ├── plugins/                # agentx-plugins：Magpie「供应商接入」插件安装、市场目录与 Node 宿主管理
+│   ├── agents/                 # agentx-agents：主流 Agent 检测、配置接入、备份与恢复
+│   ├── plugins/                # agentx-plugins：内置供应商插件宿主、模型目录与运行时管理
 │   ├── auth/                   # agentx-auth：Claude/Codex OAuth、token 刷新、配额解析、加密凭据库
 │   └── gateway/                # agentx-gateway：axum 本地网关库（协议端点 + 管理 API）
 ├── frontend/                   # React + Vite 桌面控制台界面
-├── scripts/gen-icons.ps1       # 从 AgentX 标记生成 src-tauri/icons 图标
-├── fixtures/                   # 各协议真实请求/响应样本（测试回放）
-└── docs/
-    ├── TECH_DESIGN.md          # 技术开发方案
-    └── design/agentx-console.html # UI 原型
+└── scripts/gen-icons.ps1       # 从 AgentX 标记生成 src-tauri/icons 图标
 ```
+
+前端约定：组件样式使用 CSS Modules，图标统一使用 Lucide，颜色与字体取自 `frontend/src/styles/tokens.css`，入场动画复用全局 `.anim`。
 
 目录使用短名，Cargo 包名统一 `agentx-*` 前缀（`crates/core` 的包名是 `agentx-core`，避免与 Rust 内置 `core` crate 重名）。
 

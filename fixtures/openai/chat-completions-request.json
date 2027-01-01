@@ -1,8 +1,0 @@
-{
-  "model": "deepseek-chat",
-  "messages": [
-    { "role": "system", "content": "You are a concise assistant." },
-    { "role": "user", "content": "Say hello in three words." }
-  ],
-  "temperature": 0.2
-}

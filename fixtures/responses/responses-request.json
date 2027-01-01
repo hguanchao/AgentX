@@ -1,6 +1,0 @@
-{
-  "model": "gpt-5",
-  "instructions": "You are a concise assistant.",
-  "input": "Say hello in three words.",
-  "stream": false
-}
