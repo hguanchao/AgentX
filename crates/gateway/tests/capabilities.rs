@@ -89,6 +89,73 @@ async fn spawn_mock(router: Router) -> String {
 }
 
 #[tokio::test]
+async fn capabilities_api_exposes_effective_metadata_in_provider_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut cfg = AppConfig::default();
+    cfg.providers.push(provider(
+        "p",
+        "http://127.0.0.1:9/v1",
+        vec![
+            "deepseek-v4.1-flash",
+            "gpt-6.2-sol",
+            "gemini-3.1-flash-image-preview",
+            "grok-imagine-video",
+            "whisper-1",
+        ],
+    ));
+    let state = write_state(temp.path(), cfg).await;
+    let (status, body) = call_json(&state, Method::GET, "/api/capabilities", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let models = body["models"].as_array().unwrap();
+    let by_model = |name: &str| {
+        models
+            .iter()
+            .find(|item| item["model"] == name)
+            .unwrap_or_else(|| panic!("missing model {name}"))
+    };
+    assert!(by_model("deepseek-v4.1-flash")["inputTypes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "image"));
+    assert!(by_model("gpt-6.2-sol")["inputTypes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "image"));
+    assert!(by_model("gemini-3.1-flash-image-preview")["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "image_generation"));
+    assert!(by_model("grok-imagine-video")["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "video_generation"));
+    assert!(by_model("whisper-1")["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "speech_to_text"));
+    assert!(by_model("deepseek-v4.1-flash")["accent"].is_string());
+    let order: Vec<&str> = models
+        .iter()
+        .filter_map(|item| item["model"].as_str())
+        .collect();
+    assert_eq!(
+        order,
+        vec![
+            "deepseek-v4.1-flash",
+            "gpt-6.2-sol",
+            "gemini-3.1-flash-image-preview",
+            "grok-imagine-video",
+            "whisper-1",
+        ]
+    );
+}
+
+#[tokio::test]
 async fn capabilities_api_masks_and_preserves_search_keys() {
     let temp = tempfile::tempdir().unwrap();
     let mut cfg = AppConfig::default();

@@ -104,6 +104,10 @@
   line-height: 1.55 !important;
 }
 
+.invalidHint {
+  color: var(--amber) !important;
+}
+
 @media (max-width: 900px) {
   .apiHead {
     flex-wrap: wrap;

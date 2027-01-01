@@ -1,6 +1,6 @@
 use agentx_config::{
-    normalize_api_keys, CapabilitiesConfig, CapabilityTarget, SearchApiConfig, SearchApiKind,
-    SearchProviderChoice,
+    normalize_api_keys, AuthMode, CapabilitiesConfig, CapabilityTarget, SearchApiConfig,
+    SearchApiKind, SearchProviderChoice,
 };
 use axum::extract::State;
 use axum::Json;
@@ -42,6 +42,7 @@ struct CapabilityModelView {
     model: String,
     input_types: Vec<String>,
     capabilities: Vec<String>,
+    accent: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -108,18 +109,26 @@ async fn available_models(state: &AppState) -> Vec<CapabilityModelView> {
     for provider in providers.into_iter().filter(|provider| provider.enabled) {
         let is_virtual = provider.base_url.contains("/__plugin_bridge/");
         for model in &provider.models {
-            let settings = provider.model_settings.get(model);
             let qualified = if is_virtual && model.contains('/') {
                 model.clone()
             } else {
                 format!("{}/{}", provider.id, model)
             };
-            let input_types = settings
-                .map(|value| value.input_types.clone())
-                .unwrap_or_else(|| vec!["text".to_string()]);
-            let capabilities = settings
-                .map(|value| value.capabilities.clone())
-                .unwrap_or_default();
+            let (input_types, mut capabilities) =
+                crate::capabilities::effective_model_meta(&provider, model);
+            // Media and speech adapters only route custom API-key providers;
+            // subscription/plugin models stay selectable for vision only.
+            if is_virtual || provider.auth_mode == AuthMode::Subscription {
+                capabilities.retain(|cap| {
+                    !matches!(
+                        cap.as_str(),
+                        "image_generation"
+                            | "video_generation"
+                            | "speech_to_text"
+                            | "text_to_speech"
+                    )
+                });
+            }
             out.push(CapabilityModelView {
                 value: qualified,
                 provider_id: provider.id.clone(),
@@ -127,6 +136,7 @@ async fn available_models(state: &AppState) -> Vec<CapabilityModelView> {
                 model: model.clone(),
                 input_types,
                 capabilities,
+                accent: provider.accent.clone(),
             });
         }
     }

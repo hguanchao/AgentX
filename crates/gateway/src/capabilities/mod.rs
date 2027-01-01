@@ -101,24 +101,91 @@ fn is_virtual_provider(provider: &ProviderConfig) -> bool {
     provider.base_url.contains("/__plugin_bridge/")
 }
 
-fn model_has_tag(provider: &ProviderConfig, model: &str, tag: &str) -> bool {
+fn model_short<'a>(provider: &ProviderConfig, model: &'a str) -> &'a str {
     let prefix = format!("{}/", provider.id);
-    let short = model.strip_prefix(&prefix).unwrap_or(model);
+    model.strip_prefix(&prefix).unwrap_or(model)
+}
+
+fn model_settings_for<'a>(
+    provider: &'a ProviderConfig,
+    model: &str,
+) -> Option<&'a agentx_config::ModelSettings> {
     provider
         .model_settings
         .get(model)
-        .or_else(|| provider.model_settings.get(short))
+        .or_else(|| provider.model_settings.get(model_short(provider, model)))
+}
+
+fn model_has_tag(provider: &ProviderConfig, model: &str, tag: &str) -> bool {
+    model_settings_for(provider, model)
         .is_some_and(|settings| settings.capabilities.iter().any(|value| value == tag))
 }
 
+pub(crate) fn effective_input_types(provider: &ProviderConfig, model: &str) -> Vec<String> {
+    if let Some(settings) = model_settings_for(provider, model) {
+        if !settings.input_types.is_empty() {
+            return settings.input_types.clone();
+        }
+    }
+    let short = model_short(provider, model);
+    agentx_plugins::models_dev::lookup_meta(short)
+        .map(|meta| meta.input_types.clone())
+        .unwrap_or_default()
+}
+
 fn model_accepts_image(provider: &ProviderConfig, model: &str) -> bool {
-    let prefix = format!("{}/", provider.id);
-    let short = model.strip_prefix(&prefix).unwrap_or(model);
-    provider
-        .model_settings
-        .get(model)
-        .or_else(|| provider.model_settings.get(short))
-        .is_some_and(|settings| settings.input_types.iter().any(|value| value == "image"))
+    effective_input_types(provider, model)
+        .iter()
+        .any(|value| value == "image")
+}
+
+const MEDIA_CAPABILITIES: [&str; 4] = [
+    "image_generation",
+    "video_generation",
+    "speech_to_text",
+    "text_to_speech",
+];
+
+fn catalog_media_capabilities(provider: &ProviderConfig, model: &str) -> Vec<String> {
+    let short = model_short(provider, model);
+    let mut caps = Vec::new();
+    if let Some(meta) = agentx_plugins::models_dev::lookup_meta(short) {
+        for cap in MEDIA_CAPABILITIES {
+            if meta.capabilities.iter().any(|value| value == cap) {
+                caps.push(cap.to_string());
+            }
+        }
+    }
+    for cap in MEDIA_CAPABILITIES {
+        if !caps.iter().any(|value| value == cap) && heuristic_matches(short, cap) {
+            caps.push(cap.to_string());
+        }
+    }
+    caps
+}
+
+/// Merges explicit model settings with the bundled models.dev metadata used
+/// for capability filtering (the same rule Magpie uses for its model pickers).
+pub(crate) fn effective_model_meta(
+    provider: &ProviderConfig,
+    model: &str,
+) -> (Vec<String>, Vec<String>) {
+    let settings = model_settings_for(provider, model);
+    let short = model_short(provider, model);
+    let catalog = agentx_plugins::models_dev::lookup_meta(short);
+    let input_types = effective_input_types(provider, model);
+    let mut capabilities = match settings {
+        Some(settings) if !settings.capabilities.is_empty() => settings.capabilities.clone(),
+        _ => catalog
+            .map(|meta| meta.capabilities.clone())
+            .unwrap_or_default(),
+    };
+    for cap in catalog_media_capabilities(provider, model) {
+        if !capabilities.iter().any(|value| value == &cap) {
+            capabilities.push(cap);
+        }
+    }
+    (input_types, capabilities)
 }
 
 fn heuristic_matches(model: &str, capability: &str) -> bool {
@@ -194,7 +261,11 @@ pub(crate) fn capability_candidates(
             }
             if model_has_tag(provider, model, capability) {
                 tagged.push((capability_value(provider, model), provider.name.clone()));
-            } else if capability != "web_search" && heuristic_matches(model, capability) {
+            } else if capability != "web_search"
+                && catalog_media_capabilities(provider, model)
+                    .iter()
+                    .any(|value| value == capability)
+            {
                 heuristics.push((capability_value(provider, model), provider.name.clone()));
             }
         }
@@ -326,15 +397,15 @@ pub(crate) fn capability_chain(
 }
 
 pub(crate) fn model_supports_image(provider: &ProviderConfig, model: &str) -> Option<bool> {
-    let prefix = format!("{}/", provider.id);
-    let short = model.strip_prefix(&prefix).unwrap_or(model);
-    let settings = provider
-        .model_settings
-        .get(model)
-        .or_else(|| provider.model_settings.get(short));
-    settings
-        .filter(|settings| !settings.input_types.is_empty())
-        .map(|settings| settings.input_types.iter().any(|value| value == "image"))
+    if let Some(settings) = model_settings_for(provider, model) {
+        if !settings.input_types.is_empty() {
+            return Some(settings.input_types.iter().any(|value| value == "image"));
+        }
+    }
+    let short = model_short(provider, model);
+    agentx_plugins::models_dev::lookup_meta(short)
+        .filter(|meta| !meta.input_types.is_empty())
+        .map(agentx_plugins::models_dev::ModelMeta::accepts_image)
 }
 
 pub(crate) fn provider_media_base(provider: &ProviderConfig) -> Result<&str, CapError> {

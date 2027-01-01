@@ -778,6 +778,7 @@ export interface CapabilityModelOption {
   model: string
   inputTypes: string[]
   capabilities: string[]
+  accent?: string
 }
 
 export interface CapabilitiesResponse {

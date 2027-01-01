@@ -19,6 +19,11 @@ import { Section, Segmented, SettingsSelect } from '@/components/SettingsControl
 import { Toggle } from '@/components/Toggle'
 import { useToast } from '@/components/Toast'
 import { errorText } from '@/utils/errors'
+import {
+  CapabilityModelPicker,
+  modelSupportsCapability,
+  type CapabilityModelKind,
+} from './CapabilityModelPicker'
 import viewStyles from './SettingsView.module.css'
 import styles from './SettingsCapabilitiesSection.module.css'
 
@@ -100,16 +105,6 @@ const TIMEOUT_OPTIONS = [
 ]
 const RESULT_COUNT_OPTIONS = [3, 6, 10, 15, 20]
 
-function targetToSelect(value: CapabilityTarget): string {
-  if (value === 'auto' || value === 'off') return value
-  return `model:${value.model}`
-}
-
-function selectToTarget(value: string): CapabilityTarget {
-  if (value === 'auto' || value === 'off') return value
-  return { model: value.slice('model:'.length) }
-}
-
 function providerChoiceToSelect(value: SearchProviderChoice): string {
   if (value === 'auto' || value === 'off') return value
   return `provider:${value.provider}`
@@ -120,64 +115,51 @@ function selectToProviderChoice(value: string): SearchProviderChoice {
   return { provider: value.slice('provider:'.length) }
 }
 
-function targetValue(value: CapabilityTarget): string {
-  return typeof value === 'object' ? value.model : ''
-}
-
-function ModelPicker({
+function CapabilityModelRow({
   label,
   hint,
+  capability,
+  capabilityLabel,
   value,
   options,
+  offNote,
   onChange,
 }: {
   label: string
   hint: string
+  capability: CapabilityModelKind
+  capabilityLabel: string
   value: CapabilityTarget
   options: CapabilityModelOption[]
+  offNote: string
   onChange: (value: CapabilityTarget) => void
 }) {
-  const selected = targetValue(value)
-  const known = !selected || options.some((option) => option.value === selected)
-  const providers = useMemo(() => {
-    const map = new Map<string, { name: string; options: CapabilityModelOption[] }>()
-    for (const option of options) {
-      const entry = map.get(option.providerId) ?? { name: option.providerName, options: [] }
-      entry.options.push(option)
-      map.set(option.providerId, entry)
-    }
-    return [...map.entries()]
-  }, [options])
-
+  const selected = typeof value === 'object' ? value.model : ''
+  const missing =
+    Boolean(selected) &&
+    !options.some(
+      (option) => option.value === selected && modelSupportsCapability(option, capability),
+    )
   return (
     <div className={viewStyles.row}>
       <div className={viewStyles.label}>
         {label}
         <small>{hint}</small>
+        {missing ? (
+          <small className={styles.invalidHint}>
+            当前所选 {selected} 已失效或未标记{capabilityLabel}能力，请重新选择
+          </small>
+        ) : null}
       </div>
       <div className={viewStyles.control}>
-        <SettingsSelect
+        <CapabilityModelPicker
           label={label}
-          value={targetToSelect(value)}
-          onChange={(next) => onChange(selectToTarget(next))}
-          groups={[
-            {
-              options: [
-                { value: 'auto', label: '自动' },
-                { value: 'off', label: '关闭' },
-                ...(!known
-                  ? [{ value: `model:${selected}`, label: `已失效 · ${selected}` }]
-                  : []),
-              ],
-            },
-            ...providers.map(([, entry]) => ({
-              label: entry.name,
-              options: entry.options.map((option) => ({
-                value: `model:${option.value}`,
-                label: `${option.model}${option.value !== option.model ? `（${option.value}）` : ''}`,
-              })),
-            })),
-          ]}
+          capability={capability}
+          capabilityLabel={capabilityLabel}
+          value={value}
+          options={options}
+          offNote={offNote}
+          onChange={onChange}
         />
       </div>
     </div>
@@ -274,6 +256,7 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
   const providerOptions = useMemo(() => {
     const map = new Map<string, string>()
     for (const option of models) {
+      if (!option.capabilities.includes('web_search')) continue
       if (!map.has(option.providerId)) map.set(option.providerId, option.providerName)
     }
     return [...map.entries()]
@@ -362,25 +345,34 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
         </div>
       ) : draft ? (
         <>
-          <ModelPicker
+          <CapabilityModelRow
             label="识图模型"
             hint="文本模型收到图片时，先由识图模型描述图片；也可通过识图 MCP 工具主动调用"
+            capability="vision"
+            capabilityLabel="识图"
             value={draft.vision}
             options={models}
+            offNote="不自动描述图片，收到图片时直接转发给对话模型"
             onChange={(value) => patchDraft({ vision: value })}
           />
-          <ModelPicker
+          <CapabilityModelRow
             label="生图模型"
             hint="POST /v1/images/generations 与 generate_image MCP 工具的默认模型"
+            capability="image_generation"
+            capabilityLabel="生图"
             value={draft.image}
             options={models}
+            offNote="不通过 AgentX 生成图片"
             onChange={(value) => patchDraft({ image: value })}
           />
-          <ModelPicker
+          <CapabilityModelRow
             label="视频生成"
             hint="create_video / generate_video 使用的默认模型，异步任务完成后可查询并下载"
+            capability="video_generation"
+            capabilityLabel="视频生成"
             value={draft.video}
             options={models}
+            offNote="不通过 AgentX 生成视频"
             onChange={(value) => patchDraft({ video: value })}
           />
           <div className={viewStyles.row}>
@@ -445,18 +437,24 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
             </div>
           </div>
 
-          <ModelPicker
+          <CapabilityModelRow
             label="语音转文字"
             hint="POST /v1/audio/transcriptions 的默认模型"
+            capability="speech_to_text"
+            capabilityLabel="语音转文字"
             value={draft.speechToText}
             options={models}
+            offNote="不通过 AgentX 转写语音"
             onChange={(value) => patchDraft({ speechToText: value })}
           />
-          <ModelPicker
+          <CapabilityModelRow
             label="文字转语音"
             hint="POST /v1/audio/speech 的默认模型"
+            capability="text_to_speech"
+            capabilityLabel="文字转语音"
             value={draft.textToSpeech}
             options={models}
+            offNote="不通过 AgentX 合成语音"
             onChange={(value) => patchDraft({ textToSpeech: value })}
           />
 
