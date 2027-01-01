@@ -376,12 +376,7 @@ export default function App() {
           )}
 
           {activeView === 'gateway' && (
-            <GatewayView
-              settings={settingsData}
-              providers={providers}
-              onChanged={refreshAll}
-              onGoProviders={() => setActiveView('providers')}
-            />
+            <GatewayView settings={settingsData} onChanged={refreshAll} />
           )}
 
           {activeView === 'sessions' && (

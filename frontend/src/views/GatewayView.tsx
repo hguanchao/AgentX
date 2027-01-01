@@ -5,16 +5,9 @@ import {
   RefreshCw,
   TriangleAlert,
 } from 'lucide-react'
-import {
-  fetchPluginProviders,
-  updateSettings,
-  type PluginProviderInfo,
-  type PublicProvider,
-  type SettingsPayload,
-} from '@/api/client'
+import { updateSettings, type SettingsPayload } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { Button, Input, Select, Tabs, useToast } from '@/ui'
-import { PROTOCOL_LABELS } from '@/constants/protocols'
+import { Button, Input, Tabs, useToast } from '@/ui'
 import type { Protocol } from '@/types'
 import { gatewayRootUrl } from '@/utils/address'
 import styles from './GatewayView.module.css'
@@ -56,21 +49,21 @@ const LANGS: Array<{ id: SnippetLang; label: string }> = [
   { id: 'node', label: 'Node' },
 ]
 
-interface ModelEntry {
-  id: string
-  providerId: string
-  providerName: string
-  protocol: Protocol
-  alias: boolean
+// 示例代码中仅展示占位模型名，与当前已配置的模型无关。
+const SAMPLE_MODELS: Record<Protocol, string> = {
+  openai: 'gpt-5',
+  responses: 'gpt-5',
+  anthropic: 'claude-sonnet-4-5',
+  gemini: 'gemini-2.5-pro',
 }
 
 function buildSnippet(
   flavor: Protocol,
   lang: SnippetLang,
-  ctx: { rootUrl: string; endpoint: string; model: string; key: string },
+  ctx: { rootUrl: string; endpoint: string; key: string },
 ): string {
   const { rootUrl, endpoint, key } = ctx
-  const model = ctx.model || 'provider/model'
+  const model = SAMPLE_MODELS[flavor]
   const modelJson = JSON.stringify(model)
   const keyJson = JSON.stringify(key)
 
@@ -192,44 +185,13 @@ function generateGatewayApiKey(): string {
 
 interface GatewayViewProps {
   settings: SettingsPayload | null
-  providers: PublicProvider[]
   onChanged: () => Promise<void> | void
-  onGoProviders: () => void
 }
 
-export function GatewayView({
-  settings,
-  providers,
-  onChanged,
-  onGoProviders,
-}: GatewayViewProps) {
+export function GatewayView({ settings, onChanged }: GatewayViewProps) {
   const [flavor, setFlavor] = useState<Protocol>('openai')
   const [lang, setLang] = useState<SnippetLang>('curl')
-  const [selectedModel, setSelectedModel] = useState('')
   const [showApiKey, setShowApiKey] = useState(false)
-  const [pluginProviders, setPluginProviders] = useState<PluginProviderInfo[]>([])
-
-  useEffect(() => {
-    let cancelled = false
-    const load = async () => {
-      try {
-        const catalog = await fetchPluginProviders()
-        if (!cancelled && catalog.state === 'ready') {
-          setPluginProviders(catalog.providers)
-        }
-      } catch {
-        // 插件目录不可用时只展示普通供应商模型。
-      }
-    }
-    void load()
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void load()
-    }, 15_000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [])
 
   const [bindDraft, setBindDraft] = useState(settings?.bind ?? '127.0.0.1')
   const [portDraft, setPortDraft] = useState(String(settings?.port ?? 3426))
@@ -249,79 +211,14 @@ export function GatewayView({
   const activeFlavor = FLAVORS.find((item) => item.id === flavor) ?? OPENAI_FLAVOR
   const apiBase = activeFlavor.base === 'v1' ? endpoint : runtimeRoot
 
-  const models = useMemo<ModelEntry[]>(() => {
-    const seen = new Set<string>()
-    const out: ModelEntry[] = []
-    for (const provider of providers) {
-      if (!provider.enabled) continue
-      const aliases = Object.keys(provider.modelMap ?? {})
-      const candidates: Array<{ id: string; alias: boolean }> = [
-        ...(provider.modelNames ?? []).map((id) => ({ id, alias: false })),
-        ...aliases.map((id) => ({ id, alias: true })),
-      ]
-      for (const candidate of candidates) {
-        const id = candidate.id.trim()
-        if (!id || seen.has(id)) continue
-        seen.add(id)
-        out.push({
-          id,
-          providerId: provider.id,
-          providerName: provider.name,
-          protocol: provider.protocol,
-          alias: candidate.alias,
-        })
-      }
-    }
-    const pluginProtocols: Record<string, Protocol> = {
-      anthropic: 'anthropic',
-      responses: 'responses',
-      chat: 'openai',
-    }
-    for (const provider of pluginProviders) {
-      if (!provider.signedIn || provider.accounts.length === 0) continue
-      for (const model of provider.models) {
-        const protocol = pluginProtocols[model.protocol]
-        if (!protocol) continue
-        const id = `${provider.id}/${model.id}`
-        if (seen.has(id)) continue
-        seen.add(id)
-        out.push({
-          id,
-          providerId: `plugin-${provider.id}-${model.protocol}`,
-          providerName: provider.name,
-          protocol,
-          alias: false,
-        })
-      }
-    }
-    return out
-  }, [pluginProviders, providers])
-
-  useEffect(() => {
-    if (!models.some((item) => item.id === selectedModel)) {
-      setSelectedModel(models[0]?.id ?? '')
-    }
-  }, [models, selectedModel])
-
-  const modelOptions = useMemo(
-    () =>
-      models.map((item) => ({
-        value: item.id,
-        label: item.id,
-        description: `${item.providerName} · ${PROTOCOL_LABELS[item.protocol]}${item.alias ? ' · 映射' : ''}`,
-      })),
-    [models],
-  )
-
   const snippet = useMemo(
     () =>
       buildSnippet(flavor, lang, {
         rootUrl: runtimeRoot,
         endpoint,
-        model: selectedModel,
         key: apiKey || 'YOUR_API_KEY',
       }),
-    [flavor, lang, runtimeRoot, endpoint, selectedModel, apiKey],
+    [flavor, lang, runtimeRoot, endpoint, apiKey],
   )
   // 示例代码默认按密钥显示开关脱敏，避免明文密钥直接出现在首屏；「复制示例」仍复制可直接运行的完整示例。
   const displaySnippet = useMemo(() => {
@@ -496,33 +393,6 @@ export function GatewayView({
                 客户端请求需携带该密钥；可在下方「网关配置」中重新生成，保存后生效
               </p>
             </div>
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.fieldLabel}>示例模型</span>
-            {selectedModel ? (
-              <div className={styles.modelRow}>
-                <Select
-                  value={selectedModel}
-                  onChange={setSelectedModel}
-                  label="示例模型"
-                  options={modelOptions}
-                  size="md"
-                  width="full"
-                  className={styles.modelSelect}
-                />
-                <CopyButton value={selectedModel} label="复制模型 ID" />
-              </div>
-            ) : (
-              <div className={styles.modelRow}>
-                <span className={styles.muted}>尚未配置可用模型，示例中使用占位 ID</span>
-                <Button type="button" variant="link" size="sm" onClick={onGoProviders}>
-                  去配置供应商
-                </Button>
-                <CopyButton value="provider/model" label="复制模型 ID" />
-              </div>
-            )}
-            <p className={styles.fieldHint}>选择任意可用模型即可切换示例代码。</p>
           </div>
 
           <div className={styles.snippet}>

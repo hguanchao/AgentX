@@ -164,24 +164,6 @@
   line-height: 1.5;
 }
 
-.modelRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.modelSelect {
-  flex: 1;
-  min-width: 0;
-}
-
-.muted {
-  color: var(--ax-text-color-secondary);
-  font-size: var(--ax-font-size-extra-small);
-  line-height: 1.5;
-}
-
 .snippet {
   overflow: hidden;
   border: 1px solid var(--ax-border-color-light);
