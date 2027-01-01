@@ -916,6 +916,10 @@
   width: 200px;
 }
 
+.colAgent {
+  width: 108px;
+}
+
 .colTokens {
   width: 118px;
 }
@@ -1099,6 +1103,17 @@
   overflow: hidden;
   color: var(--ax-text-color-secondary);
   font-size: var(--ax-font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agentText {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-extra-small);
+  line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

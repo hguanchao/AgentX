@@ -545,6 +545,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                       <col className={styles.colTime} />
                       <col />
                       <col className={styles.colProvider} />
+                      <col className={styles.colAgent} />
                       <col className={styles.colTokens} />
                       <col className={styles.colDuration} />
                       <col className={styles.colCost} />
@@ -555,6 +556,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                         <th scope="col">时间</th>
                         <th scope="col">模型</th>
                         <th scope="col">供应商</th>
+                        <th scope="col">Agent</th>
                         <th scope="col" className={styles.num}>
                           Token 输入 / 输出
                         </th>
@@ -614,9 +616,6 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                                     {CAPABILITY_KIND_LABELS[record.kind] ?? record.kind}
                                   </span>
                                 ) : null}
-                                {record.agent ? (
-                                  <span className={styles.agentTag}>{record.agent}</span>
-                                ) : null}
                                 {record.upstreamModel &&
                                 record.upstreamModel !== record.model ? (
                                   <span
@@ -655,6 +654,15 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                                   </div>
                                 </div>
                               </div>
+                            </td>
+                            <td>
+                              {record.agent ? (
+                                <span className={styles.agentText} title={record.agent}>
+                                  {record.agent}
+                                </span>
+                              ) : (
+                                <span className={styles.muted}>—</span>
+                              )}
                             </td>
                             <td
                               className={`${styles.num} ${styles.reqMetricCell}`}
