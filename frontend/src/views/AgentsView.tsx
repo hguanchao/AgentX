@@ -10,7 +10,6 @@ import {
   FolderOpen,
   Laptop,
   RefreshCw,
-  RotateCcw,
   ShieldCheck,
 } from 'lucide-react'
 import {
@@ -519,7 +518,6 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                 const connected = agent.connected
                 const busyHere = busy?.id === agent.id ? busy.action : null
                 const busyLabel = busyText(busyHere)
-                const restoring = busyHere === 'disconnect'
                 const open = Boolean(expandedCards[agent.id])
                 const modelValue = selected[agent.id] ?? agent.model ?? ''
                 const cardModels =
@@ -529,6 +527,11 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                   Boolean(agent.error) ||
                   (!connected && (!modelValue || cardModels.length === 0))
                 const noModels = cardModels.length === 0
+                const mcpSummary = agent.mcpInstalled
+                  ? '已安装 · 识图 / 生图视频 / 联网搜索'
+                  : connected
+                    ? '未安装'
+                    : '未接入'
 
                 return (
                   <article
@@ -602,69 +605,83 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                     >
                       <div className={styles.cardCollapseClip}>
                         <div className={styles.cardBody}>
-                          <div className={styles.statusGrid}>
-                            <div className={styles.statusItem}>
-                              <span className={styles.fieldLabel}>当前模型</span>
-                              <strong title={agent.model ?? undefined}>
+                          <div className={styles.modelRow}>
+                            <div className={styles.modelIntro}>
+                              <span className={styles.modelLabel}>AgentX 模型</span>
+                              {!noModels ? (
+                                <p className={styles.modelHint}>
+                                  <ShieldCheck
+                                    size={13}
+                                    strokeWidth={1.8}
+                                    aria-hidden="true"
+                                  />
+                                  {connected
+                                    ? '原始配置已备份，修改将在新会话或重启对应 Agent 后生效'
+                                    : '打开右上角开关即可接入 AgentX，接入前会自动备份原始配置'}
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className={styles.modelControl}>
+                              {noModels ? (
+                                <div className={styles.modelEmpty}>
+                                  <span className={styles.modelEmptyText}>
+                                    <CircleAlert size={13} strokeWidth={1.8} aria-hidden="true" />
+                                    暂无可用模型
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    size="sm"
+                                    onClick={onGoProviders}
+                                  >
+                                    去配置供应商
+                                    <ArrowRight size={13} strokeWidth={1.9} aria-hidden="true" />
+                                  </Button>
+                                </div>
+                              ) : (
+                                <Select
+                                  value={modelValue}
+                                  onChange={(value) => handleModelChange(agent, value)}
+                                  label={`${agent.name} 使用的 AgentX 模型`}
+                                  placeholder="选择模型"
+                                  options={cardModels.map((model) => ({
+                                    value: model,
+                                    label: model,
+                                  }))}
+                                  size="md"
+                                  width="full"
+                                  loading={busyHere === 'model'}
+                                  disabled={busy !== null || Boolean(agent.error)}
+                                />
+                              )}
+                            </div>
+                          </div>
+
+                          <div className={styles.detailGrid}>
+                            <div className={styles.detailItem}>
+                              <span className={styles.detailLabel}>当前模型</span>
+                              <strong
+                                className={styles.detailValue}
+                                title={agent.model ?? undefined}
+                              >
                                 {agent.model ?? '官方默认'}
                               </strong>
                             </div>
-                            <div className={styles.statusItem}>
-                              <span className={styles.fieldLabel}>当前地址</span>
+                            <div className={styles.detailItem}>
+                              <span className={styles.detailLabel}>当前地址</span>
                               <code
+                                className={styles.detailCode}
                                 data-empty={agent.baseUrl ? undefined : 'true'}
                                 title={agent.baseUrl ?? undefined}
                               >
                                 {agent.baseUrl ?? (connected ? '—' : '未接入')}
                               </code>
                             </div>
-                            <div className={styles.statusItem}>
-                              <span className={styles.fieldLabel}>MCP 工具</span>
-                              <strong>
-                                {agent.mcpInstalled
-                                  ? '已安装识图 / 生图视频 / 联网搜索'
-                                  : connected
-                                    ? '未安装'
-                                    : '未接入'}
+                            <div className={styles.detailItem}>
+                              <span className={styles.detailLabel}>MCP 工具</span>
+                              <strong className={styles.detailValue} title={mcpSummary}>
+                                {mcpSummary}
                               </strong>
-                            </div>
-                          </div>
-
-                          <div className={styles.configBlock}>
-                            <span className={styles.fieldLabel}>配置文件</span>
-                            <div className={styles.pathList}>
-                              {agent.configFiles.map((path, index) => {
-                                const key = `path:${agent.id}:${index}`
-                                const pathCopied = copiedKey === key
-                                return (
-                                  <div key={path} className={styles.pathRow}>
-                                    <code className={styles.pathChip} title={path}>
-                                      <FolderOpen
-                                        size={12}
-                                        strokeWidth={1.8}
-                                        aria-hidden="true"
-                                      />
-                                      <span className={styles.pathText}>{path}</span>
-                                    </code>
-                                    <button
-                                      type="button"
-                                      className={styles.pathCopyBtn}
-                                      data-copied={pathCopied ? 'true' : undefined}
-                                      aria-label={`复制 ${agent.name} 配置文件路径`}
-                                      title={pathCopied ? '已复制' : '复制路径'}
-                                      onClick={() =>
-                                        void handleCopy(agent.name, key, path, '配置文件路径')
-                                      }
-                                    >
-                                      {pathCopied ? (
-                                        <Check size={13} strokeWidth={2.2} aria-hidden="true" />
-                                      ) : (
-                                        <Copy size={13} strokeWidth={1.8} aria-hidden="true" />
-                                      )}
-                                    </button>
-                                  </div>
-                                )
-                              })}
                             </div>
                           </div>
 
@@ -675,78 +692,45 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
                             </div>
                           ) : null}
 
-                          <div className={styles.controls}>
-                            <span className={styles.fieldLabel}>AgentX 模型</span>
-                            {noModels ? (
-                              <div className={styles.modelEmpty}>
-                                <span className={styles.modelEmptyText}>
-                                  <CircleAlert size={13} strokeWidth={1.8} aria-hidden="true" />
-                                  暂无可用模型
-                                </span>
-                                <Button
-                                  type="button"
-                                   variant="link" size="sm"
-                                  onClick={onGoProviders}
-                                >
-                                  去配置供应商
-                                  <ArrowRight size={13} strokeWidth={1.9} aria-hidden="true" />
-                                </Button>
-                              </div>
-                            ) : (
-                              <Select
-                                value={modelValue}
-                                onChange={(value) => handleModelChange(agent, value)}
-                                label={`${agent.name} 使用的 AgentX 模型`}
-                                placeholder="选择模型"
-                                options={cardModels.map((model) => ({ value: model, label: model }))}
-                                size="md"
-                                width="full"
-                                loading={busyHere === 'model'}
-                                disabled={busy !== null || Boolean(agent.error)}
-                              />
-                            )}
-
-                            {!noModels || agent.backupAvailable ? (
-                              <div className={styles.controlsFooter}>
-                                {!noModels ? (
-                                  <p className={styles.detailNote}>
-                                    <ShieldCheck
-                                      size={13}
-                                      strokeWidth={1.8}
-                                      aria-hidden="true"
-                                    />
-                                    {connected
-                                      ? '原始配置已备份，修改将在新会话或重启对应 Agent 后生效'
-                                      : '打开右上角开关即可接入 AgentX，接入前会自动备份原始配置'}
-                                  </p>
-                                ) : null}
-                                {agent.backupAvailable ? (
-                                  <Button
-                                    type="button"
-                                     variant="secondary" size="md" className={styles.restoreBtn}
-                                    disabled={busy !== null}
-                                    onClick={() => void handleRestore(agent)}
-                                  >
-                                    {restoring ? (
-                                      <RefreshCw
+                          {agent.configFiles.length > 0 ? (
+                            <div className={styles.configStrip}>
+                              <span className={styles.configLabel}>配置文件</span>
+                              <div className={styles.configPaths}>
+                                {agent.configFiles.map((path, index) => {
+                                  const key = `path:${agent.id}:${index}`
+                                  const pathCopied = copiedKey === key
+                                  return (
+                                    <div key={path} className={styles.configRow}>
+                                      <FolderOpen
                                         size={13}
-                                        strokeWidth={2}
-                                        className={styles.spin}
+                                        strokeWidth={1.8}
                                         aria-hidden="true"
                                       />
-                                    ) : (
-                                      <RotateCcw
-                                        size={13}
-                                        strokeWidth={1.9}
-                                        aria-hidden="true"
-                                      />
-                                    )}
-                                    {restoring ? '恢复中…' : '恢复原配置'}
-                                  </Button>
-                                ) : null}
+                                      <code className={styles.configPath} title={path}>
+                                        {path}
+                                      </code>
+                                      <button
+                                        type="button"
+                                        className={styles.configCopyBtn}
+                                        data-copied={pathCopied ? 'true' : undefined}
+                                        aria-label={`复制 ${agent.name} 配置文件路径`}
+                                        title={pathCopied ? '已复制' : '复制路径'}
+                                        onClick={() =>
+                                          void handleCopy(agent.name, key, path, '配置文件路径')
+                                        }
+                                      >
+                                        {pathCopied ? (
+                                          <Check size={13} strokeWidth={2.2} aria-hidden="true" />
+                                        ) : (
+                                          <Copy size={13} strokeWidth={1.8} aria-hidden="true" />
+                                        )}
+                                      </button>
+                                    </div>
+                                  )
+                                })}
                               </div>
-                            ) : null}
-                          </div>
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     </div>
