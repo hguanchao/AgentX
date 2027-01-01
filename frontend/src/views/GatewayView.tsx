@@ -169,7 +169,13 @@ function isLoopbackBind(value: string): boolean {
 }
 
 function maskSecret(value: string): string {
-  const prefix = value.startsWith('agentx-') ? 'agentx-' : value.startsWith('antx-') ? 'antx-' : ''
+  const prefix = value.startsWith('sk-')
+    ? 'sk-'
+    : value.startsWith('agentx-')
+      ? 'agentx-'
+      : value.startsWith('antx-')
+        ? 'antx-'
+        : ''
   const rest = prefix ? value.slice(prefix.length) : value
   if (rest.length <= 6) return `${prefix}••••••`
   const tail = rest.slice(-4)
@@ -180,7 +186,7 @@ function generateGatewayApiKey(): string {
   const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return `agentx-${hex}`
+  return `sk-${hex}`
 }
 
 interface GatewayViewProps {

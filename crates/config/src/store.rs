@@ -441,7 +441,7 @@ mod tests {
             .gateway
             .api_key
             .as_deref()
-            .is_some_and(|key| key.starts_with("agentx-")));
+            .is_some_and(|key| key.starts_with("sk-")));
         assert_eq!(store.load().await.unwrap(), cfg);
         // Reloading preserves the existing key instead of rotating it.
         assert_eq!(store.load_or_init().await.unwrap(), cfg);

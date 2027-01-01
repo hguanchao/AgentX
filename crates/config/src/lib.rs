@@ -20,7 +20,7 @@ pub use store::{
 
 /// Generates a fresh gateway client API key.
 pub fn generate_gateway_api_key() -> String {
-    format!("agentx-{}", uuid::Uuid::new_v4().simple())
+    format!("sk-{}", uuid::Uuid::new_v4().simple())
 }
 
 /// Trims, drops empty entries and de-duplicates API keys while keeping order.

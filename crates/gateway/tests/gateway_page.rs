@@ -649,7 +649,7 @@ async fn inference_routes_require_api_key_and_saving_rotates_it() {
         .gateway
         .api_key
         .expect("load_or_init should generate a gateway API key");
-    assert!(first.starts_with("agentx-"));
+    assert!(first.starts_with("sk-"));
 
     let models = || Request::get("/v1/models").body(Body::empty()).unwrap();
 
