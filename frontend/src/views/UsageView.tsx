@@ -543,9 +543,9 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                   <table className={`${styles.table} ${styles.reqTable}`}>
                     <colgroup>
                       <col className={styles.colTime} />
+                      <col className={styles.colAgent} />
                       <col />
                       <col className={styles.colProvider} />
-                      <col className={styles.colAgent} />
                       <col className={styles.colTokens} />
                       <col className={styles.colDuration} />
                       <col className={styles.colCost} />
@@ -554,9 +554,9 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                     <thead>
                       <tr>
                         <th scope="col">时间</th>
+                        <th scope="col">Agent</th>
                         <th scope="col">模型</th>
                         <th scope="col">供应商</th>
-                        <th scope="col">Agent</th>
                         <th scope="col" className={styles.num}>
                           Token 输入 / 输出
                         </th>
@@ -606,6 +606,15 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                                 {formatRequestShortDate(record.timestampMs)}
                               </span>
                             </td>
+                            <td>
+                              {record.agent ? (
+                                <span className={styles.agentText} title={record.agent}>
+                                  {record.agent}
+                                </span>
+                              ) : (
+                                <span className={styles.muted}>—</span>
+                              )}
+                            </td>
                             <td className={styles.reqModelCell}>
                               <span className={styles.reqModel} title={record.model}>
                                 {record.model}
@@ -654,15 +663,6 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                                   </div>
                                 </div>
                               </div>
-                            </td>
-                            <td>
-                              {record.agent ? (
-                                <span className={styles.agentText} title={record.agent}>
-                                  {record.agent}
-                                </span>
-                              ) : (
-                                <span className={styles.muted}>—</span>
-                              )}
                             </td>
                             <td
                               className={`${styles.num} ${styles.reqMetricCell}`}
