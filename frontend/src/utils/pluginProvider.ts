@@ -1,6 +1,7 @@
 import type {
   PluginProviderAccount,
   PluginProviderCheckinRecord,
+  PluginProviderInfo,
   PluginProviderUsageWindow,
 } from '@/api/client'
 
@@ -9,6 +10,16 @@ export function signInExpiredError(message?: string | null): boolean {
   if (!message) return false
   return /(security token has expired|token (?:has )?expired|refresh token.*(?:invalid|revoked|expired)|invalid_grant|sign-in has (?:expired|lapsed)|sign in again|登录已过期|登录过期|未登录|重新登录)/i.test(
     message,
+  )
+}
+
+/** Whether any account or the provider-level error indicates an expired login. */
+export function providerSignInExpired(
+  provider: Pick<PluginProviderInfo, 'accounts' | 'listError'>,
+): boolean {
+  return (
+    provider.accounts.some((account) => Boolean(account.lapsed)) ||
+    signInExpiredError(provider.listError)
   )
 }
 

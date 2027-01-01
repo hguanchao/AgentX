@@ -4,6 +4,7 @@ import type { PluginProviderInfo } from '@/api/client'
 import { PluginIcon } from '@/components/PluginIcon'
 import { Toggle } from '@/components/Toggle'
 import { pluginSpecPackage } from '@/utils/pluginIcons'
+import { providerAccountTitle, providerSignInExpired } from '@/utils/pluginProvider'
 import styles from './ProviderCard.module.css'
 
 const MODEL_PROTOCOL_LABELS: Record<string, string> = {
@@ -96,6 +97,12 @@ export function PluginProviderCard({
           : '账号暂未返回可用模型'
   const protocols = protocolLabels(provider)
   const accountCount = provider.accounts.length
+  const expiredAccounts = provider.accounts.filter((account) => Boolean(account.lapsed))
+  const signInExpired = providerSignInExpired(provider)
+  const expiredTitle =
+    expiredAccounts.length > 0
+      ? `${expiredAccounts.map(providerAccountTitle).join('、')} 登录已过期，请重新登录`
+      : provider.listError
   const endpointLabel =
     provider.api || provider.website || pluginSpecPackage(provider.spec) || '订阅供应商'
 
@@ -151,7 +158,11 @@ export function PluginProviderCard({
           ))}
           <span className={styles.subTag}>订阅供应商</span>
           {!provider.enabled ? <span className={styles.disabledTag}>已停用</span> : null}
-          {provider.listError ? (
+          {signInExpired ? (
+            <span className={styles.disabledTag} title={expiredTitle}>
+              登录已过期
+            </span>
+          ) : provider.listError ? (
             <span className={styles.disabledTag} title={provider.listError}>
               模型获取失败
             </span>
@@ -189,7 +200,7 @@ export function PluginProviderCard({
           </span>
           <span
             className={styles.credential}
-            data-state={accountCount > 0 ? 'on' : 'off'}
+            data-state={accountCount > 0 && expiredAccounts.length < accountCount ? 'on' : 'off'}
             title={`${accountCount} 个订阅账号`}
           >
             <i className={styles.dot} aria-hidden="true" />

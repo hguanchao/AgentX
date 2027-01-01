@@ -22,6 +22,7 @@ import { PluginSignInDialog } from '@/components/PluginSignInDialog'
 import { useToast } from '@/components/Toast'
 import { errorText } from '@/utils/errors'
 import { loadMarketPluginIcons, pluginSpecPackage, providerIconValue } from '@/utils/pluginIcons'
+import { providerSignInExpired } from '@/utils/pluginProvider'
 import styles from './PluginProvidersSection.module.css'
 
 interface PluginProvidersSectionProps {
@@ -441,7 +442,7 @@ export function PluginProvidersSection({
                       </div>
                     ) : null}
 
-                    {provider.listError ? (
+                    {provider.listError && !providerSignInExpired(provider) ? (
                       <div className={styles.cardWarn} role="status">
                         <TriangleAlert size={12} strokeWidth={1.9} aria-hidden="true" />
                         <span>获取模型列表失败：{provider.listError}</span>

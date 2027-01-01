@@ -69,6 +69,7 @@ import {
   localizedWindowName,
   notifyCatalogCheckin,
   providerAccountTitle,
+  providerSignInExpired,
   signInExpiredError,
   usageDisplay,
   usagePercent,
@@ -481,6 +482,7 @@ export function PluginProviderDialog({
   }
 
   const signedIn = provider.signedIn && provider.accounts.length > 0
+  const signInExpired = providerSignInExpired(provider)
   const website = provider.website.trim()
 
   return (
@@ -518,6 +520,7 @@ export function PluginProviderDialog({
                   ) : (
                     <span className={styles.unsignedTag}>未登录</span>
                   )}
+                  {signInExpired ? <span className={styles.expiredTag}>登录已过期</span> : null}
                 </div>
                 <div className={styles.subTitle}>
                   <span className={styles.apiUrl} title={provider.api}>
@@ -816,7 +819,12 @@ export function PluginProviderDialog({
                       已选 {selectedModels.size} / {models.length}
                     </span>
                   ) : null}
-                  {provider.listError ? (
+                  {signInExpired ? (
+                    <span className={styles.listError} title={provider.listError || '登录已过期'}>
+                      <TriangleAlert size={11} strokeWidth={1.9} aria-hidden="true" />
+                      登录已过期，请重新登录后重新获取模型
+                    </span>
+                  ) : provider.listError ? (
                     <span className={styles.listError} title={provider.listError}>
                       <TriangleAlert size={11} strokeWidth={1.9} aria-hidden="true" />
                       获取模型列表失败：{provider.listError}
