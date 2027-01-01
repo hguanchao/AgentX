@@ -1,5 +1,5 @@
 import type { ClientIdentity } from './client'
-import { apiFetch } from './http'
+import { apiFetch, isTauri } from './http'
 
 export interface PluginProviderMethod {
   index: number
@@ -327,6 +327,27 @@ export function runPluginProviderAction(
     },
     60_000,
   )
+}
+
+/**
+ * Opens the vendor's claim page inside an AgentX webview window, signed in with the
+ * account's stored plugin tokens. Returns false when not running in the desktop shell
+ * or the page cannot be hosted in-app.
+ */
+export async function openProviderClaimWindow(
+  provider: string,
+  accountKey: string,
+  url: string,
+  title?: string,
+): Promise<boolean> {
+  if (!isTauri()) return false
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('open_provider_claim_window', { provider, accountKey, url, title })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function signOutPluginProvider(

@@ -7,7 +7,7 @@ use agentx_config::{default_config_path, default_data_dir, AppConfig, CloseBehav
 use agentx_gateway::AppState;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::OnceCell;
 
 /// Shared cell holding the base URL of the embedded (or already running)
@@ -105,6 +105,146 @@ fn open_external_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_claim_url(url: &str) -> Result<tauri::Url, String> {
+    let parsed = tauri::Url::parse(url.trim()).map_err(|err| format!("链接格式无效：{err}"))?;
+    if parsed.scheme() != "https" {
+        return Err("仅支持打开 https 链接".to_string());
+    }
+    let host = parsed.host_str().unwrap_or_default();
+    let allowed = host == "xiaohuanxiong.com" || host.ends_with(".xiaohuanxiong.com");
+    if !allowed {
+        return Err("该链接不支持在应用内打开".to_string());
+    }
+    Ok(parsed)
+}
+
+/// Reads one account's stored sign-in from the provider plugin host's auth store.
+fn read_provider_account_auth(
+    provider: &str,
+    account_key: &str,
+) -> Result<serde_json::Value, String> {
+    let path = default_config_path()
+        .parent()
+        .map(|dir| dir.join("plugins").join("provider-host").join("auth.json"))
+        .ok_or_else(|| "无法解析插件登录信息路径".to_string())?;
+    let raw = std::fs::read_to_string(&path).map_err(|err| format!("读取插件登录信息失败：{err}"))?;
+    let all: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|err| format!("解析插件登录信息失败：{err}"))?;
+    let account_key = account_key.trim();
+    if !account_key.is_empty() {
+        if let Some(entry) = all.get(account_key) {
+            return Ok(entry.clone());
+        }
+    }
+    let prefix = format!("{provider}#");
+    all.as_object()
+        .and_then(|map| {
+            map.iter()
+                .find(|(key, _)| key.as_str() == provider || key.starts_with(&prefix))
+                .map(|(_, value)| value.clone())
+        })
+        .ok_or_else(|| "未找到该账号的插件登录信息，请重新登录".to_string())
+}
+
+fn js_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string())
+}
+
+/// Seeds the official Raccoon web app with the OAuth tokens AgentX already holds
+/// so the embedded page runs its own (invisible) captcha and claim flow signed in.
+fn provider_claim_init_script(entry: &serde_json::Value) -> String {
+    let field = |names: &[&str]| -> String {
+        names
+            .iter()
+            .find_map(|name| entry.get(*name).and_then(|value| value.as_str()))
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let access = field(&["access"]);
+    let refresh = field(&["refresh"]);
+    let uid = field(&["uid", "accountId"]);
+    let name = field(&["cardName", "name", "phone"]);
+    format!(
+        r#"
+(() => {{
+  try {{
+    if (!/(^|\.)xiaohuanxiong\.com$/.test(location.hostname)) return;
+    const tokens = {{
+      raccoon_token: {access},
+      xhx_token: {access},
+      raccoon_refresh_token: {refresh},
+      user_id: {uid},
+      user_name: {name}
+    }};
+    for (const [key, value] of Object.entries(tokens)) {{
+      if (!value) continue;
+      try {{ localStorage.setItem(key, value); }} catch (_) {{}}
+      try {{
+        document.cookie = key + "=" + value + "; path=/; domain=.xiaohuanxiong.com; secure; samesite=lax";
+      }} catch (_) {{}}
+    }}
+  }} catch (_) {{}}
+}})();
+"#,
+        access = js_string(&access),
+        refresh = js_string(&refresh),
+        uid = js_string(&uid),
+        name = js_string(&name),
+    )
+}
+
+#[tauri::command]
+fn open_provider_claim_window(
+    app: AppHandle,
+    provider: String,
+    account_key: String,
+    url: String,
+    title: Option<String>,
+) -> Result<(), String> {
+    let provider = provider.trim();
+    if provider != "raccoon" {
+        return Err("该供应商暂不支持应用内领取页".to_string());
+    }
+    let target = validate_claim_url(&url)?;
+    let entry = read_provider_account_auth(provider, &account_key)?;
+    let access = entry.get("access").and_then(|value| value.as_str()).unwrap_or_default();
+    if access.trim().is_empty() {
+        return Err("账号缺少登录令牌，请重新登录".to_string());
+    }
+    let script = provider_claim_init_script(&entry);
+    let label = format!(
+        "provider-claim-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_millis())
+            .unwrap_or_default()
+    );
+    let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(target))
+        .title(title.unwrap_or_else(|| "领取每日积分".to_string()))
+        .inner_size(1180.0, 820.0)
+        .min_inner_size(900.0, 640.0)
+        .center()
+        .initialization_script(script)
+        .on_navigation(|next| {
+            next.scheme() == "https"
+                && next.host_str().is_some_and(|host| {
+                    host == "xiaohuanxiong.com" || host.ends_with(".xiaohuanxiong.com")
+                })
+        })
+        .build()
+        .map_err(|err| format!("打开应用内领取页失败：{err}"))?;
+    let emit_app = app.clone();
+    let payload = serde_json::json!({ "provider": provider, "accountKey": account_key.trim() });
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            let _ = emit_app.emit("provider-claim-closed", payload.clone());
+        }
+    });
+    Ok(())
+}
+
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -197,7 +337,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
                     gateway_base_url,
                     open_directory,
-                    open_external_url
+                    open_external_url,
+                    open_provider_claim_window
                 ])
         .setup(move |app| {
             tauri::async_runtime::spawn(start_embedded_gateway(bg_endpoint));
@@ -208,6 +349,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let preferences = load_preferences();

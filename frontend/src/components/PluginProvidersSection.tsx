@@ -10,6 +10,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import {
+  checkinPluginProvider,
   fetchPluginProviders,
   refreshPluginProviders,
   signOutPluginProvider,
@@ -22,7 +23,11 @@ import { PluginSignInDialog } from '@/components/PluginSignInDialog'
 import { Button, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { pluginSpecPackage, providerIconValue } from '@/utils/pluginIcons'
-import { clearPluginProviderUsageCache, providerSignInExpired } from '@/utils/pluginProvider'
+import {
+  clearPluginProviderUsageCache,
+  notifyCatalogCheckin,
+  providerSignInExpired,
+} from '@/utils/pluginProvider'
 import styles from './PluginProvidersSection.module.css'
 
 interface PluginProvidersSectionProps {
@@ -128,6 +133,53 @@ export function PluginProvidersSection({
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [load])
+
+  // 应用内领取页关闭后，重新检查该账号今日领取状态并同步目录。
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<{ provider?: string; accountKey?: string }>('provider-claim-closed', (event) => {
+          if (disposed) return
+          const providerId = typeof event.payload?.provider === 'string' ? event.payload.provider : ''
+          const accountKey =
+            typeof event.payload?.accountKey === 'string' ? event.payload.accountKey : ''
+          if (!providerId) return
+          void (async () => {
+            try {
+              const next = await checkinPluginProvider(providerId, accountKey || undefined)
+              if (disposed) return
+              applyCatalog(next)
+              clearPluginProviderUsageCache(providerId, accountKey || undefined)
+              const updated = next.providers.find((item) => item.id === providerId)
+              const account = updated?.accounts.find((item) => item.key === accountKey)
+              if (account?.checkinRecord) {
+                notifyCatalogCheckin(
+                  showToast,
+                  updated?.name ?? '供应商',
+                  account.checkinRecord,
+                  true,
+                  providerId,
+                )
+              }
+            } catch (err) {
+              console.warn('刷新今日领取状态失败', err)
+            }
+          })()
+        }),
+      )
+      .then((fn) => {
+        if (disposed) fn()
+        else unlisten = fn
+      })
+      .catch(() => undefined)
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [applyCatalog, showToast])
 
   const closeProviderDialog = useCallback(() => {
     setDialogProviderId(null)

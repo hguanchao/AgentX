@@ -27,6 +27,7 @@ import {
 import {
   checkinPluginProvider,
   fetchPluginProviderUsage,
+  openProviderClaimWindow,
   refreshPluginProviders,
   runPluginProviderAction,
   setPluginProviderAutoCheckin,
@@ -625,12 +626,23 @@ export function PluginProviderDialog({
     try {
       const result = await runPluginProviderAction(provider.id, account.key, action.id)
       let opened = false
+      let openedInApp = false
       if (result.url) {
-        await openExternalUrl(result.url)
+        openedInApp = await openProviderClaimWindow(
+          provider.id,
+          account.key,
+          result.url,
+          `${provider.name} · ${label}`,
+        )
+        if (!openedInApp) {
+          await openExternalUrl(result.url)
+        }
         opened = true
       }
       const message = localizedActionMessage(result)
-      if (message) {
+      if (openedInApp) {
+        showToast('info', `已打开 ${provider.name} 领取页，完成页面领取后返回即可`)
+      } else if (message) {
         showToast(opened ? 'success' : 'info', message)
       } else if (opened) {
         showToast('success', `已打开 ${provider.name} 页面`)
