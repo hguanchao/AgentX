@@ -242,10 +242,10 @@ async fn fetch_models_with_key(
         .await
         .map_err(|err| describe_fetch_models_error(err, MODELS_TIMEOUT))?;
     if !status.is_success() {
-        return Err(format!(
-            "HTTP {}：{}",
+        return Err(probe_http_error(
             status.as_u16(),
-            upstream_error_message(&body)
+            &body,
+            settings.client_identity,
         ));
     }
 
@@ -310,10 +310,10 @@ pub async fn test_model(
                     status: Some(status.as_u16()),
                     model: model.to_string(),
                     latency_ms,
-                    error: Some(format!(
-                        "HTTP {}：{}",
+                    error: Some(probe_http_error(
                         status.as_u16(),
-                        upstream_error_message(&text)
+                        &text,
+                        settings.client_identity,
                     )),
                 });
             }
@@ -635,6 +635,22 @@ fn push_model_id(out: &mut Vec<String>, raw: &str) {
     }
 }
 
+fn probe_http_error(status: u16, body: &str, client_identity: ClientIdentity) -> String {
+    let message = upstream_error_message(body);
+    let mut out = format!("HTTP {status}：{message}");
+    if status == 401 && message.to_ascii_lowercase().contains("unauthorized client") {
+        out.push_str(match client_identity {
+            ClientIdentity::Passthrough => {
+                "。该供应商会校验客户端标识，请在「高级设置 → 客户端标识」选择 Codex 等客户端后重试"
+            }
+            _ => {
+                "。该供应商不接受当前客户端标识，请在「高级设置 → 客户端标识」更换其他客户端后重试"
+            }
+        });
+    }
+    out
+}
+
 fn upstream_error_message(body: &str) -> String {
     let trimmed = body.trim();
     if trimmed.is_empty() {
@@ -679,5 +695,21 @@ fn describe_fetch_models_error(err: reqwest::Error, timeout: Duration) -> String
         )
     } else {
         describe_transport_error(err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unauthorized_client_error_suggests_client_identity() {
+        let body = r#"{"error":{"message":"unauthorized client detected, contact support"},"type":"unauthorized_client_error"}"#;
+        let passthrough = probe_http_error(401, body, ClientIdentity::Passthrough);
+        assert!(passthrough.contains("HTTP 401"));
+        assert!(passthrough.contains("客户端标识"));
+        assert!(probe_http_error(401, body, ClientIdentity::Codex).contains("更换其他客户端"));
+        let other = r#"{"error":{"message":"invalid api key"}}"#;
+        assert!(!probe_http_error(401, other, ClientIdentity::Passthrough).contains("客户端标识"));
     }
 }
