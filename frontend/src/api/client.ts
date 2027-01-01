@@ -11,9 +11,10 @@ export type ClientIdentity =
   | 'passthrough'
   | 'claude-code'
   | 'codex'
-  | 'gemini-cli'
+  | 'antigravity'
   | 'opencode'
   | 'pi'
+  | 'zcode'
 
 export interface QuotaWindow {
   id: string

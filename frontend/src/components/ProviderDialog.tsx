@@ -60,6 +60,7 @@ import {
   DialogHeader,
   DialogIcon,
   Input,
+  Select,
   Switch,
   Textarea,
   Tooltip,
@@ -346,6 +347,17 @@ export function ProviderDialog({
   const protocolLabelId = useId()
 
   const protocolMeta = PROTOCOL_META[protocol]
+  const clientIdentityOptions = useMemo(
+    () => CLIENT_IDENTITY_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
+    [],
+  )
+  const clientIdentitySample = useMemo(
+    () =>
+      CLIENT_IDENTITY_OPTIONS.find((option) => option.value === clientIdentity)?.sample ??
+      CLIENT_IDENTITY_OPTIONS[0]?.sample ??
+      '',
+    [clientIdentity],
+  )
   const activeUrl = baseUrls[protocol] ?? ''
   const trimmedProviderId = providerId.trim()
   const idConflict =
@@ -1789,32 +1801,20 @@ export function ProviderDialog({
                       <div className={styles.blockHead}>
                         <span className={styles.blockTitle}>客户端标识</span>
                       </div>
-                      <div
-                        className={styles.clientIdentityGrid}
-                        role="radiogroup"
-                        aria-label="客户端标识"
+                      <Select
+                        value={clientIdentity}
+                        onChange={(value) => setClientIdentity(value as ClientIdentity)}
+                        label="客户端标识"
+                        options={clientIdentityOptions}
+                        size="sm"
+                        width="full"
+                      />
+                      <p
+                        className={styles.clientIdentitySample}
+                        title={clientIdentitySample}
                       >
-                        {CLIENT_IDENTITY_OPTIONS.map((option) => (
-                          <label
-                            key={option.value}
-                            className={`${styles.clientIdentityOption} ${
-                              clientIdentity === option.value ? styles.clientIdentityActive : ''
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name="clientIdentity"
-                              value={option.value}
-                              checked={clientIdentity === option.value}
-                              onChange={() => setClientIdentity(option.value)}
-                            />
-                            <span className={styles.clientIdentityText}>
-                              <strong>{option.label}</strong>
-                              <em title={option.sample}>{option.sample}</em>
-                            </span>
-                          </label>
-                        ))}
-                      </div>
+                        {clientIdentitySample}
+                      </p>
                       <p className={styles.clientIdentityHint}>
                         透传时发送调用方 Agent 的 User-Agent；选择客户端时固定发送对应客户端的
                         User-Agent。自定义请求头中的 User-Agent 优先。
