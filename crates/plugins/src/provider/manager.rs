@@ -251,9 +251,12 @@ fn builtin_packages() -> [BuiltinPackage; 6] {
 struct ProviderPrefs {
     #[serde(default)]
     options: HashMap<String, HashMap<String, bool>>,
-    /// Provider id → exposed model ids; absent means every listed model.
+    /// Provider id → exposed model ids; absent means no model selected.
     #[serde(default)]
     models: HashMap<String, Vec<String>>,
+    /// Whether legacy implicit "all models selected" defaults were migrated.
+    #[serde(default)]
+    selection_migrated: bool,
     #[serde(default)]
     checkins: HashMap<String, ProviderCheckinRecord>,
     #[serde(default)]
@@ -313,8 +316,27 @@ struct ProviderEntry {
 impl ProviderManager {
     pub fn new(config_dir: PathBuf) -> Self {
         let prefs_path = config_dir.join("plugins").join("provider-prefs.json");
-        let prefs = load_prefs(&prefs_path);
+        let had_prefs_file = prefs_path.exists();
+        let mut prefs = load_prefs(&prefs_path);
         let catalog = load_catalog_cache(&config_dir);
+        if !prefs.selection_migrated {
+            if !catalog.providers.is_empty() {
+                for provider in &catalog.providers {
+                    if !prefs.models.contains_key(&provider.id) {
+                        prefs.models.insert(
+                            provider.id.clone(),
+                            provider.models.iter().map(|model| model.id.clone()).collect(),
+                        );
+                    }
+                }
+                prefs.selection_migrated = true;
+                if let Err(err) = save_prefs(&prefs_path, &prefs) {
+                    tracing::warn!(target: "agentx_plugins::provider", "迁移订阅供应商模型选择失败：{err}");
+                }
+            } else if !had_prefs_file {
+                prefs.selection_migrated = true;
+            }
+        }
         let manager = Self {
             inner: Arc::new(ProviderInner {
                 config_dir,
@@ -352,7 +374,23 @@ impl ProviderManager {
     }
 
     fn apply_preferences(&self, providers: &mut [ProviderView]) {
-        let prefs = self.prefs_snapshot();
+        let mut prefs = self.prefs_snapshot();
+        if !prefs.selection_migrated {
+            // 老版本未保存过勾选时默认全选；首次升级时保留现有选择，
+            // 此后新登录的供应商默认不勾选任何模型。
+            for provider in providers.iter() {
+                if !prefs.models.contains_key(&provider.id) {
+                    prefs.models.insert(
+                        provider.id.clone(),
+                        provider.models.iter().map(|model| model.id.clone()).collect(),
+                    );
+                }
+            }
+            prefs.selection_migrated = true;
+            if let Err(err) = self.commit_prefs(&prefs) {
+                tracing::warn!(target: "agentx_plugins::provider", "保存模型选择迁移结果失败：{err}");
+            }
+        }
         let today = beijing_day(crate::now_ms() as u64);
         if !prefs.order.is_empty() {
             let rank: HashMap<&str, usize> = prefs
@@ -382,7 +420,7 @@ impl ProviderManager {
                 }
             } else {
                 for model in &mut provider.models {
-                    model.selected = true;
+                    model.selected = false;
                 }
             }
             provider.auto_checkin = prefs
@@ -888,12 +926,8 @@ impl ProviderManager {
             }
         }
         let mut next = self.prefs_snapshot();
-        if selected.len() == valid.len() {
-            // 全选即默认行为；不落盘具体列表，后续插件新增模型也能自动选中。
-            next.models.remove(provider_id);
-        } else {
-            next.models.insert(provider_id.to_string(), selected);
-        }
+        next.selection_migrated = true;
+        next.models.insert(provider_id.to_string(), selected);
         self.commit_prefs(&next)?;
         self.refresh_catalog_preferences();
         Ok(self.catalog())
@@ -2073,6 +2107,84 @@ mod tests {
         assert_eq!(catalog.providers[0].id, "workbuddy-ai");
         assert_eq!(catalog.providers[0].models[0].id, "hy-image-3.5");
         assert!(!catalog.refreshing);
+    }
+
+    #[test]
+    fn new_provider_defaults_to_no_selected_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = ProviderManager::new(dir.path().to_path_buf());
+        let listing = json!([{
+            "id": "workbuddy-ai",
+            "name": "WorkBuddy AI",
+            "signedIn": true,
+            "accounts": [{ "key": "workbuddy-ai", "type": "oauth" }],
+            "models": [{ "id": "m1" }, { "id": "m2" }]
+        }]);
+        let mut providers = parse_providers(&listing);
+        manager.apply_preferences(&mut providers);
+        assert!(providers[0].models.iter().all(|model| !model.selected));
+        manager.set_catalog(ProviderCatalog {
+            state: "ready".into(),
+            providers,
+            ..Default::default()
+        });
+
+        let updated = manager
+            .set_provider_models("workbuddy-ai", vec!["m1".into(), "m2".into()])
+            .unwrap();
+        assert!(updated.providers[0].models.iter().all(|model| model.selected));
+
+        let reloaded = ProviderManager::new(dir.path().to_path_buf());
+        let mut restored = parse_providers(&json!([{
+            "id": "workbuddy-ai",
+            "name": "WorkBuddy AI",
+            "signedIn": true,
+            "accounts": [{ "key": "workbuddy-ai", "type": "oauth" }],
+            "models": [{ "id": "m1" }, { "id": "m2" }, { "id": "m3" }]
+        }]));
+        reloaded.apply_preferences(&mut restored);
+        assert!(restored[0].models[0].selected);
+        assert!(restored[0].models[1].selected);
+        assert!(!restored[0].models[2].selected);
+    }
+
+    #[test]
+    fn legacy_implicit_all_selection_is_migrated_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let prefs_path = dir.path().join("plugins").join("provider-prefs.json");
+        fs::create_dir_all(prefs_path.parent().unwrap()).unwrap();
+        fs::write(&prefs_path, b"{}").unwrap();
+        let listing = json!([{
+            "id": "workbuddy-ai",
+            "name": "WorkBuddy AI",
+            "signedIn": true,
+            "accounts": [{ "key": "workbuddy-ai", "type": "oauth" }],
+            "models": [{ "id": "m1" }, { "id": "m2" }]
+        }]);
+        let cache = CatalogCache {
+            signature: builtin_signature(dir.path()),
+            runtime: None,
+            providers: parse_providers(&listing),
+        };
+        fs::write(cache_path(dir.path()), serde_json::to_vec(&cache).unwrap()).unwrap();
+
+        let manager = ProviderManager::new(dir.path().to_path_buf());
+        let catalog = manager.catalog();
+        assert!(catalog.providers[0].models.iter().all(|model| model.selected));
+        let prefs: ProviderPrefs =
+            serde_json::from_str(&fs::read_to_string(&prefs_path).unwrap()).unwrap();
+        assert!(prefs.selection_migrated);
+        assert_eq!(prefs.models["workbuddy-ai"], vec!["m1", "m2"]);
+
+        let mut fresh = parse_providers(&json!([{
+            "id": "new-provider",
+            "name": "New",
+            "signedIn": true,
+            "accounts": [{ "key": "new-provider", "type": "oauth" }],
+            "models": [{ "id": "n1" }]
+        }]));
+        manager.apply_preferences(&mut fresh);
+        assert!(!fresh[0].models[0].selected);
     }
 
     #[tokio::test]
