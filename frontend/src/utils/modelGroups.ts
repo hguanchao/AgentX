@@ -75,21 +75,6 @@ export function groupRank(group: string): number {
   return index === -1 ? GROUP_ORDER.length : index
 }
 
-export function groupModelsByMaker<T extends { id: string }>(
-  models: T[],
-): Array<[string, T[]]> {
-  const groups = new Map<string, T[]>()
-  for (const model of models) {
-    const group = modelGroupFor(model.id)
-    const list = groups.get(group)
-    if (list) list.push(model)
-    else groups.set(group, [model])
-  }
-  return [...groups.entries()].sort(
-    (a, b) => groupRank(a[0]) - groupRank(b[0]) || a[0].localeCompare(b[0]),
-  )
-}
-
 export type ModelKind = 'text' | 'image' | 'video' | 'audio' | 'embedding' | 'other'
 
 export const MODEL_KIND_ORDER: ModelKind[] = [

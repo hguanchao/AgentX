@@ -24,12 +24,26 @@ let exact: CatalogMap = {}
 let bare: CatalogMap = {}
 let loadPromise: Promise<void> | null = null
 
+async function fetchModelsDevIndex(): Promise<ModelsDevIndex | null> {
+  const response = await fetch('/models-dev.json.gz')
+  if (!response.ok) return null
+  const buffer = await response.arrayBuffer()
+  const bytes = new Uint8Array(buffer)
+  // The static asset is stored gzip-compressed; if a host serves it already
+  // decoded (Content-Encoding), fall back to parsing the JSON text directly.
+  if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    if (typeof DecompressionStream === 'undefined') return null
+    const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))
+    return (await new Response(stream).json()) as ModelsDevIndex
+  }
+  return JSON.parse(new TextDecoder().decode(bytes)) as ModelsDevIndex
+}
+
 /** Loads the bundled models.dev index once before the app renders. */
 export function loadModelsDevCatalog(): Promise<void> {
   if (loadPromise) return loadPromise
-  loadPromise = fetch('/models-dev.json')
-    .then((response) => (response.ok ? response.json() : null))
-    .then((data: ModelsDevIndex | null) => {
+  loadPromise = fetchModelsDevIndex()
+    .then((data) => {
       if (!data) return
       exact = data.models ?? {}
       bare = data.bare ?? {}

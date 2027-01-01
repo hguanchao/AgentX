@@ -271,11 +271,6 @@ export function resolvePluginIcon(icon: string | null | undefined): ResolvedPlug
   return { src: `/plugin-icons/${raw}.${extension}`, kind: 'bundled' }
 }
 
-/** Whether the value is a picture of its own (URL or data URI) instead of a bundled icon name. */
-export function isPicturePluginIcon(icon: string | null | undefined): boolean {
-  return /^(https?:\/\/|data:image\/)/i.test((icon ?? '').trim())
-}
-
 /** Whether the spec points at a local folder instead of an npm package. */
 export function isLocalPluginSpec(spec: string): boolean {
   const trimmed = spec.trim()

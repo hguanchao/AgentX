@@ -210,13 +210,6 @@ export function hasMeaningfulModelSettings(draft: ModelSettingsDraft): boolean {
   )
 }
 
-function parseOptionalNumber(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  const value = Number(trimmed)
-  return Number.isFinite(value) ? value : null
-}
-
 function validatePositive(
   modelId: string,
   label: string,
@@ -264,22 +257,6 @@ export function buildModelSettings(
       capabilities: [...draft.capabilities],
       reasoningEfforts: [...draft.reasoningEfforts],
     },
-  }
-}
-
-/** Unvalidated conversion used when drafts were already validated on save. */
-export function toModelSettings(draft: ModelSettingsDraft): ModelSettings {
-  const contextWindow = parseOptionalNumber(draft.contextWindow)
-  const maxOutput = parseOptionalNumber(draft.maxOutput)
-  return {
-    protocol: draft.protocol === '' ? null : draft.protocol,
-    contextWindow: contextWindow === null ? null : Math.trunc(contextWindow),
-    maxOutput: maxOutput === null ? null : Math.trunc(maxOutput),
-    priceInput: parseOptionalNumber(draft.priceInput),
-    priceOutput: parseOptionalNumber(draft.priceOutput),
-    inputTypes: [...draft.inputTypes],
-    capabilities: [...draft.capabilities],
-    reasoningEfforts: [...draft.reasoningEfforts],
   }
 }
 
