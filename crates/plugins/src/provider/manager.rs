@@ -16,8 +16,6 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::store::PluginStore;
-
 use super::host::{HostMessage, ProviderHost};
 use super::node;
 use super::parse::*;
@@ -380,8 +378,8 @@ impl ProviderManager {
 
     /// Whether the running host matches the provider plugins currently
     /// installed and enabled.
-    pub fn is_current(&self, store: &PluginStore) -> bool {
-        let Ok(entries) = provider_entries(store) else {
+    pub fn is_current(&self, config_dir: &Path) -> bool {
+        let Ok(entries) = provider_entries(config_dir) else {
             return false;
         };
         let signature = entries_signature(&entries);
@@ -396,10 +394,10 @@ impl ProviderManager {
         }
     }
 
-    /// Starts a background sync when the installed provider plugins no
-    /// longer match the running host. Safe to call from request handlers.
-    pub fn kick(&self, store: &PluginStore, client: &reqwest::Client) {
-        if self.is_current(store) {
+    /// Starts a background sync when the built-in provider host is not
+    /// running or its files changed. Safe to call from request handlers.
+    pub fn kick(&self, config_dir: &Path, client: &reqwest::Client) {
+        if self.is_current(config_dir) {
             return;
         }
         if self.inner.syncing.swap(true, Ordering::SeqCst) {
@@ -415,19 +413,19 @@ impl ProviderManager {
             catalog.error = None;
         }
         let manager = self.clone();
-        let store = store.clone();
+        let config_dir = config_dir.to_path_buf();
         let client = client.clone();
         tokio::spawn(async move {
-            manager.sync(&store, &client).await;
+            manager.sync(&config_dir, &client).await;
             manager.inner.syncing.store(false, Ordering::SeqCst);
         });
     }
 
-    /// (Re)loads the host with the provider plugins installed in `store`
-    /// and lists their providers and models.
-    pub async fn sync(&self, store: &PluginStore, client: &reqwest::Client) -> ProviderCatalog {
+    /// (Re)loads the host with the built-in subscription provider adapters and
+    /// lists their providers and models.
+    pub async fn sync(&self, config_dir: &Path, client: &reqwest::Client) -> ProviderCatalog {
         let _guard = self.inner.sync_lock.lock().await;
-        let entries = match provider_entries(store) {
+        let entries = match provider_entries(config_dir) {
             Ok(entries) => entries,
             Err(err) => {
                 self.set_catalog(ProviderCatalog {
@@ -695,38 +693,6 @@ impl ProviderManager {
             catalog.error = Some(err);
         }
         self.catalog()
-    }
-
-    /// Saves the plugin-declared option switches of one provider.
-    pub async fn set_provider_options(
-        &self,
-        provider_id: &str,
-        values: &HashMap<String, bool>,
-    ) -> Result<ProviderCatalog, String> {
-        let provider = self
-            .provider(provider_id)
-            .ok_or_else(|| format!("未找到插件供应商：{provider_id}"))?;
-        if provider.options.is_empty() {
-            return Err(format!("{} 不支持插件选项", provider.name));
-        }
-        let mut next = self.prefs_snapshot();
-        let entry = next.options.entry(provider_id.to_string()).or_default();
-        for option in &provider.options {
-            if let Some(value) = values.get(&option.key) {
-                entry.insert(option.key.clone(), *value);
-            }
-        }
-        let host = self.host().await?;
-        host.call(
-            "setProviderOptions",
-            json!({ "options": &next.options }),
-            Duration::from_secs(20),
-        )
-        .await?;
-        self.reload_list(json!({ "ask": [provider_id] })).await?;
-        self.commit_prefs(&next)?;
-        self.refresh_catalog_preferences();
-        Ok(self.catalog())
     }
 
     /// Saves which listed models of a provider AgentX exposes to agents.
@@ -1443,7 +1409,7 @@ impl ProviderManager {
     }
 
     /// 主动重启宿主并重新读取登录凭据。
-    pub async fn restart(&self, store: &PluginStore, client: &reqwest::Client) -> ProviderCatalog {
+    pub async fn restart(&self, config_dir: &Path, client: &reqwest::Client) -> ProviderCatalog {
         {
             let old = self
                 .inner
@@ -1455,7 +1421,7 @@ impl ProviderManager {
                 old.host.stop().await;
             }
         }
-        self.sync(store, client).await
+        self.sync(config_dir, client).await
     }
 }
 
@@ -1510,8 +1476,8 @@ fn prepare_host_dir(config_dir: &Path) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn provider_entries(store: &PluginStore) -> Result<Vec<ProviderEntry>, String> {
-    let host_dir = prepare_host_dir(store.config_dir())?;
+fn provider_entries(config_dir: &Path) -> Result<Vec<ProviderEntry>, String> {
+    let host_dir = prepare_host_dir(config_dir)?;
     Ok(builtin_packages()
         .into_iter()
         .map(|package| ProviderEntry {

@@ -3,7 +3,7 @@ import { Puzzle } from 'lucide-react'
 import { resolvePluginIcon } from '@/utils/pluginIcons'
 
 interface PluginIconProps {
-  /** Registry icon value: bundled icon name, https URL or data URI. */
+  /** Provider icon value: bundled icon name, https URL or data URI. */
   icon?: string | null
   size?: number
   strokeWidth?: number

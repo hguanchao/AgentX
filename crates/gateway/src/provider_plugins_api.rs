@@ -30,7 +30,6 @@ pub(crate) fn add_routes(router: Router<AppState>) -> Router<AppState> {
         .route("/api/plugin-providers/signin/status", get(signin_status))
         .route("/api/plugin-providers/signin/api-key", post(signin_api_key))
         .route("/api/plugin-providers/signin/cancel", post(signin_cancel))
-        .route("/api/plugin-providers/options", post(set_provider_options))
         .route("/api/plugin-providers/models", post(set_provider_models))
         .route(
             "/api/plugin-providers/model-settings",
@@ -66,9 +65,9 @@ async fn refresh_provider_plugins(
         .map(|id| id.trim().to_string())
         .filter(|id| !id.is_empty());
     let catalog = if let Some(provider_id) = provider {
-        if !manager.is_current(state.inner.plugins.store()) {
+        if !manager.is_current(state.inner.plugins.config_dir()) {
             manager
-                .sync(state.inner.plugins.store(), &state.inner.http)
+                .sync(state.inner.plugins.config_dir(), &state.inner.http)
                 .await
         } else {
             manager.refresh_provider(&provider_id).await
@@ -97,7 +96,7 @@ async fn signout_provider(
         .await
         .map_err(ApiError::bad_request)?;
     let catalog = manager
-        .restart(state.inner.plugins.store(), &state.inner.http)
+        .restart(state.inner.plugins.config_dir(), &state.inner.http)
         .await;
     super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(catalog))
@@ -304,27 +303,6 @@ async fn signin_cancel(
         .signin_cancel(input.session.trim())
         .await;
     Json(json!({ "ok": true }))
-}
-
-#[derive(Debug, Deserialize)]
-struct ProviderOptionsInput {
-    provider: String,
-    #[serde(default)]
-    values: std::collections::HashMap<String, bool>,
-}
-
-async fn set_provider_options(
-    State(state): State<AppState>,
-    Json(input): Json<ProviderOptionsInput>,
-) -> Result<Json<agentx_plugins::provider::ProviderCatalog>, ApiError> {
-    let catalog = state
-        .inner
-        .plugins
-        .providers()
-        .set_provider_options(input.provider.trim(), &input.values)
-        .await
-        .map_err(ApiError::bad_request)?;
-    Ok(Json(catalog))
 }
 
 #[derive(Debug, Deserialize)]

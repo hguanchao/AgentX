@@ -8,7 +8,6 @@ mod diagnostics;
 mod error;
 mod favicon;
 mod plugin_bridge;
-mod plugins_api;
 mod probe;
 mod provider_plugins_api;
 mod proxy;
@@ -249,7 +248,6 @@ impl AppState {
         };
 
         let plugins = agentx_plugins::PluginManager::new(vault_dir.clone());
-        plugins.init().await;
         let favicons = favicon::FaviconCache::new(vault_dir.join("favicons"));
         let security = Arc::new(security::SecurityEngine::load(&vault_dir));
 

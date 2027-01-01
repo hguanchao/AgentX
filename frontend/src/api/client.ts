@@ -343,48 +343,6 @@ export interface UpdateSettingsInput {
   apiKey?: string
 }
 
-export type PluginSource = 'npm' | 'github' | 'local'
-
-export interface PluginInfo {
-  spec: string
-  name: string
-  title: string
-  shortName: string
-  description: string | null
-  version: string | null
-  source: PluginSource
-  enabled: boolean
-  addedAtMs: number
-  options: Record<string, unknown>
-  optionsExample: Record<string, unknown> | null
-  error: string | null
-  /** 目前仅 `provider`（供应商接入） */
-  kind: string
-}
-
-export interface PluginMarketItem {
-  package: string
-  name: string
-  kind: string
-  summary: string
-  supported: boolean
-  icon?: string | null
-  users: number
-  likes: number
-  community: boolean
-}
-
-export interface PluginMarket {
-  items: PluginMarketItem[]
-  updatedAtMs: number | null
-  error: string | null
-}
-
-export interface PluginsPayload {
-  plugins: PluginInfo[]
-  market: PluginMarket
-}
-
 interface ProviderBasePayload {
   id?: string
   name: string
@@ -775,9 +733,5 @@ export function deleteAccount(providerId: string, accountId: string): Promise<vo
     `/api/providers/${encodeURIComponent(providerId)}/accounts/${encodeURIComponent(accountId)}`,
     { method: 'DELETE' },
   )
-}
-
-export function fetchPlugins(): Promise<PluginsPayload> {
-  return apiFetch<PluginsPayload>('/api/plugins', undefined, 15_000)
 }
 

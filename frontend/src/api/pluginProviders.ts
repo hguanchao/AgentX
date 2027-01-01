@@ -202,17 +202,6 @@ export function refreshPluginProviders(provider?: string): Promise<PluginProvide
   )
 }
 
-export function updatePluginProviderOptions(
-  provider: string,
-  values: Record<string, boolean>,
-): Promise<PluginProvidersCatalog> {
-  return apiFetch<PluginProvidersCatalog>(
-    '/api/plugin-providers/options',
-    { method: 'POST', body: JSON.stringify({ provider, values }) },
-    120_000,
-  )
-}
-
 export function updatePluginProviderModels(
   provider: string,
   models: string[],

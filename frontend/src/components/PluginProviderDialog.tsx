@@ -81,7 +81,6 @@ import providerStyles from './ProviderDialog.module.css'
 interface PluginProviderDialogProps {
   provider: PluginProviderInfo | null
   open: boolean
-  marketIcons: Record<string, string>
   onClose: () => void
   onCatalog: (catalog: PluginProvidersCatalog) => void
   onChanged?: () => Promise<void> | void
@@ -104,7 +103,6 @@ interface ModelMenuState {
 export function PluginProviderDialog({
   provider,
   open,
-  marketIcons,
   onClose,
   onCatalog,
   onChanged,
@@ -503,7 +501,7 @@ export function PluginProviderDialog({
             <div className={styles.headerMain}>
               <span className={styles.avatar} aria-hidden="true">
                 <PluginIcon
-                  icon={providerIconValue(provider, marketIcons)}
+                  icon={providerIconValue(provider)}
                   size={20}
                   fallback={<Plug size={19} strokeWidth={1.8} aria-hidden="true" />}
                 />

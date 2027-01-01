@@ -98,7 +98,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/backup/export", post(backup::export_backup))
         .route("/api/backup/import", post(backup::import_backup));
     let api = crate::subscription::add_routes(api);
-    let api = crate::plugins_api::add_routes(api);
     let api = crate::provider_plugins_api::add_routes(api);
 
     let client = Router::new()

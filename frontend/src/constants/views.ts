@@ -38,5 +38,3 @@ export const VIEWS: Record<ViewId, ViewMeta> = {
     subtitle: '调整外观、启动与托盘、数据隐私、网络、通知和维护选项。',
   },
 }
-
-export const VIEW_ORDER: ViewId[] = ['providers', 'agents', 'gateway', 'sessions', 'usage', 'settings']

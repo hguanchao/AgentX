@@ -15,7 +15,7 @@ import { ProviderCard } from '@/components/ProviderCard'
 import { SubscriptionAccountsSection } from '@/components/SubscriptionAccountsSection'
 import { useToast } from '@/components/Toast'
 import { errorText } from '@/utils/errors'
-import { loadMarketPluginIcons, providerIconValue } from '@/utils/pluginIcons'
+import { providerIconValue } from '@/utils/pluginIcons'
 import styles from './ProvidersView.module.css'
 
 type StatusFilter = 'all' | 'enabled' | 'disabled'
@@ -52,27 +52,12 @@ export function ProvidersView({
   const [status, setStatus] = useState<StatusFilter>('all')
   const [pluginCatalog, setPluginCatalog] = useState<PluginProvidersCatalog | null>(null)
   const [pluginDialogId, setPluginDialogId] = useState<string | null>(null)
-  const [marketIcons, setMarketIcons] = useState<Record<string, string>>({})
   const [dragId, setDragId] = useState<string | null>(null)
   const [dragKind, setDragKind] = useState<DragKind | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null)
   const [reordering, setReordering] = useState(false)
   const [pluginSyncToken, setPluginSyncToken] = useState(0)
   const { showToast } = useToast()
-
-  useEffect(() => {
-    let cancelled = false
-    loadMarketPluginIcons()
-      .then((map) => {
-        if (!cancelled) setMarketIcons(map)
-      })
-      .catch(() => {
-        // 市场图标不可用时回退到插件自带图标或默认标记。
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   const handleCatalogChange = useCallback((next: PluginProvidersCatalog) => {
     setPluginCatalog(next)
@@ -380,7 +365,7 @@ export function ProvidersView({
                 <PluginProviderCard
                   key={`plugin-${provider.id}`}
                   provider={provider}
-                  icon={providerIconValue(provider, marketIcons)}
+                  icon={providerIconValue(provider)}
                   index={filtered.length + index}
                   onManage={() => setPluginDialogId(provider.id)}
                   onToggle={(id) => void handlePluginToggle(id)}

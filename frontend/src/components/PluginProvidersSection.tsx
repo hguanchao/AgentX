@@ -21,7 +21,7 @@ import { PluginProviderDialog } from '@/components/PluginProviderDialog'
 import { PluginSignInDialog } from '@/components/PluginSignInDialog'
 import { useToast } from '@/components/Toast'
 import { errorText } from '@/utils/errors'
-import { loadMarketPluginIcons, pluginSpecPackage, providerIconValue } from '@/utils/pluginIcons'
+import { pluginSpecPackage, providerIconValue } from '@/utils/pluginIcons'
 import { providerSignInExpired } from '@/utils/pluginProvider'
 import styles from './PluginProvidersSection.module.css'
 
@@ -51,23 +51,7 @@ export function PluginProvidersSection({
   const [signInTarget, setSignInTarget] = useState<PluginProviderInfo | null>(null)
   const [dialogProviderId, setDialogProviderId] = useState<string | null>(null)
   const [providerUsageSeed, setProviderUsageSeed] = useState(0)
-  const [marketIcons, setMarketIcons] = useState<Record<string, string>>({})
   const { showToast } = useToast()
-
-  // 市场里同包名插件的图标（如 ZCode、WorkBuddy）作为供应商卡片的 logo 回退。
-  useEffect(() => {
-    let cancelled = false
-    loadMarketPluginIcons()
-      .then((map) => {
-        if (!cancelled) setMarketIcons(map)
-      })
-      .catch(() => {
-        // 市场暂不可用时仅使用插件自带的 icon 或默认图标。
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   const applyCatalog = useCallback(
     (next: PluginProvidersCatalog) => {
@@ -342,7 +326,7 @@ export function PluginProvidersSection({
                     <div className={styles.cardHead}>
                       <span className={styles.cardIcon} aria-hidden="true">
                         <PluginIcon
-                          icon={providerIconValue(provider, marketIcons)}
+                          icon={providerIconValue(provider)}
                           size={15}
                           fallback={<Plug size={15} strokeWidth={1.8} aria-hidden="true" />}
                         />
@@ -466,7 +450,6 @@ export function PluginProvidersSection({
       <PluginProviderDialog
         provider={activeProvider}
         open={Boolean(activeProvider)}
-        marketIcons={marketIcons}
         onClose={closeProviderDialog}
         onCatalog={applyCatalog}
         onChanged={onChanged}
