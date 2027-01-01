@@ -712,45 +712,32 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                             </td>
                             <td>
                               <div className={styles.statusCell}>
-                                <div className={styles.statusMain}>
+                                <span
+                                  className={`${styles.statusChip} ${
+                                    success ? styles.statusOk : styles.statusFail
+                                  }`}
+                                >
+                                  <i className={styles.statusDot} aria-hidden="true" />
+                                  {success ? '成功' : '失败'}
+                                </span>
+                                {record.security &&
+                                record.security.masked +
+                                  record.security.warned +
+                                  record.security.blocked >
+                                  0 ? (
                                   <span
-                                    className={`${styles.statusChip} ${
-                                      success ? styles.statusOk : styles.statusFail
-                                    }`}
-                                    title={record.error ?? `HTTP ${record.status}`}
+                                    className={styles.protectionBadge}
+                                    title={(record.security.hits ?? [])
+                                      .map(
+                                        (hit) =>
+                                          `${hit.kind} × ${hit.count}（${hit.action}）`,
+                                      )
+                                      .join('\n')}
                                   >
-                                    <i className={styles.statusDot} aria-hidden="true" />
-                                    {success ? '成功' : '失败'}
-                                  </span>
-                                  {!success ? (
-                                    <span className={styles.statusCode}>
-                                      {record.status > 0 ? `HTTP ${record.status}` : '无响应'}
-                                    </span>
-                                  ) : null}
-                                  {record.security &&
-                                  record.security.masked +
-                                    record.security.warned +
-                                    record.security.blocked >
-                                    0 ? (
-                                    <span
-                                      className={styles.protectionBadge}
-                                      title={(record.security.hits ?? [])
-                                        .map(
-                                          (hit) =>
-                                            `${hit.kind} × ${hit.count}（${hit.action}）`,
-                                        )
-                                        .join('\n')}
-                                    >
-                                      防护{' '}
-                                      {record.security.masked +
-                                        record.security.warned +
-                                        record.security.blocked}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                {!success && record.error ? (
-                                  <span className={styles.statusError} title={record.error}>
-                                    {record.error}
+                                    防护{' '}
+                                    {record.security.masked +
+                                      record.security.warned +
+                                      record.security.blocked}
                                   </span>
                                 ) : null}
                               </div>
