@@ -1573,15 +1573,17 @@ impl ProviderManager {
             return Err("读取登录凭据失败：文件格式无效".into());
         };
         let mut remove_base = false;
-        if map.remove(account_key).is_none() {
-            if let Some((base, index)) = account_key.rsplit_once('#') {
-                if index.parse::<u32>().is_ok() {
-                    map.remove(base);
-                    remove_base = true;
-                }
+        let mut removed_keys = Vec::new();
+        if map.remove(account_key).is_some() {
+            removed_keys.push(account_key.to_string());
+        } else if let Some((base, index)) = account_key.rsplit_once('#') {
+            if index.parse::<u32>().is_ok() && map.remove(base).is_some() {
+                removed_keys.push(base.to_string());
+                remove_base = true;
             }
         }
         write_auth_file(&auth_path, &value)?;
+        self.remove_signed_out_account(provider, &removed_keys);
         let mut next = self.prefs_snapshot();
         let mut removed = next
             .lapsed
@@ -1599,6 +1601,39 @@ impl ProviderManager {
         }
         self.restart_after_auth_change().await;
         Ok(())
+    }
+
+    fn remove_signed_out_account(&self, provider: &str, removed_keys: &[String]) {
+        if removed_keys.is_empty() {
+            return;
+        }
+        let mut catalog = self
+            .inner
+            .catalog
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut changed = false;
+        if let Some(view) = catalog
+            .providers
+            .iter_mut()
+            .find(|item| item.id == provider)
+        {
+            let before = view.accounts.len();
+            view.accounts
+                .retain(|account| !removed_keys.iter().any(|key| key == &account.key));
+            if view.accounts.len() != before {
+                changed = true;
+                if view.accounts.is_empty() {
+                    view.signed_in = false;
+                    view.models.clear();
+                    view.list_error.clear();
+                }
+            }
+        }
+        drop(catalog);
+        if changed {
+            self.save_catalog_cache();
+        }
     }
 
     async fn restart_after_auth_change(&self) {
@@ -2038,6 +2073,55 @@ mod tests {
         assert_eq!(catalog.providers[0].id, "workbuddy-ai");
         assert_eq!(catalog.providers[0].models[0].id, "hy-image-3.5");
         assert!(!catalog.refreshing);
+    }
+
+    #[tokio::test]
+    async fn signout_updates_catalog_and_cache_without_listing_providers() {
+        let dir = tempfile::tempdir().unwrap();
+        let host_dir = dir.path().join("plugins").join("provider-host");
+        fs::create_dir_all(&host_dir).unwrap();
+        fs::write(
+            host_dir.join("auth.json"),
+            serde_json::to_vec(&json!({
+                "workbuddy-ai": { "type": "oauth", "access": "one" },
+                "workbuddy-ai#alt": { "type": "oauth", "access": "two" }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let manager = ProviderManager::new(dir.path().to_path_buf());
+        let listing = json!([{
+            "id": "workbuddy-ai",
+            "name": "WorkBuddy AI",
+            "signedIn": true,
+            "accounts": [
+                { "key": "workbuddy-ai", "type": "oauth" },
+                { "key": "workbuddy-ai#alt", "type": "oauth" }
+            ],
+            "models": [{ "id": "m1" }]
+        }]);
+        manager.set_catalog(ProviderCatalog {
+            state: "ready".into(),
+            providers: parse_providers(&listing),
+            ..Default::default()
+        });
+
+        manager.signout("workbuddy-ai", "workbuddy-ai").await.unwrap();
+        let catalog = manager.catalog();
+        assert!(catalog.providers[0].signed_in);
+        assert_eq!(catalog.providers[0].accounts.len(), 1);
+        assert_eq!(catalog.providers[0].accounts[0].key, "workbuddy-ai#alt");
+        assert_eq!(catalog.providers[0].models.len(), 1);
+        let reloaded = ProviderManager::new(dir.path().to_path_buf());
+        assert_eq!(reloaded.catalog().providers[0].accounts.len(), 1);
+
+        manager.signout("workbuddy-ai", "workbuddy-ai#alt").await.unwrap();
+        let catalog = manager.catalog();
+        assert!(!catalog.providers[0].signed_in);
+        assert!(catalog.providers[0].accounts.is_empty());
+        assert!(catalog.providers[0].models.is_empty());
+        let auth: Value = serde_json::from_slice(&fs::read(host_dir.join("auth.json")).unwrap()).unwrap();
+        assert!(auth.as_object().unwrap().is_empty());
     }
 
     #[test]

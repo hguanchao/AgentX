@@ -99,7 +99,7 @@ async fn signout_provider(
         .await
         .map_err(ApiError::bad_request)?;
     let catalog = manager
-        .restart(state.inner.plugins.config_dir(), &state.inner.http)
+        .sync(state.inner.plugins.config_dir(), &state.inner.http)
         .await;
     super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(catalog))
