@@ -41,7 +41,7 @@ export function Sidebar({
         <Logo className={styles.logo} />
         <div className={styles.brandText}>
           <span className={styles.name}>
-            Ant<em>X</em>
+            Agent<em>X</em>
           </span>
           <span className={styles.tagline}>本地 AI 网关</span>
         </div>

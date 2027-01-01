@@ -389,7 +389,7 @@ export function SettingsView({
         <div className={styles.row}>
           <div className={styles.label}>
             界面缩放
-            <small>整体缩放文字、图标与间距，保存后立即生效</small>
+            <small>整体缩放文字、图标与间距，选择后立即生效</small>
           </div>
           <div className={styles.control}>
             <Segmented
@@ -529,7 +529,7 @@ export function SettingsView({
         <div className={styles.row}>
           <div className={styles.label}>
             出站网络
-            <small>访问上游供应商时使用的网络方式；跟随系统时读取系统代理环境变量，保存后重启 AgentX 生效</small>
+            <small>访问上游供应商时使用的网络方式；跟随系统时读取系统代理设置（Windows 系统代理或环境变量），切换后重启 AgentX 生效</small>
           </div>
           <div className={styles.control}>
             <Segmented
@@ -575,7 +575,7 @@ export function SettingsView({
         <div className={styles.row}>
           <div className={styles.label}>
             消息提示停留时长
-            <small>顶部消息提示自动收起前的等待时间，保存后立即生效</small>
+            <small>顶部消息提示自动收起前的等待时间，选择后立即生效</small>
           </div>
           <div className={styles.control}>
             <Segmented
@@ -590,7 +590,7 @@ export function SettingsView({
         <div className={styles.row}>
           <div className={styles.label}>
             错误提示常驻
-            <small>开启后错误提示保持显示，直到手动关闭；保存后立即生效</small>
+            <small>开启后错误提示保持显示，直到手动关闭；选择后立即生效</small>
           </div>
           <div className={styles.control}>
             <Toggle
