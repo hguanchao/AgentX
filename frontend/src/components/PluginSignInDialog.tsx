@@ -63,6 +63,20 @@ type SignInStep =
       error: string | null
     }
 
+function SignInUrlLink({ url }: { url: string }) {
+  return (
+    <a
+      className={styles.authUrl}
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      title={url}
+    >
+      {url}
+    </a>
+  )
+}
+
 export function PluginSignInDialog({
   target,
   onClose,
@@ -458,19 +472,22 @@ export function PluginSignInDialog({
             ) : step.kind === 'oauth-code' ? (
               <>
                 {step.auth.url ? (
-                  <div className={styles.urlRow}>
-                    <a
-                      className={styles.urlLink}
-                      href={step.auth.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={step.auth.url}
-                    >
-                      <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
-                      打开授权页面
-                    </a>
-                    <CopyButton value={step.auth.url} label="复制链接" />
-                  </div>
+                  <>
+                    <div className={styles.urlRow}>
+                      <a
+                        className={styles.urlLink}
+                        href={step.auth.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={step.auth.url}
+                      >
+                        <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
+                        打开授权页面
+                      </a>
+                      <CopyButton value={step.auth.url} label="复制链接" />
+                    </div>
+                    <SignInUrlLink url={step.auth.url} />
+                  </>
                 ) : null}
                 {step.auth.instructions ? (
                   <p className={styles.instructions}>{step.auth.instructions}</p>
@@ -502,21 +519,23 @@ export function PluginSignInDialog({
             ) : step.kind === 'oauth-wait' ? (
               <>
                 {step.auth.url ? (
-                  <div className={styles.urlRow}>
-                    <a
-                      className={styles.urlLink}
-                      href={step.auth.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={step.auth.url}
-                    >
-                      <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
-                      打开授权页面
-                    </a>
-                    <CopyButton value={step.auth.url} label="复制链接" />
-                  </div>
-                ) : null}
-                {step.auth.instructions ? (
+                  <>
+                    <div className={styles.urlRow}>
+                      <a
+                        className={styles.urlLink}
+                        href={step.auth.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={step.auth.url}
+                      >
+                        <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
+                        打开授权页面
+                      </a>
+                      <CopyButton value={step.auth.url} label="复制链接" />
+                    </div>
+                    <SignInUrlLink url={step.auth.url} />
+                  </>
+                ) : step.auth.instructions ? (
                   <p className={styles.instructions}>{step.auth.instructions}</p>
                 ) : null}
                 {step.error ? (

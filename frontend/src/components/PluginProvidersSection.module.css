@@ -623,6 +623,30 @@
   color: var(--ax-color-white);
 }
 
+.authUrl {
+  display: block;
+  padding: 9px 10px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-color-primary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-caption);
+  line-height: 1.6;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.authUrl:hover {
+  border-color: var(--ax-color-primary);
+  background: var(--ax-nav-active-bg);
+  text-decoration: underline;
+}
+
 .instructions {
   margin: 0;
   padding: 9px 10px;
