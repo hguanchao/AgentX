@@ -187,6 +187,32 @@ function cleanModelIds(list: string[]): string[] {
   return out
 }
 
+function modelSettingsSnapshot(
+  modelId: string | null,
+  draft: ModelSettingsDraft | undefined,
+  mappings: MappingRow[],
+): string {
+  if (!modelId) return ''
+  const normalizedDraft = draft
+    ? {
+        protocol: draft.protocol,
+        contextWindow: draft.contextWindow,
+        maxOutput: draft.maxOutput,
+        priceInput: draft.priceInput,
+        priceOutput: draft.priceOutput,
+        inputTypes: draft.inputTypes,
+        capabilities: draft.capabilities,
+        reasoningEfforts: draft.reasoningEfforts,
+        clientIdentity: draft.clientIdentity,
+      }
+    : null
+  const mappingPairs = mappings
+    .filter((row) => row.target === modelId && row.alias.trim() !== '')
+    .map((row) => [row.alias.trim(), row.target] as const)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+  return JSON.stringify({ draft: normalizedDraft, mappings: mappingPairs })
+}
+
 function maskDraftKey(value: string): string {
   const trimmed = value.trim()
   if (trimmed.length <= 6) return '••••••'
@@ -289,6 +315,7 @@ export function ProviderDialog({
   const [confirmClose, setConfirmClose] = useState(false)
 
   const nextRowKey = useRef(0)
+  const modelSettingsSnapshotRef = useRef('')
   const nameInputRef = useRef<HTMLInputElement>(null)
   const idInputRef = useRef<HTMLInputElement>(null)
   const initialSnapshotRef = useRef<string | null>(null)
@@ -500,14 +527,19 @@ export function ProviderDialog({
     [],
   )
 
-  const openModelSettings = useCallback((modelId: string) => {
-    setContextMenu(null)
-    setModelConfigs((prev) => {
-      if (prev[modelId]) return prev
-      return { ...prev, [modelId]: defaultModelSettingsDraft(modelId) }
-    })
-    setModelSettingsId(modelId)
-  }, [])
+  const openModelSettings = useCallback(
+    (modelId: string) => {
+      setContextMenu(null)
+      setModelConfigs((prev) => {
+        if (prev[modelId]) return prev
+        return { ...prev, [modelId]: defaultModelSettingsDraft(modelId) }
+      })
+      const initialDraft = modelConfigs[modelId] ?? defaultModelSettingsDraft(modelId)
+      modelSettingsSnapshotRef.current = modelSettingsSnapshot(modelId, initialDraft, mappings)
+      setModelSettingsId(modelId)
+    },
+    [mappings, modelConfigs],
+  )
 
   const probeExtras = (): Result<{
     apiKey?: string
@@ -1139,6 +1171,14 @@ export function ProviderDialog({
   const handleModelSettingsDone = async () => {
     if (savingModelSettings || submitting) return
     if (!provider) {
+      closeModelSettings()
+      return
+    }
+    if (
+      !modelSettingsId ||
+      modelSettingsSnapshotRef.current ===
+        modelSettingsSnapshot(modelSettingsId, modelConfigs[modelSettingsId], mappings)
+    ) {
       closeModelSettings()
       return
     }
