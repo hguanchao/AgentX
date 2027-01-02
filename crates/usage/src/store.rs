@@ -7,8 +7,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::Mutex;
 
 use crate::record::{
-    range_start_ms, summarize, summarize_report, RequestDiagnostics, UsageRange, UsageRecord,
-    UsageRequestsPage, UsageSummary,
+    range_start_ms, summarize, summarize_report, RequestDiagnostics, RequestSecurityFilter,
+    UsageRange, UsageRecord, UsageRequestsPage, UsageSummary,
 };
 
 /// Upper bound for the in-memory usage cache. Larger logs fall back to
@@ -294,6 +294,7 @@ impl UsageStore {
         tz_offset_minutes: i32,
         limit: usize,
         offset: usize,
+        filter: RequestSecurityFilter,
     ) -> Result<UsageRequestsPage, UsageError> {
         let _guard = self.write_lock.lock().await;
         let since = range_start_ms(range, now_ms, tz_offset_minutes);
@@ -303,10 +304,10 @@ impl UsageStore {
                 .read()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             let records = &cache.as_ref().expect("cache refreshed").records;
-            return Ok(page_from_records(records, since, limit, offset));
+            return Ok(page_from_records(records, since, filter, limit, offset));
         }
         let records = self.read_records_from_disk().await?;
-        Ok(page_from_records(&records, since, limit, offset))
+        Ok(page_from_records(&records, since, filter, limit, offset))
     }
 
     /// Returns true when a valid in-memory cache is available, reloading it
@@ -396,14 +397,14 @@ impl UsageStore {
 fn page_from_records(
     records: &[UsageRecord],
     since_ms: Option<i64>,
+    filter: RequestSecurityFilter,
     limit: usize,
     offset: usize,
 ) -> UsageRequestsPage {
     let matching = || {
-        records
-            .iter()
-            .rev()
-            .filter(move |record| since_ms.is_none_or(|from| record.timestamp_ms >= from))
+        records.iter().rev().filter(move |record| {
+            since_ms.is_none_or(|from| record.timestamp_ms >= from) && filter.matches(record)
+        })
     };
     let total = matching().count() as u64;
     let items = matching().skip(offset).take(limit).cloned().collect();
@@ -413,6 +414,7 @@ fn page_from_records(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::record::SecurityRecord;
 
     fn rec(ts: i64, provider: &str, tokens: u64) -> UsageRecord {
         UsageRecord {
@@ -507,7 +509,17 @@ mod tests {
             store.append(&rec(ts, "p1", 10)).await.unwrap();
         }
         let now = 400;
-        let first = store.requests(UsageRange::All, now, 0, 2, 0).await.unwrap();
+        let first = store
+            .requests(
+                UsageRange::All,
+                now,
+                0,
+                2,
+                0,
+                RequestSecurityFilter::All,
+            )
+            .await
+            .unwrap();
         assert_eq!(first.total, 3);
         assert_eq!(
             first
@@ -517,7 +529,17 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![300, 200]
         );
-        let second = store.requests(UsageRange::All, now, 0, 2, 2).await.unwrap();
+        let second = store
+            .requests(
+                UsageRange::All,
+                now,
+                0,
+                2,
+                2,
+                RequestSecurityFilter::All,
+            )
+            .await
+            .unwrap();
         assert_eq!(second.total, 3);
         assert_eq!(
             second
@@ -574,10 +596,110 @@ mod tests {
         assert_eq!(summary.total_requests, 2);
         assert_eq!(summary.total_tokens, 52);
         let page = store
-            .requests(UsageRange::All, 400, 0, 10, 0)
+            .requests(
+                UsageRange::All,
+                400,
+                0,
+                10,
+                0,
+                RequestSecurityFilter::All,
+            )
             .await
             .unwrap();
         assert_eq!(page.total, 2);
         assert_eq!(page.items[0].timestamp_ms, 300);
+    }
+
+    #[tokio::test]
+    async fn summarizes_and_filters_security_hits() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = UsageStore::new(dir.path().join("usage.jsonl"));
+        let mut masked = rec(100, "p1", 10);
+        masked.security = Some(SecurityRecord {
+            masked: 2,
+            warned: 1,
+            blocked: 0,
+            hits: Vec::new(),
+        });
+        let mut blocked = rec(200, "p1", 20);
+        blocked.security = Some(SecurityRecord {
+            masked: 1,
+            warned: 0,
+            blocked: 1,
+            hits: Vec::new(),
+        });
+        let mut warned = rec(300, "p1", 30);
+        warned.security = Some(SecurityRecord {
+            masked: 0,
+            warned: 2,
+            blocked: 0,
+            hits: Vec::new(),
+        });
+        store.append(&masked).await.unwrap();
+        store.append(&blocked).await.unwrap();
+        store.append(&warned).await.unwrap();
+        store.append(&rec(400, "p1", 40)).await.unwrap();
+
+        let summary = store.summary_since(None).await.unwrap();
+        assert_eq!(summary.security_masked, 3);
+        assert_eq!(summary.security_warned, 3);
+        assert_eq!(summary.security_blocked, 1);
+
+        let hit = store
+            .requests(
+                UsageRange::All,
+                500,
+                0,
+                10,
+                0,
+                RequestSecurityFilter::Hit,
+            )
+            .await
+            .unwrap();
+        assert_eq!(hit.total, 3);
+        assert_eq!(
+            hit.items
+                .iter()
+                .map(|item| item.timestamp_ms)
+                .collect::<Vec<_>>(),
+            vec![300, 200, 100]
+        );
+        let masked_only = store
+            .requests(
+                UsageRange::All,
+                500,
+                0,
+                10,
+                0,
+                RequestSecurityFilter::Masked,
+            )
+            .await
+            .unwrap();
+        assert_eq!(masked_only.total, 2);
+        let warned_only = store
+            .requests(
+                UsageRange::All,
+                500,
+                0,
+                10,
+                0,
+                RequestSecurityFilter::Warned,
+            )
+            .await
+            .unwrap();
+        assert_eq!(warned_only.total, 2);
+        let blocked_only = store
+            .requests(
+                UsageRange::All,
+                500,
+                0,
+                10,
+                0,
+                RequestSecurityFilter::Blocked,
+            )
+            .await
+            .unwrap();
+        assert_eq!(blocked_only.total, 1);
+        assert_eq!(blocked_only.items[0].timestamp_ms, 200);
     }
 }

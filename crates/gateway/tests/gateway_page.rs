@@ -237,7 +237,8 @@ async fn usage_query_returns_timeline_and_53_week_heatmap() {
             "cacheWriteTokens": 10,
             "agent": "Claude Code",
             "account": "user@example.com",
-            "firstTokenMs": 120
+            "firstTokenMs": 120,
+            "security": { "masked": 2, "warned": 1, "blocked": 0 }
         }),
         serde_json::json!({
             "timestampMs": now_ms - 500,
@@ -278,6 +279,9 @@ async fn usage_query_returns_timeline_and_53_week_heatmap() {
         assert_eq!(usage["successRequests"], 1);
         assert_eq!(usage["successDurationMs"], 420);
         assert_eq!(usage["avgDurationMs"], 420);
+        assert_eq!(usage["securityMasked"], 2);
+        assert_eq!(usage["securityWarned"], 1);
+        assert_eq!(usage["securityBlocked"], 0);
         assert_eq!(
             usage["timeline"].as_array().unwrap().len(),
             expected_buckets
@@ -315,6 +319,31 @@ async fn usage_query_returns_timeline_and_53_week_heatmap() {
     assert_eq!(second_items[0]["agent"], "Claude Code");
     assert_eq!(second_items[0]["account"], "user@example.com");
     assert_eq!(second_items[0]["firstTokenMs"], 120);
+
+    let (status, masked_page) = send(
+        &state,
+        Request::get(
+            "/api/usage/requests?range=24h&tzOffsetMinutes=480&limit=50&offset=0&security=masked",
+        )
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(masked_page["total"], 1);
+    assert_eq!(masked_page["items"][0]["timestampMs"], now_ms - 1_000);
+
+    let (status, blocked_page) = send(
+        &state,
+        Request::get(
+            "/api/usage/requests?range=24h&tzOffsetMinutes=480&limit=50&offset=0&security=blocked",
+        )
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(blocked_page["total"], 0);
 }
 
 #[tokio::test]

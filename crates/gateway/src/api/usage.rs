@@ -38,6 +38,7 @@ pub(super) struct UsageRequestsQuery {
     tz_offset_minutes: Option<i32>,
     limit: Option<usize>,
     offset: Option<usize>,
+    security: Option<String>,
 }
 
 pub(super) async fn list_usage_requests(
@@ -48,10 +49,18 @@ pub(super) async fn list_usage_requests(
     let tz_offset_minutes = query.tz_offset_minutes.unwrap_or(0);
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let offset = query.offset.unwrap_or(0);
+    let filter = agentx_usage::RequestSecurityFilter::parse(query.security.as_deref());
     let page = state
         .inner
         .usage_store
-        .requests(range, now_ms(), tz_offset_minutes, limit, offset)
+        .requests(
+            range,
+            now_ms(),
+            tz_offset_minutes,
+            limit,
+            offset,
+            filter,
+        )
         .await
         .map_err(|e| ApiError::internal(format!("读取请求记录失败：{e}")))?;
     serde_json::to_value(page)

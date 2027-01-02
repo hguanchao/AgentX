@@ -203,6 +203,13 @@ pub struct UsageSummary {
     pub avg_duration_ms: u64,
     /// Sum of durations over successful (2xx) requests.
     pub success_duration_ms: u64,
+    /// 当前时间范围内脱敏、提醒、拦截的命中次数合计。
+    #[serde(default)]
+    pub security_masked: u64,
+    #[serde(default)]
+    pub security_warned: u64,
+    #[serde(default)]
+    pub security_blocked: u64,
     pub by_provider: Vec<ProviderUsage>,
     /// Trend buckets for the selected range (local-time aligned).
     #[serde(default)]
@@ -219,6 +226,45 @@ pub struct UsageRequestsPage {
     /// 当前时间范围内的记录总数。
     pub total: u64,
     pub items: Vec<UsageRecord>,
+}
+
+/// 请求列表的安全防护筛选条件。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RequestSecurityFilter {
+    #[default]
+    All,
+    Hit,
+    Masked,
+    Warned,
+    Blocked,
+}
+
+impl RequestSecurityFilter {
+    pub fn parse(value: Option<&str>) -> Self {
+        match value.unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+            "hit" => Self::Hit,
+            "masked" => Self::Masked,
+            "warned" => Self::Warned,
+            "blocked" => Self::Blocked,
+            _ => Self::All,
+        }
+    }
+
+    pub(crate) fn matches(self, record: &UsageRecord) -> bool {
+        if self == Self::All {
+            return true;
+        }
+        let Some(security) = &record.security else {
+            return false;
+        };
+        match self {
+            Self::All => true,
+            Self::Hit => security.masked > 0 || security.warned > 0 || security.blocked > 0,
+            Self::Masked => security.masked > 0,
+            Self::Warned => security.warned > 0,
+            Self::Blocked => security.blocked > 0,
+        }
+    }
 }
 
 /// 指定时间范围在本地时区下的起始时间戳（毫秒，Unix 时间轴）。
@@ -247,6 +293,11 @@ fn summarize_refs(records: &[&UsageRecord]) -> UsageSummary {
         summary.total_tokens += r.total_tokens;
         summary.cache_read_tokens += r.cache_read_tokens;
         summary.cache_write_tokens += r.cache_write_tokens;
+        if let Some(security) = &r.security {
+            summary.security_masked += u64::from(security.masked);
+            summary.security_warned += u64::from(security.warned);
+            summary.security_blocked += u64::from(security.blocked);
+        }
 
         let entry = by_provider
             .entry(r.provider_id.clone())

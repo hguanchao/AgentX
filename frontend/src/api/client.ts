@@ -168,10 +168,15 @@ export interface UsageSummary {
   cacheWriteTokens: number
   avgDurationMs: number
   successDurationMs: number
+  securityMasked: number
+  securityWarned: number
+  securityBlocked: number
   byProvider: ProviderUsageItem[]
   timeline: UsageTimelinePoint[]
   heatmap: UsageHeatmapDay[]
 }
+
+export type UsageRequestSecurityFilter = 'all' | 'hit' | 'masked' | 'warned' | 'blocked'
 
 export interface UsageRequestsPage {
   total: number
@@ -571,6 +576,7 @@ export function fetchUsageRequests(
   range: UsageRange,
   limit = 50,
   offset = 0,
+  security: UsageRequestSecurityFilter = 'all',
 ): Promise<UsageRequestsPage> {
   const tzOffsetMinutes = -new Date().getTimezoneOffset()
   const params = new URLSearchParams({
@@ -579,6 +585,7 @@ export function fetchUsageRequests(
     limit: String(limit),
     offset: String(offset),
   })
+  if (security !== 'all') params.set('security', security)
   return apiFetch<UsageRequestsPage>(`/api/usage/requests?${params.toString()}`)
 }
 
