@@ -1,4 +1,4 @@
-//! 网关运行特性端到端测试：供应商回退、路由追踪、临时下架、配置方案与 Agent 可见模型。
+//! 网关运行特性端到端测试：供应商回退、路由追踪、配置方案与 Agent 可见模型。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -121,15 +121,6 @@ async fn call(state: &AppState, mut req: Request<Body>) -> (StatusCode, Vec<u8>)
     (status, bytes.to_vec())
 }
 
-fn model_ids(body: &[u8]) -> Vec<String> {
-    serde_json::from_slice::<Value>(body).unwrap()["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|item| item["id"].as_str().map(str::to_string))
-        .collect()
-}
-
 #[tokio::test]
 async fn provider_fallback_trace_records_attempts() {
     let hits_a = Arc::new(AtomicUsize::new(0));
@@ -189,139 +180,6 @@ async fn provider_fallback_trace_records_attempts() {
     assert_eq!(attempts[1]["ok"], true);
     assert_eq!(attempts[1]["status"], 200);
     assert_eq!(attempts[1]["model"], "shared");
-}
-
-fn model_missing_upstream() -> Router {
-    Router::new().route(
-        "/v1/chat/completions",
-        post(|| async {
-            (
-                StatusCode::NOT_FOUND,
-                axum::Json(json!({
-                    "error": {
-                        "code": "model_not_found",
-                        "message": "The model `m1` does not exist"
-                    }
-                })),
-            )
-        }),
-    )
-}
-
-#[tokio::test]
-async fn deprecated_model_is_delisted_and_falls_back_to_next_provider() {
-    let dir = tempfile::tempdir().unwrap();
-    let a_url = spawn_upstream(model_missing_upstream()).await;
-    let b_hits = Arc::new(AtomicUsize::new(0));
-    let b_seen = Arc::new(tokio::sync::Mutex::new(Vec::new()));
-    let b_url = spawn_upstream(ok_upstream(b_hits.clone(), b_seen.clone())).await;
-    let cfg = AppConfig {
-        providers: vec![
-            provider("a", &a_url, &["m1"]),
-            provider("b", &b_url, &["m1"]),
-        ],
-        ..AppConfig::default()
-    };
-    let state = make_state(dir.path(), cfg).await;
-
-    let payload = json!({
-        "model": "m1",
-        "messages": [{ "role": "user", "content": "hi" }]
-    });
-    let chat = || {
-        Request::post("/v1/chat/completions")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(payload.to_string()))
-            .unwrap()
-    };
-
-    // 首次请求：a 返回模型不存在，临时下架后回退到 b 成功。
-    let (status, body) = call(&state, chat()).await;
-    assert_eq!(status, StatusCode::OK, "body: {}", String::from_utf8_lossy(&body));
-    assert_eq!(b_hits.load(Ordering::SeqCst), 1);
-
-    let (_, body) = call(
-        &state,
-        Request::get("/api/route-traces").body(Body::empty()).unwrap(),
-    )
-    .await;
-    let traces: Value = serde_json::from_slice(&body).unwrap();
-    let attempts = traces[0]["attempts"].as_array().unwrap();
-    assert_eq!(attempts.len(), 2);
-    assert_eq!(attempts[0]["providerId"], "a");
-    assert_eq!(attempts[0]["status"], 404);
-    assert_eq!(attempts[1]["providerId"], "b");
-    assert_eq!(attempts[1]["ok"], true);
-
-    // 已记录临时下架。
-    let (status, body) = call(
-        &state,
-        Request::get("/api/delisted-models").body(Body::empty()).unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let delisted: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(delisted.as_array().unwrap().len(), 1);
-    assert_eq!(delisted[0]["providerId"], "a");
-    assert_eq!(delisted[0]["upstreamModel"], "m1");
-    assert_eq!(delisted[0]["status"], 404);
-
-    // 模型目录隐藏下架模型，保留其他供应商的同名模型。
-    let (_, body) = call(&state, Request::get("/v1/models").body(Body::empty()).unwrap()).await;
-    let ids = model_ids(&body);
-    assert!(!ids.iter().any(|id| id == "a/m1"));
-    assert!(ids.iter().any(|id| id == "b/m1"));
-
-    // 直接请求已下架模型给出明确提示。
-    let direct = json!({
-        "model": "a/m1",
-        "messages": [{ "role": "user", "content": "hi" }]
-    });
-    let (status, body) = call(
-        &state,
-        Request::post("/v1/chat/completions")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(direct.to_string()))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert!(String::from_utf8_lossy(&body).contains("临时下架"));
-
-    // 再次请求同名模型时直接走 b，不再尝试已下架的 a。
-    let (status, _) = call(&state, chat()).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(b_hits.load(Ordering::SeqCst), 2);
-    let (_, body) = call(
-        &state,
-        Request::get("/api/route-traces").body(Body::empty()).unwrap(),
-    )
-    .await;
-    let traces: Value = serde_json::from_slice(&body).unwrap();
-    let attempts = traces[0]["attempts"].as_array().unwrap();
-    assert_eq!(attempts.len(), 1);
-    assert_eq!(attempts[0]["providerId"], "b");
-
-    // 手动恢复后模型回到目录。
-    let restore = json!({ "providerId": "a", "upstreamModel": "m1" });
-    let (status, _) = call(
-        &state,
-        Request::post("/api/delisted-models/restore")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(restore.to_string()))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let (_, body) = call(&state, Request::get("/v1/models").body(Body::empty()).unwrap()).await;
-    assert!(model_ids(&body).iter().any(|id| id == "a/m1"));
-    let (_, body) = call(
-        &state,
-        Request::get("/api/delisted-models").body(Body::empty()).unwrap(),
-    )
-    .await;
-    let delisted: Value = serde_json::from_slice(&body).unwrap();
-    assert!(delisted.as_array().unwrap().is_empty());
 }
 
 async fn make_state_with_agent_home(dir: &std::path::Path, cfg: AppConfig) -> AppState {

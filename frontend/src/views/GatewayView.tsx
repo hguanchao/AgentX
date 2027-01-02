@@ -5,10 +5,8 @@ import {
   RefreshCw,
   TriangleAlert,
 } from 'lucide-react'
-import { updateSettings, type PublicProvider, type SettingsPayload } from '@/api/client'
-import { DelistedModelsCard } from '@/components/DelistedModelsCard'
+import { updateSettings, type SettingsPayload } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { GatewayKeysCard } from '@/components/GatewayKeysCard'
 import { Button, Input, Tabs, useToast } from '@/ui'
 import type { Protocol } from '@/types'
 import { gatewayRootUrl } from '@/utils/address'
@@ -193,11 +191,10 @@ function generateGatewayApiKey(): string {
 
 interface GatewayViewProps {
   settings: SettingsPayload | null
-  providers: PublicProvider[]
   onChanged: () => Promise<void> | void
 }
 
-export function GatewayView({ settings, providers, onChanged }: GatewayViewProps) {
+export function GatewayView({ settings, onChanged }: GatewayViewProps) {
   const [flavor, setFlavor] = useState<Protocol>('openai')
   const [lang, setLang] = useState<SnippetLang>('curl')
   const [showApiKey, setShowApiKey] = useState(false)
@@ -556,9 +553,6 @@ export function GatewayView({ settings, providers, onChanged }: GatewayViewProps
           </div>
         </form>
       </section>
-
-      <GatewayKeysCard providers={providers} />
-      <DelistedModelsCard />
     </div>
   )
 }

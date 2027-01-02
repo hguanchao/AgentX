@@ -5,8 +5,6 @@ mod backup;
 mod capabilities;
 mod agent_profiles;
 mod fingerprint;
-mod gateway_keys;
-mod model_status;
 mod providers;
 mod route_traces;
 mod security_api;
@@ -73,19 +71,6 @@ pub fn router(state: AppState) -> Router {
             get(providers::get_provider_favicon),
         )
         .route(
-            "/api/gateway-keys",
-            get(gateway_keys::list_gateway_keys).post(gateway_keys::create_gateway_key),
-        )
-        .route(
-            "/api/gateway-keys/{id}",
-            axum::routing::put(gateway_keys::update_gateway_key)
-                .delete(gateway_keys::delete_gateway_key),
-        )
-        .route(
-            "/api/gateway-keys/{id}/key",
-            get(gateway_keys::get_gateway_key_secret),
-        )
-        .route(
             "/api/fingerprint/challenges",
             get(fingerprint::list_challenges),
         )
@@ -101,14 +86,6 @@ pub fn router(state: AppState) -> Router {
             axum::routing::delete(fingerprint::delete_history),
         )
         .route("/api/route-traces", get(route_traces::list_route_traces))
-        .route(
-            "/api/delisted-models",
-            get(model_status::list_delisted_models),
-        )
-        .route(
-            "/api/delisted-models/restore",
-            post(model_status::restore_delisted_model),
-        )
         .route(
             "/api/agent-profiles",
             get(agent_profiles::list_profiles).post(agent_profiles::create_profile),
@@ -246,8 +223,6 @@ pub fn router(state: AppState) -> Router {
 /// Internal header populated by the auth middleware so usage records can
 /// attribute requests made with a per-agent derived gateway key.
 const CALLER_AGENT_HEADER: &str = "x-agentx-agent";
-/// Internal header holding the matched named gateway key ID for model-scope checks.
-const CALLER_KEY_HEADER: &str = "x-agentx-key-id";
 
 /// Requires the configured gateway API key on inference endpoints.
 async fn require_gateway_key(
@@ -258,13 +233,10 @@ async fn require_gateway_key(
     if request.method() == Method::OPTIONS {
         return next.run(request).await;
     }
-    // Never trust a client-supplied attribution or key-scope header.
+    // Never trust a client-supplied attribution header.
     request
         .headers_mut()
         .remove(HeaderName::from_static(CALLER_AGENT_HEADER));
-    request
-        .headers_mut()
-        .remove(HeaderName::from_static(CALLER_KEY_HEADER));
 
     let cfg = state.config_snapshot().await;
     let expected = cfg
@@ -279,36 +251,12 @@ async fn require_gateway_key(
 
     let presented = gateway_key_from_request(request.headers(), request.uri().query()).unwrap_or_default();
     let base_matches = keys_equal(&presented, expected);
-    let mut caller_agent: Option<String> = None;
-    let mut named_key: Option<agentx_config::GatewayKeyConfig> = None;
-    if base_matches {
+    let caller_agent = if base_matches {
         // 主 API Key 保持原有不受限行为。
+        None
     } else if let Some(agent) = agentx_agents::agent_for_api_key(expected, &presented) {
         // 内置 Agent 接入使用的派生密钥，仍按 Agent 归因且不限制模型。
-        caller_agent = Some(agent.name().to_string());
-    } else if let Some(key) = cfg
-        .gateway
-        .keys
-        .iter()
-        .find(|key| keys_equal(key.key.trim(), &presented))
-    {
-        let inbound = protocol_for_path(request.uri().path());
-        if !key.enabled {
-            return crate::upstream::proxy_error_response(
-                inbound,
-                StatusCode::UNAUTHORIZED,
-                "网关 API Key 已停用",
-            );
-        }
-        if key.is_expired(crate::now_ms()) {
-            return crate::upstream::proxy_error_response(
-                inbound,
-                StatusCode::UNAUTHORIZED,
-                "网关 API Key 已过期",
-            );
-        }
-        caller_agent = Some(key.name.clone());
-        named_key = Some(key.clone());
+        Some(agent.name().to_string())
     } else {
         let inbound = protocol_for_path(request.uri().path());
         return crate::upstream::proxy_error_response(
@@ -316,30 +264,13 @@ async fn require_gateway_key(
             StatusCode::UNAUTHORIZED,
             "invalid or missing gateway API key",
         );
-    }
+    };
 
     if let Some(agent) = caller_agent.as_deref() {
         if let Some(value) = encode_agent_header(agent) {
             request
                 .headers_mut()
                 .insert(HeaderName::from_static(CALLER_AGENT_HEADER), value);
-        }
-    }
-    if let Some(key) = named_key {
-        if let Ok(value) = HeaderValue::from_str(&key.id) {
-            request
-                .headers_mut()
-                .insert(HeaderName::from_static(CALLER_KEY_HEADER), value);
-        }
-        if !key.allowed_models.is_empty() {
-            if let Err(message) = enforce_named_key_scope(&mut request, &key).await {
-                let inbound = protocol_for_path(request.uri().path());
-                return crate::upstream::proxy_error_response(
-                    inbound,
-                    StatusCode::FORBIDDEN,
-                    &message,
-                );
-            }
         }
     }
     next.run(request).await
@@ -357,62 +288,6 @@ fn encode_agent_header(name: &str) -> Option<HeaderValue> {
         let _ = write!(&mut encoded, "{byte:02x}");
     }
     HeaderValue::from_str(&encoded).ok()
-}
-
-/// 校验命名密钥的模型范围；返回拒绝原因（已包含模型名或接口说明）。
-async fn enforce_named_key_scope(
-    request: &mut Request,
-    key: &agentx_config::GatewayKeyConfig,
-) -> Result<(), String> {
-    if request.method() == Method::GET || request.method() == Method::HEAD {
-        return Ok(());
-    }
-    let path = request.uri().path().to_string();
-    if path.starts_with("/mcp/") || path == "/v1/search" || path.starts_with("/firecrawl/") {
-        return Ok(());
-    }
-    if let Some(rest) = path.strip_prefix("/v1beta/models/") {
-        let model = rest.split(':').next().unwrap_or_default().trim();
-        if !model.is_empty() && !key.allows_model(model) {
-            return Err(format!("该密钥无权使用模型「{model}」"));
-        }
-        return Ok(());
-    }
-    let is_multipart = request
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.to_ascii_lowercase().starts_with("multipart/"));
-    if is_multipart {
-        // 无法从 multipart 表单里读出模型名：仅放行包含 `*` 通配范围或未限制的密钥。
-        if key.allowed_models.iter().any(|pattern| pattern.trim() == "*") {
-            return Ok(());
-        }
-        return Err("该密钥无权调用文件上传类接口".to_string());
-    }
-    // 读取请求体以检查 `model` 字段，再用同一份字节重建请求供后续处理器消费。
-    let taken = std::mem::replace(request, Request::new(axum::body::Body::empty()));
-    let (parts, body) = taken.into_parts();
-    let bytes = axum::body::to_bytes(body, MAX_BODY_BYTES)
-        .await
-        .unwrap_or_default();
-    let model = serde_json::from_slice::<Value>(&bytes)
-        .ok()
-        .and_then(|value| {
-            value
-                .get("model")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|model| !model.is_empty())
-                .map(str::to_string)
-        });
-    *request = Request::from_parts(parts, axum::body::Body::from(bytes));
-    match model {
-        Some(model) if !key.allows_model(&model) => {
-            Err(format!("该密钥无权使用模型「{model}」"))
-        }
-        _ => Ok(()),
-    }
 }
 
 fn gateway_key_from_request(headers: &HeaderMap, query: Option<&str>) -> Option<String> {
@@ -502,25 +377,9 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
-async fn list_models(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
+async fn list_models(State(state): State<AppState>) -> Json<Value> {
     let cfg = state.config_snapshot().await;
-    let mut names = enabled_models_with_plugins(&state, &cfg).await;
-    // 命名密钥只能看到自己模型范围内的模型。
-    if let Some(key_id) = headers
-        .get(CALLER_KEY_HEADER)
-        .and_then(|value| value.to_str().ok())
-    {
-        if let Some(key) = cfg
-            .gateway
-            .keys
-            .iter()
-            .find(|key| key.id == key_id && key.enabled)
-        {
-            if !key.allowed_models.is_empty() {
-                names.retain(|name| key.allows_model(name));
-            }
-        }
-    }
+    let names = enabled_models_with_plugins(&state, &cfg).await;
     let data: Vec<Value> = names
         .into_iter()
         .map(|id| json!({ "id": id, "object": "model", "created": 0, "owned_by": "agentx" }))
@@ -535,27 +394,25 @@ async fn enabled_agent_models_with_plugins(
     cfg: &agentx_config::AppConfig,
 ) -> Vec<AgentModel> {
     let plugin_providers = crate::plugin_bridge::virtual_providers_with_config(state, cfg).await;
-    let delisted = state.active_delisted_models();
-    enabled_agent_models_with_plugin_providers(cfg, &plugin_providers, &delisted)
+    enabled_agent_models_with_plugin_providers(cfg, &plugin_providers)
 }
 
 fn enabled_agent_models_with_plugin_providers(
     cfg: &agentx_config::AppConfig,
     plugin_providers: &[agentx_config::ProviderConfig],
-    delisted: &[crate::model_status::DelistedModel],
 ) -> Vec<AgentModel> {
     let mut out: Vec<AgentModel> = Vec::new();
     for provider in cfg.providers.iter().filter(|provider| provider.enabled) {
         for model in &provider.models {
-            push_provider_model(&mut out, provider, model, false, delisted);
+            push_provider_model(&mut out, provider, model, false);
         }
-        push_provider_aliases(&mut out, provider, false, delisted);
+        push_provider_aliases(&mut out, provider, false);
     }
     for provider in plugin_providers.iter().filter(|provider| provider.enabled) {
         for model in &provider.models {
-            push_provider_model(&mut out, provider, model, true, delisted);
+            push_provider_model(&mut out, provider, model, true);
         }
-        push_provider_aliases(&mut out, provider, true, delisted);
+        push_provider_aliases(&mut out, provider, true);
     }
     out
 }
@@ -564,12 +421,11 @@ fn push_provider_aliases(
     out: &mut Vec<AgentModel>,
     provider: &agentx_config::ProviderConfig,
     qualified: bool,
-    delisted: &[crate::model_status::DelistedModel],
 ) {
     let mut aliases: Vec<&String> = provider.model_map.keys().collect();
     aliases.sort();
     for alias in aliases {
-        push_provider_model(out, provider, alias, qualified, delisted);
+        push_provider_model(out, provider, alias, qualified);
     }
 }
 
@@ -590,22 +446,9 @@ fn push_provider_model(
     provider: &agentx_config::ProviderConfig,
     name: &str,
     qualified: bool,
-    delisted: &[crate::model_status::DelistedModel],
 ) {
     let name = name.trim();
     if name.is_empty() {
-        return;
-    }
-    let mapped = provider
-        .model_map
-        .get(name)
-        .map(String::as_str)
-        .unwrap_or(name);
-    // 被临时下架的模型不进入 `/v1/models` 与 Agent 模型目录。
-    if delisted
-        .iter()
-        .any(|entry| entry.provider_id == provider.id && entry.upstream_model == mapped)
-    {
         return;
     }
     let id = if qualified {
@@ -616,6 +459,11 @@ fn push_provider_model(
     if out.iter().any(|model| model.id == id) {
         return;
     }
+    let mapped = provider
+        .model_map
+        .get(name)
+        .map(String::as_str)
+        .unwrap_or(name);
     let settings = provider
         .model_settings
         .get(name)
@@ -816,7 +664,7 @@ mod tests {
                 "models": ["off/off-chat"]
             })),
         ];
-        let merged = enabled_agent_models_with_plugin_providers(&cfg, &plugins, &[]);
+        let merged = enabled_agent_models_with_plugin_providers(&cfg, &plugins);
         let ids: Vec<&str> = merged.iter().map(|model| model.id.as_str()).collect();
         assert_eq!(
             ids,
