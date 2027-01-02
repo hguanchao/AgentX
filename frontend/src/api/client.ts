@@ -848,3 +848,47 @@ export function updateCapabilities(
   })
 }
 
+export type RouteGroupStrategy = 'order' | 'roundRobin'
+
+export interface RouteGroup {
+  id: string
+  name: string
+  enabled: boolean
+  strategy: RouteGroupStrategy
+  candidates: string[]
+  /** 客户端调用时使用的虚拟模型 ID：`group/<id>`。 */
+  modelId: string
+}
+
+export interface RouteGroupInput {
+  id?: string
+  name: string
+  enabled?: boolean
+  strategy: RouteGroupStrategy
+  candidates: string[]
+}
+
+export function fetchRouteGroups(): Promise<RouteGroup[]> {
+  return apiFetch<RouteGroup[]>('/api/route-groups')
+}
+
+export function createRouteGroup(input: RouteGroupInput): Promise<RouteGroup> {
+  return apiFetch<RouteGroup>('/api/route-groups', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function updateRouteGroup(id: string, input: RouteGroupInput): Promise<RouteGroup> {
+  return apiFetch<RouteGroup>(`/api/route-groups/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteRouteGroup(id: string): Promise<void> {
+  return apiFetch<void>(`/api/route-groups/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+

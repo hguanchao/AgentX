@@ -1,4 +1,11 @@
-export type ViewId = 'providers' | 'agents' | 'gateway' | 'sessions' | 'usage' | 'settings'
+export type ViewId =
+  | 'providers'
+  | 'routes'
+  | 'agents'
+  | 'gateway'
+  | 'sessions'
+  | 'usage'
+  | 'settings'
 
 export type Protocol = 'openai' | 'responses' | 'anthropic' | 'gemini'
 

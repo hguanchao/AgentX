@@ -1,0 +1,154 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label,
+.pickerLabel {
+  color: var(--ax-text-color-regular);
+  font-size: var(--ax-font-size-small);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
+  line-height: 1.55;
+}
+
+.hint code {
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  margin: 0;
+  padding: 14px 12px;
+  border: 1px dashed var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-fill-color-lighter);
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
+  text-align: center;
+}
+
+.candidates {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  list-style: none;
+}
+
+.candidateRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--ax-component-size-small);
+  padding: 5px 8px 5px 10px;
+  background: var(--ax-fill-color-extra-light);
+}
+
+.candidateRow + .candidateRow {
+  border-top: 1px solid var(--ax-border-color-extra-light);
+}
+
+.candidateIndex {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-fill-color);
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
+}
+
+.candidateName {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.candidateName strong {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.candidateName code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ax-text-color-secondary);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
+  text-overflow: ellipsis;
+}
+
+.candidateActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-base);
+  background: var(--ax-fill-color-light);
+}
+
+.pickerField {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pickerLabel {
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
+}

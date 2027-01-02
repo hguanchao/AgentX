@@ -27,6 +27,7 @@ import { applyReduceMotion } from '@/utils/motion'
 import { AgentsView } from '@/views/AgentsView'
 import { GatewayView } from '@/views/GatewayView'
 import { ProvidersView } from '@/views/ProvidersView'
+import { RouteGroupsView } from '@/views/RouteGroupsView'
 import { SessionsView } from '@/views/SessionsView'
 import { SettingsView } from '@/views/SettingsView'
 import { UsageView } from '@/views/UsageView'
@@ -391,6 +392,10 @@ export default function App() {
               onHasProvidersChange={setProvidersViewHasAny}
               onPluginProviderCountChange={setPluginProviderCount}
             />
+          )}
+
+          {activeView === 'routes' && (
+            <RouteGroupsView providers={providers} onChanged={refreshAll} />
           )}
 
           {activeView === 'agents' && (

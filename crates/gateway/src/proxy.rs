@@ -1,12 +1,12 @@
 use std::time::{Duration, Instant};
 
-use agentx_config::AuthMode;
+use agentx_config::{AuthMode, RouteGroupStrategy};
 use agentx_core::codec::{
     apply_extra_body, decode_request, decode_response, encode_request, encode_response,
     extract_upstream_error_message,
 };
 use agentx_core::ir::Request;
-use agentx_core::routing::{select_provider_candidates, ProviderTarget};
+use agentx_core::routing::{select_group_candidates, select_provider_candidates, ProviderTarget};
 use agentx_core::Protocol;
 use agentx_usage::SecurityRecord;
 use axum::body::{Body, Bytes};
@@ -233,14 +233,37 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         .collect();
     let request_timeout = Duration::from_secs(cfg.gateway.request_timeout_secs.max(5));
 
-    let targets = match select_provider_candidates(&endpoints, &req.model) {
-        Ok(targets) => targets,
-        Err(_) => {
+    let targets = if let Some(group) = cfg
+        .route_groups
+        .iter()
+        .find(|group| group.enabled && group.matches_model(&req.model))
+    {
+        let mut targets = select_group_candidates(&endpoints, &group.candidates);
+        if targets.is_empty() {
             return proxy_error_response(
                 inbound,
                 StatusCode::SERVICE_UNAVAILABLE,
-                "no enabled provider is configured in AgentX",
+                &format!(
+                    "路由组「{}」没有可用候选，请检查候选供应商是否已启用",
+                    group.name.trim()
+                ),
             );
+        }
+        if group.strategy == RouteGroupStrategy::RoundRobin && targets.len() > 1 {
+            let start = state.next_group_start(&group.id, targets.len());
+            targets.rotate_left(start);
+        }
+        targets
+    } else {
+        match select_provider_candidates(&endpoints, &req.model) {
+            Ok(targets) => targets,
+            Err(_) => {
+                return proxy_error_response(
+                    inbound,
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "no enabled provider is configured in AgentX",
+                );
+            }
         }
     };
     // Prefer providers with a non-resting credential; resting providers stay
@@ -507,16 +530,17 @@ async fn proxy_with_provider(
         let affinity_key = session_key
             .as_deref()
             .map(|key| affinity::map_key(&provider_cfg.id, key));
-        let preferred = affinity_key
+        let preferred_index = match affinity_key
             .as_deref()
-            .and_then(|key| state.preferred_affinity(key));
-        let start = match preferred {
-            Some(AffinityTarget::Account { id }) => accounts
-                .iter()
-                .position(|account| account.id == id)
-                .unwrap_or_else(|| state.next_account_start(&provider_cfg.id, accounts.len())),
-            _ => state.next_account_start(&provider_cfg.id, accounts.len()),
+            .and_then(|key| state.preferred_affinity(key))
+        {
+            Some(AffinityTarget::Account { id }) => {
+                accounts.iter().position(|account| account.id == id)
+            }
+            _ => None,
         };
+        let start = preferred_index
+            .unwrap_or_else(|| state.next_account_start(&provider_cfg.id, accounts.len()));
         let rest_ids: Vec<String> = accounts
             .iter()
             .map(|account| crate::resting::account_rest_id(&provider_cfg.id, &account.id))
@@ -529,11 +553,21 @@ async fn proxy_with_provider(
             .copied()
             .filter(|&index| !state.credential_is_resting(&rest_ids[index]))
             .collect();
-        let account_order = if available.is_empty() {
+        let base_order = if available.is_empty() {
             rotated
         } else {
             available
         };
+        let quotas: Vec<Option<&agentx_auth::AccountQuota>> = accounts
+            .iter()
+            .map(|account| account.quota.as_ref())
+            .collect();
+        let account_order = crate::quota_order::order_account_indices(
+            &base_order,
+            preferred_index,
+            &quotas,
+            crate::now_ms(),
+        );
         'accounts: for (pos, account_index) in account_order.iter().copied().enumerate() {
             let account = accounts[account_index];
             let rest_id = &rest_ids[account_index];

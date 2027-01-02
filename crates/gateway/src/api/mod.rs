@@ -4,6 +4,7 @@ pub(crate) mod agents;
 mod backup;
 mod capabilities;
 mod providers;
+mod route_groups;
 mod security_api;
 mod sessions;
 mod settings;
@@ -66,6 +67,15 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/providers/{id}/favicon",
             get(providers::get_provider_favicon),
+        )
+        .route(
+            "/api/route-groups",
+            get(route_groups::list_route_groups).post(route_groups::create_route_group),
+        )
+        .route(
+            "/api/route-groups/{id}",
+            axum::routing::put(route_groups::update_route_group)
+                .delete(route_groups::delete_route_group),
         )
         .route("/api/agents", get(agents::list_agents))
         .route("/api/agents/{id}/connect", post(agents::connect_agent))
@@ -364,7 +374,57 @@ fn enabled_agent_models_with_plugin_providers(
         }
         push_provider_aliases(&mut out, provider, true);
     }
+    push_route_group_models(&mut out, cfg, plugin_providers);
     out
+}
+
+/// 把启用的路由组作为 `group/<id>` 虚拟模型加入目录；元数据取自首个可解析候选。
+fn push_route_group_models(
+    out: &mut Vec<AgentModel>,
+    cfg: &agentx_config::AppConfig,
+    plugin_providers: &[agentx_config::ProviderConfig],
+) {
+    for group in cfg.route_groups.iter().filter(|group| group.enabled) {
+        let id = group.model_id();
+        if out.iter().any(|model| model.id == id) {
+            continue;
+        }
+        let mut resolved: Option<(String, Option<ModelSettings>)> = None;
+        for candidate in &group.candidates {
+            let Some((provider_id, model_name)) = candidate.trim().split_once('/') else {
+                continue;
+            };
+            let Some(provider) = cfg
+                .providers
+                .iter()
+                .chain(plugin_providers.iter())
+                .find(|provider| provider.enabled && provider.id == provider_id)
+            else {
+                continue;
+            };
+            let mapped = provider
+                .model_map
+                .get(model_name)
+                .map(String::as_str)
+                .unwrap_or(model_name);
+            let settings = provider
+                .model_settings
+                .get(model_name)
+                .or_else(|| provider.model_settings.get(mapped))
+                .or_else(|| {
+                    provider
+                        .model_settings
+                        .get(&format!("{provider_id}/{model_name}"))
+                })
+                .cloned();
+            resolved = Some((mapped.to_string(), settings));
+            break;
+        }
+        let Some((inference_id, settings)) = resolved else {
+            continue;
+        };
+        out.push(build_agent_model(id, &inference_id, settings.as_ref()));
+    }
 }
 
 fn push_provider_aliases(

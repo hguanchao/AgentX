@@ -134,6 +134,44 @@ pub fn select_provider(
     select_provider_candidates(providers, requested_model).map(|mut targets| targets.remove(0))
 }
 
+/// Resolves a routing group's ordered candidates into upstream targets.
+///
+/// Each candidate must be a qualified `providerId/modelId` (the model part may
+/// itself contain `/` or be a provider alias). Candidates whose provider is
+/// missing or disabled, or whose shape is invalid, are skipped; duplicates are
+/// ignored while keeping the first occurrence.
+pub fn select_group_candidates(
+    providers: &[ProviderEndpoint],
+    candidates: &[String],
+) -> Vec<ProviderTarget> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for raw in candidates {
+        let candidate = raw.trim();
+        let Some((provider_id, model)) = candidate.split_once('/') else {
+            continue;
+        };
+        if provider_id.is_empty() || model.is_empty() {
+            continue;
+        }
+        let Some(provider) = providers
+            .iter()
+            .find(|provider| provider.enabled && provider.id == provider_id)
+        else {
+            continue;
+        };
+        if !seen.insert((provider_id, model)) {
+            continue;
+        }
+        out.push(target_for(
+            provider,
+            candidate,
+            provider.map_model(model),
+        ));
+    }
+    out
+}
+
 fn target_for(
     provider: &ProviderEndpoint,
     requested_model: &str,
@@ -456,6 +494,51 @@ mod tests {
         let kimi = select_provider(&list, "relay/kimi-k3").unwrap();
         assert_eq!(kimi.protocol, Protocol::Gemini);
         assert_eq!(kimi.base_url, "https://relay.example/v1beta");
+    }
+
+    #[test]
+    fn group_candidates_follow_listed_order_and_skip_unavailable() {
+        let a = provider_with_urls("a", &["m1"]);
+        let mut b = provider("b", &["m2"], false);
+        b.base_url = "http://b.local/v1".into();
+        let c = provider_with_urls("c", &["vendor/m3"]);
+        let mut a_with_alias = a.clone();
+        a_with_alias
+            .model_map
+            .insert("fast".into(), "m1-upstream".into());
+        let list = vec![a_with_alias, b, c];
+
+        let candidates = vec![
+            "c/vendor/m3".to_string(),
+            "b/m2".to_string(),
+            "missing/m".to_string(),
+            "a/fast".to_string(),
+            "c/vendor/m3".to_string(),
+            "bad".to_string(),
+            "a/".to_string(),
+        ];
+        let targets = select_group_candidates(&list, &candidates);
+        let summary: Vec<(String, String)> = targets
+            .iter()
+            .map(|target| (target.provider.id.clone(), target.upstream_model.clone()))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                ("c".to_string(), "vendor/m3".to_string()),
+                ("a".to_string(), "m1-upstream".to_string()),
+            ]
+        );
+        // 路由组内候选按自身协议解析，不互相影响。
+        assert_eq!(targets[0].protocol, Protocol::OpenAi);
+        assert!(targets[0].base_url.starts_with("https://relay.example"));
+    }
+
+    #[test]
+    fn group_candidates_empty_when_nothing_usable() {
+        let disabled = provider("a", &["m"], false);
+        assert!(select_group_candidates(&[disabled], &["a/m".to_string()]).is_empty());
+        assert!(select_group_candidates(&[], &[]).is_empty());
     }
 
     #[test]

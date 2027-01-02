@@ -243,6 +243,16 @@ fn rename_provider_references(cfg: &mut AppConfig, old_id: &str, new_id: &str) {
             *id = new_id.to_string();
         }
     }
+    let prefix = format!("{old_id}/");
+    for group in &mut cfg.route_groups {
+        for candidate in &mut group.candidates {
+            if let Some(rest) = candidate.strip_prefix(&prefix) {
+                if !rest.is_empty() {
+                    *candidate = format!("{new_id}/{rest}");
+                }
+            }
+        }
+    }
 }
 
 pub(super) async fn update_provider(
@@ -666,6 +676,13 @@ mod tests {
         cfg.capabilities.vision = CapabilityTarget::Model("other/m2".into());
         cfg.capabilities.search.provider = SearchProviderChoice::Provider("old".into());
         cfg.security.skipped_providers = vec!["old".into(), "keep".into()];
+        cfg.route_groups.push(agentx_config::RouteGroupConfig {
+            id: "fast".into(),
+            name: "快速".into(),
+            enabled: true,
+            strategy: Default::default(),
+            candidates: vec!["old/m1".into(), "other/m2".into()],
+        });
 
         rename_provider_references(&mut cfg, "old", "new");
 
@@ -673,5 +690,9 @@ mod tests {
         assert_eq!(cfg.capabilities.vision, CapabilityTarget::Model("other/m2".into()));
         assert_eq!(cfg.capabilities.search.provider, SearchProviderChoice::Provider("new".into()));
         assert_eq!(cfg.security.skipped_providers, vec!["new".to_string(), "keep".to_string()]);
+        assert_eq!(
+            cfg.route_groups[0].candidates,
+            vec!["new/m1".to_string(), "other/m2".to_string()]
+        );
     }
 }
