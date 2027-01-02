@@ -294,12 +294,12 @@ async fn require_gateway_key(
                 .insert(HeaderName::from_static(CALLER_KEY_HEADER), value);
         }
         if !key.allowed_models.is_empty() {
-            if let Err(denied) = enforce_named_key_scope(&mut request, &key).await {
+            if let Err(message) = enforce_named_key_scope(&mut request, &key).await {
                 let inbound = protocol_for_path(request.uri().path());
                 return crate::upstream::proxy_error_response(
                     inbound,
                     StatusCode::FORBIDDEN,
-                    &format!("该密钥无权使用模型「{denied}」"),
+                    &message,
                 );
             }
         }
@@ -321,7 +321,7 @@ fn encode_agent_header(name: &str) -> Option<HeaderValue> {
     HeaderValue::from_str(&encoded).ok()
 }
 
-/// 校验命名密钥的模型范围；返回被拒绝的模型名。
+/// 校验命名密钥的模型范围；返回拒绝原因（已包含模型名或接口说明）。
 async fn enforce_named_key_scope(
     request: &mut Request,
     key: &agentx_config::GatewayKeyConfig,
@@ -336,7 +336,7 @@ async fn enforce_named_key_scope(
     if let Some(rest) = path.strip_prefix("/v1beta/models/") {
         let model = rest.split(':').next().unwrap_or_default().trim();
         if !model.is_empty() && !key.allows_model(model) {
-            return Err(model.to_string());
+            return Err(format!("该密钥无权使用模型「{model}」"));
         }
         return Ok(());
     }
@@ -346,7 +346,11 @@ async fn enforce_named_key_scope(
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.to_ascii_lowercase().starts_with("multipart/"));
     if is_multipart {
-        return Ok(());
+        // 无法从 multipart 表单里读出模型名：仅放行包含 `*` 通配范围或未限制的密钥。
+        if key.allowed_models.iter().any(|pattern| pattern.trim() == "*") {
+            return Ok(());
+        }
+        return Err("该密钥无权调用文件上传类接口".to_string());
     }
     // 读取请求体以检查 `model` 字段，再用同一份字节重建请求供后续处理器消费。
     let taken = std::mem::replace(request, Request::new(axum::body::Body::empty()));
@@ -366,7 +370,9 @@ async fn enforce_named_key_scope(
         });
     *request = Request::from_parts(parts, axum::body::Body::from(bytes));
     match model {
-        Some(model) if !key.allows_model(&model) => Err(model),
+        Some(model) if !key.allows_model(&model) => {
+            Err(format!("该密钥无权使用模型「{model}」"))
+        }
         _ => Ok(()),
     }
 }
