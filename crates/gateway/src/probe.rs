@@ -281,17 +281,9 @@ pub async fn test_model(
             settings.client_identity,
             None,
         );
-        let mut request = client
-            .post(&url)
-            .timeout(TEST_TIMEOUT)
-            .header(ACCEPT, "application/json")
-            .json(&body);
-        for (name, value) in headers {
-            request = request.header(name.as_str(), value.as_str());
-        }
 
         let started = Instant::now();
-        match request.send().await {
+        match probe_post(client, &url, "application/json", &headers, &body).await {
             Ok(response) => {
                 let latency_ms = started.elapsed().as_millis() as u64;
                 let status = response.status();
@@ -304,6 +296,61 @@ pub async fn test_model(
                         latency_ms,
                         error: None,
                     });
+                }
+                if non_stream_unsupported(status, &text) {
+                    let (stream_url, stream_body) =
+                        streaming_probe_request(protocol, &base, model, &settings.extra_body);
+                    let stream_started = Instant::now();
+                    match probe_post(
+                        client,
+                        &stream_url,
+                        "text/event-stream",
+                        &headers,
+                        &stream_body,
+                    )
+                    .await
+                    {
+                        Ok(stream_response) => {
+                            let stream_status = stream_response.status();
+                            let stream_latency = stream_started.elapsed().as_millis() as u64;
+                            if stream_status.is_success() {
+                                // 流式探活只确认上游接受请求并开始响应，不等待完整生成。
+                                drop(stream_response);
+                                return Ok(TestResult {
+                                    ok: true,
+                                    status: Some(stream_status.as_u16()),
+                                    model: model.to_string(),
+                                    latency_ms: stream_latency,
+                                    error: None,
+                                });
+                            }
+                            let stream_text = stream_response.text().await.unwrap_or_default();
+                            if !matches!(stream_status.as_u16(), 404 | 405) {
+                                last_failure = Some(TestResult {
+                                    ok: false,
+                                    status: Some(stream_status.as_u16()),
+                                    model: model.to_string(),
+                                    latency_ms: stream_latency,
+                                    error: Some(probe_http_error(
+                                        stream_status.as_u16(),
+                                        &stream_text,
+                                        settings.client_identity,
+                                    )),
+                                });
+                                continue;
+                            }
+                        }
+                        Err(err) => {
+                            last_failure = Some(TestResult {
+                                ok: false,
+                                status: None,
+                                model: model.to_string(),
+                                latency_ms: stream_started.elapsed().as_millis() as u64,
+                                error: Some(describe_transport_error(err)),
+                            });
+                            continue;
+                        }
+                    }
                 }
                 last_failure = Some(TestResult {
                     ok: false,
@@ -545,6 +592,55 @@ fn with_query(url: &str, key: &str, value: &str) -> String {
     format!("{url}{separator}{key}={value}")
 }
 
+async fn probe_post(
+    client: &Client,
+    url: &str,
+    accept: &str,
+    headers: &[(String, String)],
+    body: &Value,
+) -> Result<reqwest::Response, reqwest::Error> {
+    let mut request = client
+        .post(url)
+        .timeout(TEST_TIMEOUT)
+        .header(ACCEPT, accept)
+        .json(body);
+    for (name, value) in headers {
+        request = request.header(name.as_str(), value.as_str());
+    }
+    request.send().await
+}
+
+/// Some providers (WorkBuddy 对话接口等)拒绝非流式请求，探活失败后需要改用流式请求。
+fn non_stream_unsupported(status: reqwest::StatusCode, body: &str) -> bool {
+    if status != reqwest::StatusCode::BAD_REQUEST
+        && status != reqwest::StatusCode::UNPROCESSABLE_ENTITY
+    {
+        return false;
+    }
+    let lower = body.to_ascii_lowercase();
+    lower.contains("non-stream")
+        && (lower.contains("not support") || lower.contains("unsupported"))
+        || (lower.contains("stream") && lower.contains("must be true"))
+}
+
+fn streaming_probe_request(
+    protocol: Protocol,
+    base_url: &str,
+    model: &str,
+    extra_body: &HashMap<String, Value>,
+) -> (String, Value) {
+    let (url, mut body) = probe_request(protocol, base_url, model);
+    apply_extra_body(&mut body, extra_body);
+    if let Some(object) = body.as_object_mut() {
+        object.insert("stream".to_string(), Value::Bool(true));
+    }
+    let url = match protocol {
+        Protocol::Gemini => protocol.generation_url(base_url, model, true),
+        _ => url,
+    };
+    (url, body)
+}
+
 fn probe_request(protocol: Protocol, base_url: &str, model: &str) -> (String, Value) {
     match protocol {
         Protocol::OpenAi => (
@@ -711,5 +807,68 @@ mod tests {
         assert!(probe_http_error(401, body, ClientIdentity::Codex).contains("更换其他客户端"));
         let other = r#"{"error":{"message":"invalid api key"}}"#;
         assert!(!probe_http_error(401, other, ClientIdentity::Passthrough).contains("客户端标识"));
+    }
+
+    #[tokio::test]
+    async fn test_model_retries_with_streaming_when_non_stream_is_rejected() {
+        use axum::routing::post;
+        use axum::Router;
+
+        let app = Router::new().route(
+            "/v1/chat/completions",
+            post(|body: String| async move {
+                if body.contains("\"stream\":true") {
+                    (
+                        axum::http::StatusCode::OK,
+                        [("content-type", "text/event-stream")],
+                        "data: [DONE]\n\n",
+                    )
+                } else {
+                    (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        [("content-type", "application/json")],
+                        r#"{"error":{"message":"Non-stream chat request is currently not supported"}}"#,
+                    )
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let client = Client::new();
+        let settings = ProbeSettings {
+            api_key: "test".into(),
+            api_keys: vec!["test".into()],
+            ..Default::default()
+        };
+        let result = test_model(
+            &client,
+            Protocol::OpenAi,
+            &format!("http://{addr}/v1"),
+            &settings,
+            "demo-model",
+        )
+        .await
+        .unwrap();
+        assert!(result.ok, "streaming fallback should succeed: {result:?}");
+        assert_eq!(result.status, Some(200));
+    }
+
+    #[test]
+    fn detects_only_specific_non_stream_rejections() {
+        assert!(non_stream_unsupported(
+            reqwest::StatusCode::BAD_REQUEST,
+            r#"{"error":{"message":"Non-stream chat request is currently not supported"}}"#
+        ));
+        assert!(!non_stream_unsupported(
+            reqwest::StatusCode::BAD_REQUEST,
+            r#"{"error":{"message":"invalid api key"}}"#
+        ));
+        assert!(!non_stream_unsupported(
+            reqwest::StatusCode::UNAUTHORIZED,
+            "Non-stream chat request is currently not supported"
+        ));
     }
 }
