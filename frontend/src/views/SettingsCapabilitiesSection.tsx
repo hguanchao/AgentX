@@ -316,8 +316,11 @@ export function SettingsCapabilitiesSection({ gatewayUrl }: Props) {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current)
         saveTimerRef.current = null
+        // Flush a pending debounced edit instead of dropping it on navigation.
+        void saveNow()
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
 

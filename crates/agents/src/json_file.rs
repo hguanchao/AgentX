@@ -69,6 +69,24 @@ pub(crate) fn set_str(
     Ok(())
 }
 
+pub(crate) fn remove_str(object: &mut JsonObject, path: &[&str]) {
+    let Some((last, parents)) = path.split_last() else {
+        return;
+    };
+    if parents.is_empty() {
+        object.remove(*last);
+        return;
+    }
+    let mut current = object;
+    for key in parents {
+        let Some(next) = current.get_mut(*key).and_then(Value::as_object_mut) else {
+            return;
+        };
+        current = next;
+    }
+    current.remove(*last);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,5 +107,10 @@ mod tests {
         set_str(&mut object, &["model"], "m".into()).unwrap();
         assert_eq!(get_str(&object, &["model"]).as_deref(), Some("m"));
         assert!(set_str(&mut object, &["model", "name"], "x".into()).is_err());
+
+        remove_str(&mut object, &["security", "auth", "selectedType"]);
+        assert_eq!(get_str(&object, &["security", "auth", "selectedType"]), None);
+        remove_str(&mut object, &["model"]);
+        assert_eq!(get_str(&object, &["model"]), None);
     }
 }

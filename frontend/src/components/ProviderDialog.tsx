@@ -530,10 +530,8 @@ export function ProviderDialog({
   const openModelSettings = useCallback(
     (modelId: string) => {
       setContextMenu(null)
-      setModelConfigs((prev) => {
-        if (prev[modelId]) return prev
-        return { ...prev, [modelId]: defaultModelSettingsDraft(modelId) }
-      })
+      // Do not materialize a default draft here: opening and closing without
+      // edits must leave modelConfigs untouched so the dialog stays clean.
       const initialDraft = modelConfigs[modelId] ?? defaultModelSettingsDraft(modelId)
       modelSettingsSnapshotRef.current = modelSettingsSnapshot(modelId, initialDraft, mappings)
       setModelSettingsId(modelId)
@@ -1177,7 +1175,11 @@ export function ProviderDialog({
     if (
       !modelSettingsId ||
       modelSettingsSnapshotRef.current ===
-        modelSettingsSnapshot(modelSettingsId, modelConfigs[modelSettingsId], mappings)
+        modelSettingsSnapshot(
+          modelSettingsId,
+          modelConfigs[modelSettingsId] ?? defaultModelSettingsDraft(modelSettingsId),
+          mappings,
+        )
     ) {
       closeModelSettings()
       return

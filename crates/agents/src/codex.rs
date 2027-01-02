@@ -273,18 +273,19 @@ pub(crate) fn apply(
     let content = read_optional(&path)?;
     let mut doc = parse_document(content.as_deref())?;
     let active_profile = top_str(&doc, "profile");
-    let selected_levels: Option<Vec<&'static str>> = models
+    let levels: Vec<&'static str> = models
         .iter()
         .find(|item| item.id.trim() == model.trim())
-        .map(effort_names);
+        .map(effort_names)
+        .unwrap_or_default();
     let root = doc.as_table_mut();
 
     root["model_provider"] = value(PROVIDER_ID);
     root["model"] = value(model);
     root["model_catalog_json"] = value(catalog_ref(ctx));
-    if let Some(levels) = selected_levels.as_deref() {
-        reconcile_effort(root, levels);
-    }
+    // Even when the selected model is not in the catalog or has no reasoning
+    // levels, clear or reset any stale model_reasoning_effort.
+    reconcile_effort(root, &levels);
 
     if !root.contains_key("model_providers") {
         root.insert("model_providers", Item::Table(Table::new()));
@@ -320,9 +321,7 @@ pub(crate) fn apply(
         {
             profile["model_provider"] = value(PROVIDER_ID);
             profile["model"] = value(model);
-            if let Some(levels) = selected_levels.as_deref() {
-                reconcile_effort(profile, levels);
-            }
+            reconcile_effort(profile, &levels);
         }
     }
 

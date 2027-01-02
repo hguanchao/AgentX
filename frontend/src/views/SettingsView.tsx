@@ -269,15 +269,17 @@ export function SettingsView({
     patch: UpdatePreferencesInput,
     successMessage: string,
     errorPrefix: string,
-  ) => {
-    if (!preferences || savingKey !== null) return
+  ): Promise<boolean> => {
+    if (!preferences || savingKey !== null) return false
     setSavingKey(key)
     try {
       const next = await updatePreferences(patch)
       onPreferencesChange(next)
       showToast('success', successMessage)
+      return true
     } catch (err) {
       showToast('error', `${errorPrefix}失败：${errorText(err)}`)
+      return false
     } finally {
       setSavingKey(null)
     }
@@ -357,6 +359,8 @@ export function SettingsView({
   }
 
   const changeProxyMode = (value: ProxyMode) => {
+    const previous = prefs.proxyMode
+    if (value === previous) return
     setProxyModeDraft(value)
     if (value === 'manual') {
       const proxyUrl = proxyUrlDraft.trim()
@@ -366,7 +370,9 @@ export function SettingsView({
           { proxyMode: 'manual' },
           '手动代理已保存，重启后生效',
           '出站代理保存',
-        )
+        ).then((saved) => {
+          if (!saved) setProxyModeDraft(previous)
+        })
       }
       return
     }
@@ -377,7 +383,9 @@ export function SettingsView({
         ? '出站网络已设为跟随系统，重启后生效'
         : '出站网络已设为不使用，重启后生效',
       '出站网络设置',
-    )
+    ).then((saved) => {
+      if (!saved) setProxyModeDraft(previous)
+    })
   }
 
   const handleProxyBlur = () => {

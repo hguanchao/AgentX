@@ -77,16 +77,21 @@ pub(crate) fn apply(
         json_file::set_str(&mut object, &["env", key], model.to_string())?;
     }
     json_file::set_str(&mut object, &["model"], model.to_string())?;
-    if let Some(meta) = models.iter().find(|item| item.id.trim() == model.trim()) {
-        if let Some(context) = meta.context_window.filter(|value| *value > 0) {
-            json_file::set_str(
-                &mut object,
-                &["env", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"],
-                context.to_string(),
-            )?;
-        }
-        if let Some(output) = meta.max_output.filter(|value| *value > 0) {
-            let bounded = match meta.context_window.filter(|value| *value > 0) {
+    let meta = models.iter().find(|item| item.id.trim() == model.trim());
+    match meta.and_then(|item| item.context_window).filter(|value| *value > 0) {
+        Some(context) => json_file::set_str(
+            &mut object,
+            &["env", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"],
+            context.to_string(),
+        )?,
+        None => json_file::remove_str(&mut object, &["env", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"]),
+    }
+    match meta.and_then(|item| item.max_output).filter(|value| *value > 0) {
+        Some(output) => {
+            let bounded = match meta
+                .and_then(|item| item.context_window)
+                .filter(|value| *value > 0)
+            {
                 Some(context) => output.min(context),
                 None => output,
             }
@@ -97,6 +102,7 @@ pub(crate) fn apply(
                 bounded.to_string(),
             )?;
         }
+        None => json_file::remove_str(&mut object, &["env", "CLAUDE_CODE_MAX_OUTPUT_TOKENS"]),
     }
     json_file::write_object(&path, &object)
 }

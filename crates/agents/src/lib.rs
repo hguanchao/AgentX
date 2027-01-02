@@ -691,6 +691,36 @@ mod tests {
     }
 
     #[test]
+    fn claude_clears_stale_limits_when_switching_to_model_without_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(&dir);
+        let models = vec![test_model(
+            "demo/reasoner",
+            Some(1_000_000),
+            Some(384_000),
+            &["text"],
+            &["tools", "reasoning"],
+            &["low", "medium", "high", "max"],
+        )];
+        connect_agent_with_catalog(&ctx, "claude-code", "demo/reasoner", &models).unwrap();
+        let path = ctx.claude_dir.join("settings.json");
+        let document: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(document["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "1000000");
+        assert_eq!(document["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "128000");
+
+        connect_agent_with_catalog(&ctx, "claude-code", "demo/plain", &models).unwrap();
+        let document: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(document["model"], "demo/plain");
+        assert!(document["env"].get("CLAUDE_CODE_MAX_CONTEXT_TOKENS").is_none());
+        assert!(document["env"].get("CLAUDE_CODE_MAX_OUTPUT_TOKENS").is_none());
+        let restored = disconnect_agent(&ctx, "claude-code").unwrap();
+        assert!(!restored.connected);
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn codex_connects_preserves_toml_comments_and_restores() {
         let dir = tempfile::tempdir().unwrap();
         let ctx = test_ctx(&dir);
@@ -860,6 +890,18 @@ mod tests {
             Some("medium")
         );
 
+        // A model missing from the catalog must also clear stale effort keys.
+        let switched =
+            connect_agent_with_catalog(&ctx, "codex", "demo/unknown", &models).unwrap();
+        assert_eq!(switched.model.as_deref(), Some("demo/unknown"));
+        let parsed: toml_edit::DocumentMut = fs::read_to_string(&path).unwrap().parse().unwrap();
+        assert!(parsed.get("model_reasoning_effort").is_none());
+        assert!(parsed["profiles"]["fast"]
+            .get("model_reasoning_effort")
+            .is_none());
+
+        // Re-arm a reasoning effort, then switch to a non-reasoning model.
+        connect_agent_with_catalog(&ctx, "codex", "demo/reasoner", &models).unwrap();
         let switched = connect_agent_with_catalog(&ctx, "codex", "demo/plain", &models).unwrap();
         assert_eq!(switched.model.as_deref(), Some("demo/plain"));
         let text = fs::read_to_string(&path).unwrap();

@@ -377,12 +377,19 @@ fn normalize_kind(kind: &str) -> String {
         }
     }
     let out = out.trim_matches('_').to_string();
-    if out.is_empty() {
+    let base = if out.is_empty() {
         "SECRET".to_string()
-    } else if out.len() > 24 {
-        out[..24].to_string()
+    } else if out.len() < 2 || !out.as_bytes()[0].is_ascii_uppercase() {
+        // Placeholder tokens must start with a letter and contain at least two
+        // kind characters so placeholder_re can recognize and restore them.
+        format!("K_{out}")
     } else {
         out
+    };
+    if base.len() > 24 {
+        base[..24].to_string()
+    } else {
+        base
     }
 }
 
@@ -1061,7 +1068,16 @@ impl StreamRestorer {
         let mut i = 0usize;
         while i < buffer.len() {
             let Some(pos) = buffer[i..].find("{{") else {
-                out.push_str(&buffer[i..]);
+                let tail = &buffer[i..];
+                // A chunk can end right after the first `{` of a `{{KIND_hash}}`
+                // placeholder; hold it until the next chunk reveals the pair.
+                if tail.ends_with('{') {
+                    out.push_str(&tail[..tail.len() - 1]);
+                    self.pending
+                        .insert(channel.to_string(), "{".to_string());
+                } else {
+                    out.push_str(tail);
+                }
                 break;
             };
             out.push_str(&buffer[i..i + pos]);
@@ -1223,7 +1239,12 @@ pub fn validate_security_config(config: &SecurityConfig) -> Result<(), String> {
     if config.code_max_bytes < 64 * 1024 || config.code_max_bytes > 512 * 1024 * 1024 {
         return Err("请求体积阈值需为 64KB–512MB".into());
     }
-    if config.custom_words.len() > 200 || config.custom_words.iter().any(|w| w.len() > 256) {
+    if config.custom_words.len() > 200
+        || config
+            .custom_words
+            .iter()
+            .any(|word| word.chars().count() > 256)
+    {
         return Err("自定义脱敏词最多 200 条，每条不超过 256 字".into());
     }
     if config.custom_rules.len() > 100 {
@@ -1231,7 +1252,7 @@ pub fn validate_security_config(config: &SecurityConfig) -> Result<(), String> {
     }
     for (index, rule) in config.custom_rules.iter().enumerate() {
         let kind = rule.kind.trim();
-        if kind.is_empty() || kind.len() > 24 {
+        if kind.is_empty() || kind.chars().count() > 24 {
             return Err(format!("自定义规则 {} 名称需为 1–24 个字符", index + 1));
         }
         if rule.prefix.trim().is_empty() && rule.regex.trim().is_empty() {
@@ -1418,6 +1439,39 @@ mod tests {
         assert_eq!(out, "key ");
         out.push_str(&restorer.feed("text:0", &format!("{right} done")));
         assert_eq!(out, "key sk-proj-1234567890abcdefghij done");
+    }
+
+    #[test]
+    fn stream_restorer_handles_placeholder_split_after_first_brace() {
+        let engine = Arc::new(SecurityEngine::ephemeral());
+        let placeholder = engine.placeholder_for("API_KEY", "sk-proj-1234567890abcdefghij");
+        let (first, rest) = placeholder.split_at(1);
+        let mut restorer = engine.stream_restorer();
+        let mut out = restorer.feed("text:0", &format!("key {first}"));
+        assert_eq!(out, "key ");
+        out.push_str(&restorer.feed("text:0", &format!("{rest} done")));
+        assert_eq!(out, "key sk-proj-1234567890abcdefghij done");
+    }
+
+    #[test]
+    fn custom_rule_kinds_produce_restorable_placeholder_kinds() {
+        assert_eq!(normalize_kind("123"), "K_123");
+        assert_eq!(normalize_kind("x"), "K_X");
+        let engine = SecurityEngine::ephemeral();
+        let mut config = cfg();
+        config.custom_rules = vec![agentx_config::SecurityRule {
+            kind: "123".into(),
+            prefix: "CORP-".into(),
+            regex: String::new(),
+        }];
+        let mut body = json!({"prompt": "token CORP-abcdef123456"});
+        let GuardOutcome::Allow(Some(_)) = engine.inspect_request(&config, "openai", &mut body, 64)
+        else {
+            panic!("expected custom rule mask");
+        };
+        let masked = body["prompt"].as_str().unwrap();
+        assert!(masked.contains("{{K_123_"), "{masked}");
+        assert!(engine.restore_text(masked).contains("CORP-abcdef123456"));
     }
 
     #[test]
