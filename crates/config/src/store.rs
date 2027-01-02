@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -196,6 +196,9 @@ pub struct AppConfig {
     /// 用户定义的模型路由组：把多个 `供应商ID/模型ID` 候选组合成 `group/<id>` 虚拟模型。
     #[serde(default)]
     pub route_groups: Vec<RouteGroupConfig>,
+    /// 按 Agent 限定可见模型（`agentId → 模型 ID / 前缀通配 / *`；空列表或缺省表示全部可见）。
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub agent_model_scopes: HashMap<String, Vec<String>>,
     #[serde(default)]
     pub preferences: PreferencesConfig,
     #[serde(default)]
@@ -215,6 +218,7 @@ impl Default for AppConfig {
             gateway: GatewayConfig::default(),
             providers: Vec::new(),
             route_groups: Vec::new(),
+            agent_model_scopes: HashMap::new(),
             preferences: PreferencesConfig::default(),
             security: SecurityConfig::default(),
             capabilities: CapabilitiesConfig::default(),
@@ -286,6 +290,21 @@ impl AppConfig {
             }
         }
         self.capabilities.validate().map_err(ConfigError::Invalid)?;
+        for (agent_id, patterns) in &self.agent_model_scopes {
+            if agent_id.trim().is_empty() {
+                return Err(ConfigError::Invalid(
+                    "Agent 可见模型配置缺少 Agent ID".into(),
+                ));
+            }
+            for pattern in patterns {
+                let pattern = pattern.trim();
+                if pattern.is_empty() || pattern.chars().count() > 200 {
+                    return Err(ConfigError::Invalid(format!(
+                        "Agent「{agent_id}」的可见模型范围包含无效条目"
+                    )));
+                }
+            }
+        }
         Ok(())
     }
 }

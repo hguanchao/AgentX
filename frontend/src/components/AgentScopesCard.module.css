@@ -1,0 +1,153 @@
+.card {
+  overflow: hidden;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-large);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--ax-border-color-light);
+}
+
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-base);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.countBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-fill-color);
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
+  font-weight: 400;
+}
+
+.cardSub {
+  margin-top: 3px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
+  line-height: 1.5;
+}
+
+.cardBody {
+  padding: 4px 18px 10px;
+}
+
+.placeholder {
+  margin: 0;
+  padding: 10px 0 6px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
+}
+
+.error {
+  margin: 0;
+  padding: 10px 0 6px;
+  color: var(--ax-color-danger);
+  font-size: var(--ax-font-size-extra-small);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+}
+
+.row + .row {
+  border-top: 1px solid var(--ax-border-color-light);
+}
+
+.rowMain {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.agentName {
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.scopeAll {
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
+}
+
+.scopePatterns {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pattern {
+  max-width: 260px;
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: var(--ax-border-radius-mini);
+  background: var(--ax-fill-color-light);
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
+  font-weight: 500;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
+  line-height: 1.5;
+}

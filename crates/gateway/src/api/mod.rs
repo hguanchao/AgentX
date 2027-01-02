@@ -133,6 +133,14 @@ pub fn router(state: AppState) -> Router {
             "/api/agent-profiles/{id}/apply",
             post(agent_profiles::apply_profile),
         )
+        .route(
+            "/api/agent-model-scopes",
+            get(agents::get_agent_model_scopes),
+        )
+        .route(
+            "/api/agents/{id}/scope",
+            axum::routing::put(agents::update_agent_model_scope),
+        )
         .route("/api/agents", get(agents::list_agents))
         .route("/api/agents/{id}/connect", post(agents::connect_agent))
         .route("/api/agents/{id}/model", post(agents::set_agent_model))

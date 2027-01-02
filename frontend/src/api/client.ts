@@ -1149,3 +1149,30 @@ export function applyAgentProfile(id: string): Promise<ApplyAgentProfileResponse
   )
 }
 
+export type AgentModelScopes = Record<string, string[]>
+
+export interface AgentScopeUpdateResponse {
+  agentId: string
+  models: string[]
+  switchedModel?: string
+  warning?: string
+  agent?: AgentInfo
+}
+
+export function fetchAgentModelScopes(): Promise<AgentModelScopes> {
+  return apiFetch<AgentModelScopes>('/api/agent-model-scopes')
+}
+
+export function updateAgentModelScope(
+  agentId: string,
+  models: string[],
+): Promise<AgentScopeUpdateResponse> {
+  return apiFetch<AgentScopeUpdateResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/scope`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ models }),
+    },
+  )
+}
+

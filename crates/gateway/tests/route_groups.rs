@@ -713,3 +713,147 @@ async fn agent_profiles_snapshot_drift_apply_and_delete() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn agent_model_scope_limits_catalog_and_switches_hidden_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = AppConfig {
+        providers: vec![
+            provider("a", "http://127.0.0.1:1/v1", &["m1", "m2"]),
+            provider("b", "http://127.0.0.1:1/v1", &["m3"]),
+        ],
+        ..AppConfig::default()
+    };
+    let state = make_state_with_agent_home(dir.path(), cfg).await;
+
+    let (status, body) = call(
+        &state,
+        Request::get("/api/agent-model-scopes").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), json!({}));
+
+    // 设置可见范围：a/m1 与 b 下全部模型。
+    let scope = json!({ "models": ["a/m1", "b/*"] });
+    let (status, body) = call(
+        &state,
+        Request::put("/api/agents/codex/scope")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(scope.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {}", String::from_utf8_lossy(&body));
+    let response: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(response["agentId"], "codex");
+    assert_eq!(response["models"], json!(["a/m1", "b/*"]));
+    assert!(response.get("switchedModel").is_none());
+    assert_eq!(
+        state.config_snapshot().await.agent_model_scopes["codex"],
+        vec!["a/m1".to_string(), "b/*".to_string()]
+    );
+
+    // 范围外模型不允许接入或切换。
+    let disallowed = json!({ "model": "a/m2" });
+    let (status, body) = call(
+        &state,
+        Request::post("/api/agents/codex/connect")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(disallowed.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(String::from_utf8_lossy(&body).contains("可见范围"));
+
+    // 范围内模型可正常接入。
+    let allowed = json!({ "model": "a/m1" });
+    let (status, body) = call(
+        &state,
+        Request::post("/api/agents/codex/connect")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(allowed.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {}", String::from_utf8_lossy(&body));
+    let agent: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(agent["connected"], true);
+    assert_eq!(agent["model"], "a/m1");
+
+    // 收窄范围后当前模型不可见：自动切换到首个可见模型。
+    let narrowed = json!({ "models": ["b/*"] });
+    let (status, body) = call(
+        &state,
+        Request::put("/api/agents/codex/scope")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(narrowed.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {}", String::from_utf8_lossy(&body));
+    let response: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(response["switchedModel"], "b/m3");
+    assert_eq!(response["agent"]["model"], "b/m3");
+
+    let (_, body) = call(&state, Request::get("/api/agents").body(Body::empty()).unwrap()).await;
+    let agents: Value = serde_json::from_slice(&body).unwrap();
+    let codex = agents
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|agent| agent["id"] == "codex")
+        .unwrap();
+    assert_eq!(codex["model"], "b/m3");
+
+    // 范围未匹配任何模型时保留现有配置并给出提醒。
+    let empty_match = json!({ "models": ["zzz/*"] });
+    let (status, body) = call(
+        &state,
+        Request::put("/api/agents/codex/scope")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(empty_match.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let response: Value = serde_json::from_slice(&body).unwrap();
+    assert!(response.get("switchedModel").is_none());
+    assert!(response["warning"].as_str().unwrap().contains("未匹配到任何可用模型"));
+    let (_, body) = call(&state, Request::get("/api/agents").body(Body::empty()).unwrap()).await;
+    let agents: Value = serde_json::from_slice(&body).unwrap();
+    let codex = agents
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|agent| agent["id"] == "codex")
+        .unwrap();
+    assert_eq!(codex["model"], "b/m3");
+
+    // 清空范围恢复为全部模型可见。
+    let cleared = json!({ "models": [] });
+    let (status, body) = call(
+        &state,
+        Request::put("/api/agents/codex/scope")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(cleared.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let response: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(response["models"], json!([]));
+    assert!(state.config_snapshot().await.agent_model_scopes.is_empty());
+
+    // 未知 Agent 返回 404。
+    let (status, _) = call(
+        &state,
+        Request::put("/api/agents/unknown/scope")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "models": [] }).to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

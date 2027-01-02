@@ -253,6 +253,15 @@ fn rename_provider_references(cfg: &mut AppConfig, old_id: &str, new_id: &str) {
             }
         }
     }
+    for patterns in cfg.agent_model_scopes.values_mut() {
+        for pattern in patterns {
+            if let Some(rest) = pattern.strip_prefix(&prefix) {
+                if !rest.is_empty() {
+                    *pattern = format!("{new_id}/{rest}");
+                }
+            }
+        }
+    }
 }
 
 pub(super) async fn update_provider(
@@ -683,6 +692,8 @@ mod tests {
             strategy: Default::default(),
             candidates: vec!["old/m1".into(), "other/m2".into()],
         });
+        cfg.agent_model_scopes
+            .insert("codex".into(), vec!["old/m1".into(), "old/*".into(), "other/*".into()]);
 
         rename_provider_references(&mut cfg, "old", "new");
 
@@ -693,6 +704,10 @@ mod tests {
         assert_eq!(
             cfg.route_groups[0].candidates,
             vec!["new/m1".to_string(), "other/m2".to_string()]
+        );
+        assert_eq!(
+            cfg.agent_model_scopes["codex"],
+            vec!["new/m1".to_string(), "new/*".to_string(), "other/*".to_string()]
         );
     }
 }

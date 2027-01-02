@@ -31,6 +31,7 @@ import {
   ZCodeLogo,
 } from '@/components/BrandLogos'
 import { AgentProfilesCard } from '@/components/AgentProfilesCard'
+import { AgentScopesCard } from '@/components/AgentScopesCard'
 import { Button, Select, Switch, useToast } from '@/ui'
 import { prefersReducedMotion } from '@/utils/motion'
 import { copyText } from '@/utils/clipboard'
@@ -479,6 +480,11 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
       </div>
 
       <AgentProfilesCard onChanged={() => void loadAgents(false)} />
+      <AgentScopesCard
+        agents={agents ?? []}
+        models={models}
+        onChanged={() => void loadAgents(false)}
+      />
 
       {!loading && models.length === 0 ? (
         <section className={styles.noModelBar} aria-label="缺少可用模型">
