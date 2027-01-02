@@ -367,6 +367,12 @@ export interface CreateProviderInput extends ProviderBasePayload {
 export interface UpdateProviderInput extends ProviderBasePayload {
   addApiKeys?: string[]
   removeApiKeys?: number[]
+  updateApiKeys?: ProviderKeyUpdate[]
+}
+
+export interface ProviderKeyUpdate {
+  index: number
+  key: string
 }
 
 export interface ProbeProviderInput {
@@ -424,6 +430,12 @@ export function fetchProviders(): Promise<PublicProvider[]> {
 
 export function fetchProviderBalances(): Promise<ProviderBalancesResponse> {
   return apiFetch<ProviderBalancesResponse>('/api/providers/balances', undefined, 20_000)
+}
+
+export function fetchProviderKey(id: string, index: number): Promise<{ key: string }> {
+  return apiFetch<{ key: string }>(
+    `/api/providers/${encodeURIComponent(id)}/keys/${index}`,
+  )
 }
 
 export function fetchAgents(): Promise<AgentInfo[]> {

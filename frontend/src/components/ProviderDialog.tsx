@@ -17,6 +17,7 @@ import {
   EyeOff,
   KeyRound,
   LoaderCircle,
+  Pencil,
   Plus,
   Radar,
   RefreshCw,
@@ -30,6 +31,7 @@ import {
   createProvider,
   deleteProvider,
   detectProvider,
+  fetchProviderKey,
   fetchProviderModels,
   testProviderModel,
   updateProvider,
@@ -259,6 +261,15 @@ export function ProviderDialog({
   const [addKeyOpen, setAddKeyOpen] = useState(false)
   const [newKeyValue, setNewKeyValue] = useState('')
   const [newKeyVisible, setNewKeyVisible] = useState(false)
+  const [savedKeyPlain, setSavedKeyPlain] = useState<Record<number, string>>({})
+  const [revealedSaved, setRevealedSaved] = useState<Record<number, boolean>>({})
+  const [editedSavedKeys, setEditedSavedKeys] = useState<Record<number, string>>({})
+  const [editingSavedKey, setEditingSavedKey] = useState<{
+    index: number
+    value: string
+    visible: boolean
+  } | null>(null)
+  const [loadingSavedKey, setLoadingSavedKey] = useState<number | null>(null)
   const [headersRows, setHeadersRows] = useState<HeaderRow[]>([])
   const [extraBodyText, setExtraBodyText] = useState('')
   const [clientIdentity, setClientIdentity] = useState<ClientIdentity>('passthrough')
@@ -302,6 +313,12 @@ export function ProviderDialog({
     extraModels,
     newKeys: newKeys.map((item) => item.value),
     removedKeyIndexes,
+    editedSavedKeys: Object.entries(editedSavedKeys).sort(
+      ([a], [b]) => Number(a) - Number(b),
+    ),
+    editingSavedKey: editingSavedKey
+      ? [editingSavedKey.index, editingSavedKey.value]
+      : null,
     headersRows: headersRows.map((row) => [row.name, row.value]),
     extraBodyText,
     clientIdentity,
@@ -386,6 +403,11 @@ export function ProviderDialog({
     setAddKeyOpen(false)
     setNewKeyValue('')
     setNewKeyVisible(false)
+    setSavedKeyPlain({})
+    setRevealedSaved({})
+    setEditedSavedKeys({})
+    setEditingSavedKey(null)
+    setLoadingSavedKey(null)
     setAdvancedOpen(false)
     setModelSettingsId(null)
     setContextMenu(null)
@@ -771,6 +793,75 @@ export function ProviderDialog({
     setRemovedKeyIndexes((prev) =>
       prev.includes(index) ? prev : [...prev, index].sort((a, b) => a - b),
     )
+    setEditedSavedKeys((prev) => {
+      if (!(index in prev)) return prev
+      const next = { ...prev }
+      delete next[index]
+      return next
+    })
+    setEditingSavedKey((prev) => (prev?.index === index ? null : prev))
+  }
+
+  const loadSavedKey = useCallback(
+    async (index: number): Promise<string | null> => {
+      const providerId = provider?.id
+      if (!providerId) return null
+      const cached = savedKeyPlain[index]
+      if (cached !== undefined) return cached
+      setLoadingSavedKey(index)
+      try {
+        const result = await fetchProviderKey(providerId, index)
+        setSavedKeyPlain((prev) => ({ ...prev, [index]: result.key }))
+        return result.key
+      } catch (err) {
+        showToast('error', `读取密钥失败：${errorText(err)}`)
+        return null
+      } finally {
+        setLoadingSavedKey((prev) => (prev === index ? null : prev))
+      }
+    },
+    [provider?.id, savedKeyPlain, showToast],
+  )
+
+  const toggleSavedKeyReveal = async (index: number) => {
+    if (revealedSaved[index]) {
+      setRevealedSaved((prev) => ({ ...prev, [index]: false }))
+      return
+    }
+    if (editedSavedKeys[index] === undefined) {
+      const value = await loadSavedKey(index)
+      if (value === null) return
+    }
+    setRevealedSaved((prev) => ({ ...prev, [index]: true }))
+  }
+
+  const startEditSavedKey = async (index: number) => {
+    if (loadingSavedKey === index) return
+    let value = editedSavedKeys[index] ?? savedKeyPlain[index]
+    if (value === undefined) {
+      const loaded = await loadSavedKey(index)
+      if (loaded === null) return
+      value = loaded
+    }
+    setEditingSavedKey({ index, value, visible: false })
+  }
+
+  const commitEditSavedKey = () => {
+    if (!editingSavedKey) return
+    const { index, value } = editingSavedKey
+    const nextValue = value.trim()
+    if (!nextValue) {
+      showToast('error', 'API Key 不能为空')
+      return
+    }
+    const original = savedKeyPlain[index]
+    setEditedSavedKeys((prev) => {
+      const next = { ...prev }
+      if (original === nextValue) delete next[index]
+      else next[index] = nextValue
+      return next
+    })
+    setEditingSavedKey(null)
   }
 
   const removeDraftKey = (key: number) => {
@@ -984,6 +1075,24 @@ export function ProviderDialog({
         input.subscriptionKind = null
         if (cleanedNewKeys.length > 0) input.addApiKeys = cleanedNewKeys
         if (removedKeyIndexes.length > 0) input.removeApiKeys = removedKeyIndexes
+        const effectiveEdits: Record<number, string> = { ...editedSavedKeys }
+        if (editingSavedKey) {
+          const nextValue = editingSavedKey.value.trim()
+          if (!nextValue) {
+            showToast('error', 'API Key 不能为空')
+            return null
+          }
+          if (savedKeyPlain[editingSavedKey.index] === nextValue) {
+            delete effectiveEdits[editingSavedKey.index]
+          } else {
+            effectiveEdits[editingSavedKey.index] = nextValue
+          }
+        }
+        const keyUpdates = Object.entries(effectiveEdits)
+          .map(([rawIndex, value]) => ({ index: Number(rawIndex), key: value.trim() }))
+          .filter((item) => !removedKeyIndexes.includes(item.index) && item.key !== '')
+          .sort((a, b) => a.index - b.index)
+        if (keyUpdates.length > 0) input.updateApiKeys = keyUpdates
       }
       return { kind: 'update', input }
     }
@@ -1367,29 +1476,162 @@ export function ProviderDialog({
                       <h3 className={styles.sectionTitle}>API 密钥</h3>
                       <span className={styles.countBadge}>{savedKeys.length + newKeys.length}</span>
                       <Tooltip
-                        text="多个密钥按请求轮询，失败时自动切换；已保存的密钥不会回显明文。"
+                        text="多个密钥按请求轮询，失败时自动切换；可点击眼睛查看明文，或编辑后保存生效。"
                         label="API 密钥说明"
                       />
                     </div>
                   </div>
                   <div className={styles.keyList}>
-                    {savedKeys.map(({ preview, index }) => (
-                      <div key={`saved-${index}`} className={styles.keyRow}>
-                        <KeyRound size={14} className={styles.keyIcon} aria-hidden="true" />
-                        <code className={styles.keyValue}>{preview}</code>
-                        <div className={styles.keyActions}>
-                          <Button
-                            type="button"
-                             variant="ghost" size="xs" iconOnly
-                            onClick={() => removeSavedKey(index)}
-                            aria-label={`移除已保存密钥 ${index + 1}`}
-                            title="移除密钥"
-                          >
-                            <X size={14} strokeWidth={1.8} aria-hidden="true" />
-                          </Button>
+                    {savedKeys.map(({ preview, index }) => {
+                      const editing = editingSavedKey?.index === index
+                      const edited = editedSavedKeys[index]
+                      const revealed = Boolean(revealedSaved[index])
+                      const fullValue = edited ?? savedKeyPlain[index]
+                      const shownValue =
+                        revealed && fullValue !== undefined
+                          ? fullValue
+                          : edited !== undefined
+                            ? maskDraftKey(edited)
+                            : preview
+                      return (
+                        <div
+                          key={`saved-${index}`}
+                          className={styles.keyRow}
+                          data-editing={editing ? 'true' : undefined}
+                        >
+                          <KeyRound size={14} className={styles.keyIcon} aria-hidden="true" />
+                          {editing && editingSavedKey ? (
+                            <Input
+                              bare
+                              mono
+                              size="sm"
+                              className={styles.keyEditInput}
+                              autoFocus
+                              type={editingSavedKey.visible ? 'text' : 'password'}
+                              value={editingSavedKey.value}
+                              aria-label={`编辑第 ${index + 1} 个密钥`}
+                              placeholder="输入新的 API Key"
+                              autoComplete="off"
+                              spellCheck={false}
+                              onChange={(event) =>
+                                setEditingSavedKey((prev) =>
+                                  prev ? { ...prev, value: event.target.value } : prev,
+                                )
+                              }
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault()
+                                  commitEditSavedKey()
+                                }
+                              }}
+                            />
+                          ) : (
+                            <code
+                              className={styles.keyValue}
+                              title={revealed && fullValue !== undefined ? fullValue : undefined}
+                            >
+                              {shownValue}
+                            </code>
+                          )}
+                          {!editing && edited !== undefined ? (
+                            <span className={styles.keyBadge}>已修改</span>
+                          ) : null}
+                          <div className={styles.keyActions}>
+                            {editing && editingSavedKey ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="xs"
+                                  iconOnly
+                                  onClick={() =>
+                                    setEditingSavedKey((prev) =>
+                                      prev ? { ...prev, visible: !prev.visible } : prev,
+                                    )
+                                  }
+                                  aria-label={editingSavedKey.visible ? '隐藏密钥' : '显示密钥'}
+                                  title={editingSavedKey.visible ? '隐藏密钥' : '显示密钥'}
+                                >
+                                  {editingSavedKey.visible ? (
+                                    <EyeOff size={14} strokeWidth={1.8} aria-hidden="true" />
+                                  ) : (
+                                    <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
+                                  )}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="xs"
+                                  iconOnly
+                                  onClick={commitEditSavedKey}
+                                  aria-label="保存密钥"
+                                  title="保存密钥"
+                                >
+                                  <Check size={14} strokeWidth={1.8} aria-hidden="true" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="xs"
+                                  iconOnly
+                                  onClick={() => setEditingSavedKey(null)}
+                                  aria-label="取消编辑"
+                                  title="取消编辑"
+                                >
+                                  <X size={14} strokeWidth={1.8} aria-hidden="true" />
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="xs"
+                                  iconOnly
+                                  disabled={loadingSavedKey === index}
+                                  onClick={() => void toggleSavedKeyReveal(index)}
+                                  aria-label={revealed ? '隐藏密钥' : '显示密钥'}
+                                  title={revealed ? '隐藏密钥' : '显示密钥'}
+                                >
+                                  {loadingSavedKey === index ? (
+                                    <LoaderCircle
+                                      size={14}
+                                      className={styles.spin}
+                                      aria-hidden="true"
+                                    />
+                                  ) : revealed ? (
+                                    <EyeOff size={14} strokeWidth={1.8} aria-hidden="true" />
+                                  ) : (
+                                    <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
+                                  )}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="xs"
+                                  iconOnly
+                                  disabled={loadingSavedKey === index}
+                                  onClick={() => void startEditSavedKey(index)}
+                                  aria-label={`编辑已保存密钥 ${index + 1}`}
+                                  title="编辑密钥"
+                                >
+                                  <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost" size="xs" iconOnly
+                                  onClick={() => removeSavedKey(index)}
+                                  aria-label={`移除已保存密钥 ${index + 1}`}
+                                  title="移除密钥"
+                                >
+                                  <X size={14} strokeWidth={1.8} aria-hidden="true" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                     {newKeys.map((item) => (
                       <div key={`draft-${item.key}`} className={styles.keyRow}>
                         <KeyRound size={14} className={styles.keyIcon} aria-hidden="true" />

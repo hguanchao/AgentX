@@ -51,6 +51,29 @@ pub(super) async fn get_provider(
         .ok_or_else(|| ApiError::not_found("未找到供应商"))
 }
 
+/// Returns one saved API key in plain text for the editor's reveal/edit actions.
+/// The response is marked `no-store` so the local WebView never caches it.
+pub(super) async fn get_provider_key(
+    State(state): State<AppState>,
+    Path((id, index)): Path<(String, usize)>,
+) -> Result<Response, ApiError> {
+    let cfg = state.config_snapshot().await;
+    let provider = cfg
+        .providers
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| ApiError::not_found("未找到供应商"))?;
+    let key = provider
+        .api_keys
+        .get(index)
+        .ok_or_else(|| ApiError::not_found("未找到该密钥"))?;
+    let mut response = Json(json!({ "key": key })).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderInput {
@@ -171,6 +194,8 @@ pub struct ProviderUpdate {
     pub add_api_keys: Option<Vec<String>>,
     /// Zero-based indexes removed from the existing pool before additions.
     pub remove_api_keys: Option<Vec<usize>>,
+    /// In-place replacements of saved keys by their zero-based index.
+    pub update_api_keys: Option<Vec<ProviderKeyUpdate>>,
     pub models: Option<Vec<String>>,
     pub available_models: Option<Vec<String>>,
     pub model_map: Option<HashMap<String, String>>,
@@ -180,6 +205,13 @@ pub struct ProviderUpdate {
     pub headers: Option<HashMap<String, String>>,
     pub extra_body: Option<HashMap<String, Value>>,
     pub client_identity: Option<ClientIdentity>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderKeyUpdate {
+    pub index: usize,
+    pub key: String,
 }
 
 pub(super) async fn update_provider(
@@ -240,6 +272,34 @@ pub(super) async fn update_provider(
             return Err(ApiError::conflict("已绑定订阅账号，无法切换订阅类型"));
         }
         provider.subscription_kind = Some(kind);
+    }
+    if let Some(updates) = input.update_api_keys {
+        for update in updates {
+            if update.index >= provider.api_keys.len() {
+                return Err(ApiError::bad_request("密钥索引超出范围"));
+            }
+            let key = update.key.trim().to_string();
+            if key.is_empty() {
+                return Err(ApiError::bad_request("API Key 不能为空"));
+            }
+            if provider
+                .api_keys
+                .iter()
+                .enumerate()
+                .any(|(other, existing)| other != update.index && existing == &key)
+            {
+                return Err(ApiError::bad_request(format!(
+                    "API Key 与第 {} 个密钥重复",
+                    provider
+                        .api_keys
+                        .iter()
+                        .position(|existing| existing == &key)
+                        .map(|position| position + 1)
+                        .unwrap_or(0)
+                )));
+            }
+            provider.api_keys[update.index] = key;
+        }
     }
     if let Some(remove) = input.remove_api_keys {
         let mut indexes: Vec<usize> = remove

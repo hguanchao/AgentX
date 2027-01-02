@@ -217,6 +217,10 @@
   background: var(--ax-bg-color-soft);
 }
 
+.keyRow[data-editing='true'] {
+  border-color: var(--ax-color-primary);
+}
+
 .keyIcon {
   flex: none;
   color: var(--ax-text-color-secondary);
@@ -837,6 +841,11 @@
 }
 
 .keyAddInput {
+  flex: 1;
+  min-width: 0;
+}
+
+.keyEditInput {
   flex: 1;
   min-width: 0;
 }

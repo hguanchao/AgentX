@@ -60,6 +60,10 @@ pub fn router(state: AppState) -> Router {
             patch(providers::set_provider_enabled),
         )
         .route(
+            "/api/providers/{id}/keys/{index}",
+            get(providers::get_provider_key),
+        )
+        .route(
             "/api/providers/{id}/favicon",
             get(providers::get_provider_favicon),
         )
