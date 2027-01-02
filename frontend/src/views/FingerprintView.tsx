@@ -17,14 +17,12 @@ import {
   fetchFingerprintChallenges,
   fetchFingerprintHistory,
   fetchFingerprintRun,
-  fetchRouteGroups,
   startFingerprintRun,
   type FingerprintChallenge,
   type FingerprintRun,
   type FingerprintSample,
   type FingerprintTarget,
   type PublicProvider,
-  type RouteGroup,
 } from '@/api/client'
 import { Button, ConfirmDialog, MultiSelect, useToast } from '@/ui'
 import { copyText } from '@/utils/clipboard'
@@ -80,7 +78,6 @@ interface FingerprintViewProps {
 
 export function FingerprintView({ providers }: FingerprintViewProps) {
   const [challenges, setChallenges] = useState<FingerprintChallenge[]>([])
-  const [routeGroups, setRouteGroups] = useState<RouteGroup[]>([])
   const [history, setHistory] = useState<FingerprintRun[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [run, setRun] = useState<FingerprintRun | null>(null)
@@ -108,11 +105,6 @@ export function FingerprintView({ providers }: FingerprintViewProps) {
     fetchFingerprintHistory()
       .then((list) => {
         if (!cancelled) setHistory(list)
-      })
-      .catch(() => undefined)
-    fetchRouteGroups()
-      .then((list) => {
-        if (!cancelled) setRouteGroups(list)
       })
       .catch(() => undefined)
     return () => {
@@ -157,11 +149,8 @@ export function FingerprintView({ providers }: FingerprintViewProps) {
         push(`${provider.id}/${model}`, `${provider.name} · ${model}`)
       }
     }
-    for (const group of routeGroups) {
-      if (group.enabled) push(group.modelId, `路由组 · ${group.name}`)
-    }
     return out
-  }, [providers, routeGroups])
+  }, [providers])
 
   const running = run?.status === 'running'
   const finishedCount = run
@@ -258,7 +247,7 @@ export function FingerprintView({ providers }: FingerprintViewProps) {
             onChange={setSelected}
             options={modelOptions}
             placeholder={selected.length ? `已选择 ${selected.length} 个模型` : '选择要检测的模型'}
-            emptyText="暂无可用模型，请先启用供应商或创建路由组"
+            emptyText="暂无可用模型，请先启用供应商"
             size="md"
             width="full"
             disabled={running || starting}

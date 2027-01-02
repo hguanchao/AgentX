@@ -3,7 +3,6 @@
 
 mod capabilities;
 mod model;
-mod route_group;
 mod store;
 
 pub use capabilities::{
@@ -15,7 +14,6 @@ pub use model::{
     ProviderConfig, PublicAccount, PublicProvider, MODEL_CAPABILITIES, MODEL_INPUT_TYPES,
     MODEL_REASONING_EFFORTS,
 };
-pub use route_group::{RouteGroupConfig, RouteGroupStrategy, ROUTE_GROUP_PREFIX};
 pub use store::{
     default_config_path, default_data_dir, AppConfig, CloseBehavior, ConfigError, ConfigStore,
     PreferencesConfig, ProxyMode, ReduceMotionMode, SecurityAction, SecurityConfig, SecurityRule,

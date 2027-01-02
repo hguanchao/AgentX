@@ -45,7 +45,7 @@ export function DoctorCard() {
             ) : null}
           </h2>
           <p className={styles.cardSub}>
-            只读检查供应商、路由组、网关密钥、智能体接入与安全防护配置
+            只读检查供应商、网关密钥、智能体接入与安全防护配置
             {report ? ` · 检查于 ${formatTime(report.checkedAtMs)}` : ''}。
           </p>
         </div>
@@ -87,15 +87,7 @@ export function DoctorCard() {
               <div className={styles.metric}>
                 <span className={styles.metricLabel}>可用模型</span>
                 <strong>{report.providers.models}</strong>
-                <span className={styles.metricSub}>含路由组与插件</span>
-              </div>
-              <div className={styles.metric}>
-                <span className={styles.metricLabel}>路由组</span>
-                <strong>
-                  {report.routeGroups.enabled}
-                  <em> / {report.routeGroups.total}</em>
-                </strong>
-                <span className={styles.metricSub}>已启用</span>
+                <span className={styles.metricSub}>含插件模型</span>
               </div>
               <div className={styles.metric}>
                 <span className={styles.metricLabel}>网关密钥</span>

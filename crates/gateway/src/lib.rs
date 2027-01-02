@@ -178,8 +178,6 @@ pub(crate) struct Inner {
     pub key_cursors: Mutex<HashMap<String, usize>>,
     /// Round-robin cursor per provider for subscription accounts.
     pub account_cursors: Mutex<HashMap<String, usize>>,
-    /// Round-robin cursor per routing group (strategies that rotate candidates).
-    pub group_cursors: Mutex<HashMap<String, usize>>,
     /// Session-to-credential stickiness table for prompt cache locality.
     pub affinity: Mutex<affinity::AffinityStore>,
     /// Credentials cooling down after auth/rate/transient failures.
@@ -311,7 +309,6 @@ impl AppState {
                 started_at: Instant::now(),
                 key_cursors: Mutex::new(HashMap::new()),
                 account_cursors: Mutex::new(HashMap::new()),
-                group_cursors: Mutex::new(HashMap::new()),
                 affinity: Mutex::new(affinity::AffinityStore::default()),
                 resting: Mutex::new(resting::RestingStore::default()),
                 unsupported_fields: Mutex::new(HashSet::new()),
@@ -399,22 +396,6 @@ impl AppState {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let cursor = cursors.entry(provider_id.to_string()).or_insert(0);
         let start = *cursor % account_count;
-        *cursor = cursor.wrapping_add(1);
-        start
-    }
-
-    /// Returns the next round-robin start index for a routing group's candidates.
-    pub(crate) fn next_group_start(&self, group_id: &str, candidate_count: usize) -> usize {
-        if candidate_count <= 1 {
-            return 0;
-        }
-        let mut cursors = self
-            .inner
-            .group_cursors
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let cursor = cursors.entry(group_id.to_string()).or_insert(0);
-        let start = *cursor % candidate_count;
         *cursor = cursor.wrapping_add(1);
         start
     }

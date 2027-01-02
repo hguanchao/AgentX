@@ -2,11 +2,9 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { KeyRound } from 'lucide-react'
 import {
   createGatewayKey,
-  fetchRouteGroups,
   updateGatewayKey,
   type PublicProvider,
   type GatewayKey,
-  type RouteGroup,
 } from '@/api/client'
 import {
   Button,
@@ -62,7 +60,6 @@ export function GatewayKeyDialog({
   const [name, setName] = useState('')
   const [allowedModels, setAllowedModels] = useState<string[]>([])
   const [expiryMode, setExpiryMode] = useState<ExpiryMode>('never')
-  const [routeGroups, setRouteGroups] = useState<RouteGroup[]>([])
   const [saving, setSaving] = useState(false)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const { showToast } = useToast()
@@ -73,17 +70,6 @@ export function GatewayKeyDialog({
     setAllowedModels(keyData?.allowedModels ?? [])
     setExpiryMode(keyData ? (keyData.expiresAtMs ? 'keep' : 'never') : 'never')
     setSaving(false)
-    let cancelled = false
-    fetchRouteGroups()
-      .then((groups) => {
-        if (!cancelled) setRouteGroups(groups)
-      })
-      .catch(() => {
-        if (!cancelled) setRouteGroups([])
-      })
-    return () => {
-      cancelled = true
-    }
     // 仅在打开弹窗或切换编辑对象时重置草稿。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, keyData])
@@ -110,11 +96,8 @@ export function GatewayKeyDialog({
         push(`${provider.id}/${model}`, `${provider.name} · ${model}`)
       }
     }
-    for (const group of routeGroups) {
-      push(group.modelId, `路由组 · ${group.name}`)
-    }
     return out
-  }, [providers, routeGroups])
+  }, [providers])
 
   const expiryOptions = useMemo(() => {
     const modes: ExpiryMode[] = keyData?.expiresAtMs

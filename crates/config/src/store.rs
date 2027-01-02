@@ -7,7 +7,6 @@ use thiserror::Error;
 
 use crate::capabilities::CapabilitiesConfig;
 use crate::model::{GatewayConfig, ProviderConfig};
-use crate::route_group::RouteGroupConfig;
 
 /// How the desktop shell handles closing the main window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -193,9 +192,6 @@ pub struct AppConfig {
     pub gateway: GatewayConfig,
     #[serde(default)]
     pub providers: Vec<ProviderConfig>,
-    /// 用户定义的模型路由组：把多个 `供应商ID/模型ID` 候选组合成 `group/<id>` 虚拟模型。
-    #[serde(default)]
-    pub route_groups: Vec<RouteGroupConfig>,
     /// 按 Agent 限定可见模型（`agentId → 模型 ID / 前缀通配 / *`；空列表或缺省表示全部可见）。
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub agent_model_scopes: HashMap<String, Vec<String>>,
@@ -217,7 +213,6 @@ impl Default for AppConfig {
             version: default_version(),
             gateway: GatewayConfig::default(),
             providers: Vec::new(),
-            route_groups: Vec::new(),
             agent_model_scopes: HashMap::new(),
             preferences: PreferencesConfig::default(),
             security: SecurityConfig::default(),
@@ -242,16 +237,6 @@ impl AppConfig {
             return Err(ConfigError::Invalid(
                 "gateway.bind must not be empty".into(),
             ));
-        }
-        let mut group_ids = HashSet::with_capacity(self.route_groups.len());
-        for group in &self.route_groups {
-            group.validate().map_err(ConfigError::Invalid)?;
-            if !group_ids.insert(group.id.as_str()) {
-                return Err(ConfigError::Invalid(format!(
-                    "路由组 ID「{}」重复",
-                    group.id
-                )));
-            }
         }
         let mut key_ids = HashSet::with_capacity(self.gateway.keys.len());
         let mut key_names = HashSet::with_capacity(self.gateway.keys.len());
@@ -566,37 +551,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn route_groups_roundtrip_and_validate() {
+    async fn legacy_route_groups_are_ignored_on_load() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
         let store = ConfigStore::new(&path);
-        let mut cfg = AppConfig {
-            providers: vec![provider("a")],
-            ..AppConfig::default()
-        };
-        cfg.route_groups.push(crate::RouteGroupConfig {
-            id: "fast".into(),
-            name: "快速".into(),
-            enabled: true,
-            strategy: crate::RouteGroupStrategy::RoundRobin,
-            candidates: vec!["a/m".into()],
-        });
-        store.save(&cfg).await.unwrap();
+        std::fs::write(
+            &path,
+            r#"{"version":1,"providers":[],"routeGroups":[{"id":"fast","name":"快速","enabled":true,"candidates":["a/m"]}]}"#,
+        )
+        .unwrap();
         let loaded = store.load().await.unwrap();
-        assert_eq!(loaded.route_groups, cfg.route_groups);
         let json = serde_json::to_value(&loaded).unwrap();
-        assert_eq!(json["routeGroups"][0]["strategy"], "roundRobin");
-        assert_eq!(json["routeGroups"][0]["candidates"], serde_json::json!(["a/m"]));
-
-        let mut duplicate = cfg.clone();
-        duplicate.route_groups.push(duplicate.route_groups[0].clone());
-        assert!(matches!(store.save(&duplicate).await, Err(ConfigError::Invalid(_))));
-
-        let mut bad_candidate = cfg.clone();
-        bad_candidate.route_groups[0].candidates = vec!["m".into()];
-        assert!(matches!(store.save(&bad_candidate).await, Err(ConfigError::Invalid(_))));
-
-        let legacy: AppConfig = serde_json::from_str(r#"{"version":1,"providers":[]}"#).unwrap();
-        assert!(legacy.route_groups.is_empty());
+        assert!(json.get("routeGroups").is_none());
     }
 }

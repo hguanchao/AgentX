@@ -1,6 +1,5 @@
 export type ViewId =
   | 'providers'
-  | 'routes'
   | 'agents'
   | 'gateway'
   | 'sessions'

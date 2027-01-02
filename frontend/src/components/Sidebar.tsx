@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Activity, Bot, Boxes, Fingerprint, MessagesSquare, Route, Server, SlidersHorizontal } from 'lucide-react'
+import { Activity, Bot, Boxes, Fingerprint, MessagesSquare, Server, SlidersHorizontal } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { VIEWS } from '@/constants/views'
 import type { ViewId } from '@/types'
@@ -7,7 +7,6 @@ import styles from './Sidebar.module.css'
 
 const NAV_ICONS: Record<ViewId, LucideIcon> = {
   providers: Boxes,
-  routes: Route,
   agents: Bot,
   gateway: Server,
   sessions: MessagesSquare,
@@ -17,7 +16,7 @@ const NAV_ICONS: Record<ViewId, LucideIcon> = {
 }
 
 const NAV_GROUPS: { label: string; views: ViewId[] }[] = [
-  { label: '工作台', views: ['providers', 'routes', 'agents'] },
+  { label: '工作台', views: ['providers', 'agents'] },
   { label: '运行', views: ['gateway', 'sessions', 'usage', 'fingerprint'] },
   { label: '系统', views: ['settings'] },
 ]

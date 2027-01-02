@@ -1,10 +1,10 @@
-//! 路由组端到端测试：虚拟模型目录、管理 API、顺序回退与轮询。
+//! 网关运行特性端到端测试：供应商回退、路由追踪、一键体检、临时下架、配置方案与 Agent 可见模型。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use agentx_config::{AppConfig, ProviderConfig, RouteGroupConfig, RouteGroupStrategy};
+use agentx_config::{AppConfig, ProviderConfig};
 use agentx_core::Protocol;
 use agentx_gateway::AppState;
 use axum::body::Body;
@@ -131,120 +131,7 @@ fn model_ids(body: &[u8]) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn route_group_crud_and_model_directory() {
-    let dir = tempfile::tempdir().unwrap();
-    let cfg = AppConfig {
-        providers: vec![
-            provider("a", "https://a.example/v1", &["m1"]),
-            provider("b", "https://b.example/v1", &["m2"]),
-        ],
-        ..AppConfig::default()
-    };
-    let state = make_state(dir.path(), cfg).await;
-
-    let (status, body) = call(&state, Request::get("/v1/models").body(Body::empty()).unwrap()).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(!model_ids(&body).iter().any(|id| id.starts_with("group/")));
-
-    let create = json!({
-        "id": "fast",
-        "name": "快速模型",
-        "strategy": "roundRobin",
-        "candidates": ["a/m1", "b/m2"]
-    });
-    let (status, body) = call(
-        &state,
-        Request::post("/api/route-groups")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(create.to_string()))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&body));
-    let created: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(created["id"], "fast");
-    assert_eq!(created["modelId"], "group/fast");
-    assert_eq!(created["strategy"], "roundRobin");
-
-    // 重复 ID、非法候选都会被拒绝。
-    let (status, _) = call(
-        &state,
-        Request::post("/api/route-groups")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(create.to_string()))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    let (status, _) = call(
-        &state,
-        Request::post("/api/route-groups")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({ "id": "bad", "name": "坏候选", "candidates": ["m1"] }).to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-
-    // 模型目录包含虚拟模型。
-    let (status, body) = call(&state, Request::get("/v1/models").body(Body::empty()).unwrap()).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(model_ids(&body).contains(&"group/fast".to_string()));
-
-    // 列表与更新。
-    let (status, body) = call(
-        &state,
-        Request::get("/api/route-groups").body(Body::empty()).unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap().as_array().unwrap().len(), 1);
-
-    let (status, body) = call(
-        &state,
-        Request::put("/api/route-groups/fast")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({
-                    "name": "快速模型（停用）",
-                    "enabled": false,
-                    "strategy": "order",
-                    "candidates": ["b/m2"]
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let updated: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(updated["enabled"], false);
-    assert_eq!(updated["strategy"], "order");
-    assert_eq!(updated["candidates"], json!(["b/m2"]));
-
-    // 停用后不再出现在模型目录。
-    let (_, body) = call(&state, Request::get("/v1/models").body(Body::empty()).unwrap()).await;
-    assert!(!model_ids(&body).contains(&"group/fast".to_string()));
-
-    // 删除。
-    let (status, _) = call(
-        &state,
-        Request::delete("/api/route-groups/fast").body(Body::empty()).unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    let (status, _) = call(
-        &state,
-        Request::delete("/api/route-groups/fast").body(Body::empty()).unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
-async fn route_group_order_falls_back_to_next_candidate() {
+async fn provider_fallback_trace_records_attempts() {
     let hits_a = Arc::new(AtomicUsize::new(0));
     let hits_b = Arc::new(AtomicUsize::new(0));
     let base_a = spawn_upstream(failing_upstream(hits_a.clone())).await;
@@ -254,22 +141,15 @@ async fn route_group_order_falls_back_to_next_candidate() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = AppConfig {
         providers: vec![
-            provider("a", &base_a, &["m1"]),
-            provider("b", &base_b, &["m2"]),
+            provider("a", &base_a, &["shared"]),
+            provider("b", &base_b, &["shared"]),
         ],
-        route_groups: vec![RouteGroupConfig {
-            id: "fast".into(),
-            name: "快速模型".into(),
-            enabled: true,
-            strategy: RouteGroupStrategy::Order,
-            candidates: vec!["a/m1".into(), "b/m2".into()],
-        }],
         ..AppConfig::default()
     };
     let state = make_state(dir.path(), cfg).await;
 
     let payload = json!({
-        "model": "group/fast",
+        "model": "shared",
         "messages": [{ "role": "user", "content": "hi" }]
     });
     let (status, body) = call(
@@ -283,9 +163,9 @@ async fn route_group_order_falls_back_to_next_candidate() {
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
     assert_eq!(hits_a.load(Ordering::SeqCst), 1);
     assert_eq!(hits_b.load(Ordering::SeqCst), 1);
-    assert_eq!(seen_b.lock().await.as_slice(), &["m2".to_string()]);
+    assert_eq!(seen_b.lock().await.as_slice(), &["shared".to_string()]);
     let response: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(response["model"], "group/fast");
+    assert_eq!(response["model"], "shared");
 
     // 路由追踪记录两次尝试：先失败于 a，再回退到 b 成功。
     let (status, body) = call(
@@ -296,7 +176,7 @@ async fn route_group_order_falls_back_to_next_candidate() {
     assert_eq!(status, StatusCode::OK);
     let traces: Value = serde_json::from_slice(&body).unwrap();
     let trace = &traces[0];
-    assert_eq!(trace["requestedModel"], "group/fast");
+    assert_eq!(trace["requestedModel"], "shared");
     assert_eq!(trace["ok"], true);
     assert_eq!(trace["status"], 200);
     let attempts = trace["attempts"].as_array().unwrap();
@@ -308,88 +188,7 @@ async fn route_group_order_falls_back_to_next_candidate() {
     assert_eq!(attempts[1]["providerId"], "b");
     assert_eq!(attempts[1]["ok"], true);
     assert_eq!(attempts[1]["status"], 200);
-    assert_eq!(attempts[1]["model"], "m2");
-}
-
-#[tokio::test]
-async fn route_group_round_robin_rotates_starting_candidate() {
-    let hits_a = Arc::new(AtomicUsize::new(0));
-    let hits_b = Arc::new(AtomicUsize::new(0));
-    let seen_a = Arc::new(tokio::sync::Mutex::new(Vec::new()));
-    let seen_b = Arc::new(tokio::sync::Mutex::new(Vec::new()));
-    let base_a = spawn_upstream(ok_upstream(hits_a.clone(), seen_a.clone())).await;
-    let base_b = spawn_upstream(ok_upstream(hits_b.clone(), seen_b.clone())).await;
-
-    let dir = tempfile::tempdir().unwrap();
-    let cfg = AppConfig {
-        providers: vec![
-            provider("a", &base_a, &["m1"]),
-            provider("b", &base_b, &["m2"]),
-        ],
-        route_groups: vec![RouteGroupConfig {
-            id: "fast".into(),
-            name: "快速模型".into(),
-            enabled: true,
-            strategy: RouteGroupStrategy::RoundRobin,
-            candidates: vec!["a/m1".into(), "b/m2".into()],
-        }],
-        ..AppConfig::default()
-    };
-    let state = make_state(dir.path(), cfg).await;
-
-    for _ in 0..3 {
-        let payload = json!({
-            "model": "group/fast",
-            "messages": [{ "role": "user", "content": "hi" }]
-        });
-        let (status, _) = call(
-            &state,
-            Request::post("/v1/chat/completions")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(payload.to_string()))
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK);
-    }
-    assert_eq!(hits_a.load(Ordering::SeqCst), 2);
-    assert_eq!(hits_b.load(Ordering::SeqCst), 1);
-    assert_eq!(seen_a.lock().await.as_slice(), &["m1".to_string(), "m1".to_string()]);
-    assert_eq!(seen_b.lock().await.as_slice(), &["m2".to_string()]);
-}
-
-#[tokio::test]
-async fn route_group_without_enabled_candidate_fails_clearly() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut disabled = provider("a", "https://a.example/v1", &["m1"]);
-    disabled.enabled = false;
-    let cfg = AppConfig {
-        providers: vec![disabled],
-        route_groups: vec![RouteGroupConfig {
-            id: "fast".into(),
-            name: "快速模型".into(),
-            enabled: true,
-            strategy: RouteGroupStrategy::Order,
-            candidates: vec!["a/m1".into()],
-        }],
-        ..AppConfig::default()
-    };
-    let state = make_state(dir.path(), cfg).await;
-    let payload = json!({
-        "model": "group/fast",
-        "messages": [{ "role": "user", "content": "hi" }]
-    });
-    let (status, body) = call(
-        &state,
-        Request::post("/v1/chat/completions")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(payload.to_string()))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    let message = String::from_utf8_lossy(&body);
-    assert!(message.contains("没有可用候选"), "unexpected body: {message}");
+    assert_eq!(attempts[1]["model"], "shared");
 }
 
 #[tokio::test]
@@ -401,13 +200,6 @@ async fn doctor_reports_configuration_warnings() {
     disabled.enabled = false;
     let cfg = AppConfig {
         providers: vec![missing_key, disabled],
-        route_groups: vec![RouteGroupConfig {
-            id: "fast".into(),
-            name: "快速模型".into(),
-            enabled: true,
-            strategy: RouteGroupStrategy::Order,
-            candidates: vec!["b/m2".into()],
-        }],
         ..AppConfig::default()
     };
     let state = make_state(dir.path(), cfg).await;
@@ -422,13 +214,11 @@ async fn doctor_reports_configuration_warnings() {
     assert_eq!(report["status"], "warn");
     assert_eq!(report["gateway"]["running"], false);
     assert_eq!(report["providers"]["enabled"], 1);
+    assert!(report.get("routeGroups").is_none());
     let warnings = report["warnings"].as_array().unwrap();
     assert!(warnings
         .iter()
         .any(|warning| warning.as_str().unwrap().contains("未配置 API Key")));
-    assert!(warnings
-        .iter()
-        .any(|warning| warning.as_str().unwrap().contains("路由组「快速模型」没有可用候选")));
 }
 
 fn model_missing_upstream() -> Router {
@@ -449,7 +239,7 @@ fn model_missing_upstream() -> Router {
 }
 
 #[tokio::test]
-async fn deprecated_model_is_delisted_and_group_falls_back() {
+async fn deprecated_model_is_delisted_and_falls_back_to_next_provider() {
     let dir = tempfile::tempdir().unwrap();
     let a_url = spawn_upstream(model_missing_upstream()).await;
     let b_hits = Arc::new(AtomicUsize::new(0));
@@ -458,21 +248,14 @@ async fn deprecated_model_is_delisted_and_group_falls_back() {
     let cfg = AppConfig {
         providers: vec![
             provider("a", &a_url, &["m1"]),
-            provider("b", &b_url, &["m2"]),
+            provider("b", &b_url, &["m1"]),
         ],
-        route_groups: vec![RouteGroupConfig {
-            id: "fast".into(),
-            name: "快速模型".into(),
-            enabled: true,
-            strategy: RouteGroupStrategy::Order,
-            candidates: vec!["a/m1".into(), "b/m2".into()],
-        }],
         ..AppConfig::default()
     };
     let state = make_state(dir.path(), cfg).await;
 
     let payload = json!({
-        "model": "group/fast",
+        "model": "m1",
         "messages": [{ "role": "user", "content": "hi" }]
     });
     let chat = || {
@@ -513,12 +296,11 @@ async fn deprecated_model_is_delisted_and_group_falls_back() {
     assert_eq!(delisted[0]["upstreamModel"], "m1");
     assert_eq!(delisted[0]["status"], 404);
 
-    // 模型目录隐藏下架模型，但保留仍有可用候选的路由组。
+    // 模型目录隐藏下架模型，保留其他供应商的同名模型。
     let (_, body) = call(&state, Request::get("/v1/models").body(Body::empty()).unwrap()).await;
     let ids = model_ids(&body);
     assert!(!ids.iter().any(|id| id == "a/m1"));
-    assert!(ids.iter().any(|id| id == "b/m2"));
-    assert!(ids.iter().any(|id| id == "group/fast"));
+    assert!(ids.iter().any(|id| id == "b/m1"));
 
     // 直接请求已下架模型给出明确提示。
     let direct = json!({
@@ -536,7 +318,7 @@ async fn deprecated_model_is_delisted_and_group_falls_back() {
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(String::from_utf8_lossy(&body).contains("临时下架"));
 
-    // 再次请求路由组时直接走 b，不再尝试已下架的 a。
+    // 再次请求同名模型时直接走 b，不再尝试已下架的 a。
     let (status, _) = call(&state, chat()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(b_hits.load(Ordering::SeqCst), 2);

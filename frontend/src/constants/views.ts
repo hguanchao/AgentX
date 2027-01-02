@@ -12,11 +12,6 @@ export const VIEWS: Record<ViewId, ViewMeta> = {
     title: '供应商',
     subtitle: '管理上游供应商、密钥与模型配置，客户端统一通过本地网关转发。',
   },
-  routes: {
-    label: '路由组',
-    title: '路由组',
-    subtitle: '把多个模型候选组合成一个虚拟模型，按顺序或轮询自动回退。',
-  },
   agents: {
     label: '智能体',
     title: '智能体',

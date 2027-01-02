@@ -1,12 +1,12 @@
 use std::time::{Duration, Instant};
 
-use agentx_config::{AuthMode, RouteGroupStrategy};
+use agentx_config::AuthMode;
 use agentx_core::codec::{
     apply_extra_body, decode_request, decode_response, encode_request, encode_response,
     extract_upstream_error_message,
 };
 use agentx_core::ir::Request;
-use agentx_core::routing::{select_group_candidates, select_provider_candidates, ProviderTarget};
+use agentx_core::routing::{select_provider_candidates, ProviderTarget};
 use agentx_core::Protocol;
 use agentx_usage::SecurityRecord;
 use axum::body::{Body, Bytes};
@@ -315,57 +315,25 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         req.stream,
     );
 
-    let targets = if let Some(group) = cfg
-        .route_groups
-        .iter()
-        .find(|group| group.enabled && group.matches_model(&req.model))
-    {
-        let mut targets = select_group_candidates(&endpoints, &group.candidates);
-        if targets.is_empty() {
-            let message = format!(
-                "路由组「{}」没有可用候选，请检查候选供应商是否已启用",
-                group.name.trim()
-            );
-            trace.finish(false, Some(503), Some(message.clone()));
-            return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, &message);
-        }
-        if group.strategy == RouteGroupStrategy::RoundRobin && targets.len() > 1 {
-            let start = state.next_group_start(&group.id, targets.len());
-            targets.rotate_left(start);
-        }
-        targets.retain(|target| {
-            !state.is_model_delisted(&target.provider.id, &target.upstream_model)
-        });
-        if targets.is_empty() {
-            let message = format!(
-                "路由组「{}」的候选模型均已被临时下架，没有可用候选，请更换模型或稍后重试",
-                group.name.trim()
-            );
-            trace.finish(false, Some(503), Some(message.clone()));
-            return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, &message);
-        }
-        targets
-    } else {
-        match select_provider_candidates(&endpoints, &req.model) {
-            Ok(mut targets) => {
-                targets.retain(|target| {
-                    !state.is_model_delisted(&target.provider.id, &target.upstream_model)
-                });
-                if targets.is_empty() {
-                    let message = format!(
-                        "模型「{}」已被临时下架（上游提示模型不存在或已废弃），请更换模型或稍后重试",
-                        req.model
-                    );
-                    trace.finish(false, Some(503), Some(message.clone()));
-                    return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, &message);
-                }
-                targets
+    let targets = match select_provider_candidates(&endpoints, &req.model) {
+        Ok(mut targets) => {
+            targets.retain(|target| {
+                !state.is_model_delisted(&target.provider.id, &target.upstream_model)
+            });
+            if targets.is_empty() {
+                let message = format!(
+                    "模型「{}」已被临时下架（上游提示模型不存在或已废弃），请更换模型或稍后重试",
+                    req.model
+                );
+                trace.finish(false, Some(503), Some(message.clone()));
+                return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, &message);
             }
-            Err(_) => {
-                let message = "no enabled provider is configured in AgentX";
-                trace.finish(false, Some(503), Some(message.to_string()));
-                return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, message);
-            }
+            targets
+        }
+        Err(_) => {
+            let message = "no enabled provider is configured in AgentX";
+            trace.finish(false, Some(503), Some(message.to_string()));
+            return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, message);
         }
     };
     // Prefer providers with a non-resting credential; resting providers stay

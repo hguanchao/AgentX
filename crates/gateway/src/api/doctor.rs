@@ -1,4 +1,4 @@
-//! 一键体检：只读检查网关、供应商、路由组、网关密钥、智能体与安全防护的状态。
+//! 一键体检：只读检查网关、供应商、网关密钥、智能体与安全防护的状态。
 
 use axum::extract::State;
 use axum::Json;
@@ -35,21 +35,6 @@ pub(super) async fn doctor(State(state): State<AppState>) -> Json<Value> {
         }
         if provider.models.is_empty() && provider.model_map.is_empty() {
             warnings.push(format!("供应商「{}」未选择任何模型", provider.name));
-        }
-    }
-
-    let endpoints: Vec<_> = cfg
-        .providers
-        .iter()
-        .filter(|provider| provider.enabled)
-        .map(|provider| provider.to_endpoint())
-        .collect();
-    for group in cfg.route_groups.iter().filter(|group| group.enabled) {
-        if agentx_core::routing::select_group_candidates(&endpoints, &group.candidates).is_empty() {
-            warnings.push(format!(
-                "路由组「{}」没有可用候选，请检查候选供应商是否已启用",
-                group.name.trim()
-            ));
         }
     }
 
@@ -103,7 +88,6 @@ pub(super) async fn doctor(State(state): State<AppState>) -> Json<Value> {
         .await
         .len();
     let enabled_providers = cfg.providers.iter().filter(|p| p.enabled).count();
-    let enabled_groups = cfg.route_groups.iter().filter(|g| g.enabled).count();
     let (bind, port) = runtime
         .map(|runtime| (runtime.bind, runtime.port))
         .unwrap_or((cfg.gateway.bind.clone(), cfg.gateway.port));
@@ -117,7 +101,6 @@ pub(super) async fn doctor(State(state): State<AppState>) -> Json<Value> {
             "enabled": enabled_providers,
             "models": model_count,
         },
-        "routeGroups": { "total": cfg.route_groups.len(), "enabled": enabled_groups },
         "gatewayKeys": {
             "total": cfg.gateway.keys.len(),
             "expired": expired_keys.len(),
