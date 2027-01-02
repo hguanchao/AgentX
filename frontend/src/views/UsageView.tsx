@@ -179,6 +179,8 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
   const [securityFilter, setSecurityFilter] = useState<UsageRequestSecurityFilter>('all')
   const loadedRangeRef = useRef<UsageRange | null>(null)
   const loadedSecurityFilterRef = useRef<UsageRequestSecurityFilter>('all')
+  const loadedReloadKeyRef = useRef(0)
+  const lastTotalRequestsRef = useRef(summary.totalRequests)
 
   useEffect(() => {
     let cancelled = false
@@ -206,19 +208,31 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
     let cancelled = false
     const rangeChanged = loadedRangeRef.current !== range
     const filterChanged = loadedSecurityFilterRef.current !== securityFilter
+    const reloadChanged = loadedReloadKeyRef.current !== requestReloadKey
+    const totalDecreased = summary.totalRequests < lastTotalRequestsRef.current
     loadedRangeRef.current = range
     loadedSecurityFilterRef.current = securityFilter
-    if (rangeChanged || filterChanged) {
+    loadedReloadKeyRef.current = requestReloadKey
+    lastTotalRequestsRef.current = summary.totalRequests
+    const reset = rangeChanged || filterChanged || reloadChanged || totalDecreased
+    if (reset) {
       setRequests([])
       setRequestTotal(0)
+      setRequestsLoading(true)
       if (rangeChanged) setDetailRecord(null)
     }
-    setRequestsLoading(true)
     setRequestsError(null)
     fetchUsageRequests(range, REQUEST_PAGE_SIZE, 0, securityFilter)
       .then((page) => {
         if (cancelled) return
-        setRequests(page.items)
+        setRequests((prev) => {
+          if (reset) return page.items
+          // Background refreshes keep already loaded pages instead of
+          // collapsing the list back to the first page when a new request arrives.
+          const seen = new Set(page.items.map(requestRowKey))
+          const older = prev.filter((item) => !seen.has(requestRowKey(item)))
+          return [...page.items, ...older]
+        })
         setRequestTotal(page.total)
       })
       .catch((error: unknown) => {
