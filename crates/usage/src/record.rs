@@ -112,6 +112,9 @@ pub struct UsageRecord {
     /// 实际使用的订阅账号或密钥标识（旧记录为空）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    /// 请求指定的推理强度（旧记录为空）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
     /// 流式请求首字耗时（毫秒，旧记录或非流式请求为空）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_token_ms: Option<u64>,
@@ -468,6 +471,7 @@ mod tests {
             error: None,
             agent: None,
             account: None,
+            reasoning_effort: None,
             first_token_ms: None,
             security: None,
         }

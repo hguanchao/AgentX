@@ -565,6 +565,7 @@ pub(crate) async fn record_capability_usage(
         error: error.map(str::to_string),
         agent: Some(format!("agentx-{kind}")),
         account: None,
+        reasoning_effort: None,
         first_token_ms: None,
         security: None,
     };

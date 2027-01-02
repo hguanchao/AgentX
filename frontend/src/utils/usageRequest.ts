@@ -93,6 +93,26 @@ export function requestProtocolText(
   return upstream ?? inbound ?? protocolLabel(fallback ?? null)
 }
 
+const REASONING_EFFORT_LABELS: Record<string, string> = {
+  none: '关闭',
+  off: '关闭',
+  minimal: '最低',
+  low: '低',
+  medium: '中',
+  high: '高',
+  xhigh: '最高',
+  max: '最高',
+}
+
+/** 请求实际使用的推理强度文案；旧记录或未指定时返回 null。 */
+export function requestReasoningEffortText(
+  record: Pick<UsageRecord, 'reasoningEffort'>,
+): string | null {
+  const value = record.reasoningEffort?.trim()
+  if (!value) return null
+  return REASONING_EFFORT_LABELS[value.toLowerCase()] ?? value
+}
+
 /** 按当前模型配置中的每百万 Token 单价估算费用（USD）；未配置时返回 null。 */
 export function estimateRequestCost(
   record: UsageRecord,

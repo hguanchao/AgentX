@@ -18,6 +18,7 @@ pub(super) struct RecordContext<'a> {
     pub(super) requested_model: &'a str,
     pub(super) agent: Option<&'a str>,
     pub(super) account: Option<&'a str>,
+    pub(super) reasoning_effort: Option<&'a str>,
     pub(super) security: Option<SecurityRecord>,
 }
 
@@ -34,6 +35,7 @@ pub(super) async fn record_blocked(
         inbound_protocol,
         requested_model,
         agent,
+        reasoning_effort,
         ..
     } = ctx;
     diagnostics.response_status = StatusCode::FORBIDDEN.as_u16();
@@ -59,6 +61,7 @@ pub(super) async fn record_blocked(
         error: Some(message.to_string()),
         agent: agent.map(str::to_string),
         account: None,
+        reasoning_effort: reasoning_effort.map(str::to_string),
         first_token_ms: None,
         security: Some(security.clone()),
     };
@@ -90,6 +93,7 @@ pub(super) async fn record_success(
         requested_model,
         agent,
         account,
+        reasoning_effort,
         security,
     } = ctx;
     let request_id = new_request_id();
@@ -113,6 +117,7 @@ pub(super) async fn record_success(
         error: None,
         agent: agent.map(str::to_string),
         account: account.map(str::to_string),
+        reasoning_effort: reasoning_effort.map(str::to_string),
         first_token_ms: None,
         security,
     };
@@ -145,6 +150,7 @@ pub(super) async fn record_failure(
         requested_model,
         agent,
         account,
+        reasoning_effort,
         security,
     } = ctx;
     crate::diagnostics::apply_failure_diagnostics(&mut diagnostics, failure);
@@ -170,6 +176,7 @@ pub(super) async fn record_failure(
         error: Some(failure.error_message()),
         agent: agent.map(str::to_string),
         account: account.map(str::to_string),
+        reasoning_effort: reasoning_effort.map(str::to_string),
         first_token_ms: None,
         security,
     };

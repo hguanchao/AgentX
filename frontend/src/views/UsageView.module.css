@@ -923,6 +923,10 @@
   width: 148px;
 }
 
+.colReasoning {
+  width: 84px;
+}
+
 .colAgent {
   width: 108px;
 }
@@ -1033,6 +1037,19 @@
   font-size: var(--ax-font-size-extra-caption);
   line-height: 1.4;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reasoningEffort {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-caption);
+  font-weight: 500;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  vertical-align: middle;
   white-space: nowrap;
 }
 

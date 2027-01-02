@@ -435,6 +435,7 @@ mod tests {
             error: None,
             agent: None,
             account: None,
+            reasoning_effort: None,
             first_token_ms: None,
             security: None,
         }

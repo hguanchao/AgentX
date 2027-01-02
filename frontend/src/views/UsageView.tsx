@@ -32,6 +32,7 @@ import {
   requestCacheHitRate,
   requestProtocolText,
   requestProviderMeta,
+  requestReasoningEffortText,
 } from '@/utils/usageRequest'
 import styles from './UsageView.module.css'
 
@@ -532,6 +533,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                       <col />
                       <col className={styles.colProvider} />
                       <col className={styles.colProtocol} />
+                      <col className={styles.colReasoning} />
                       <col className={styles.colTokens} />
                       <col className={styles.colDuration} />
                       <col className={styles.colCost} />
@@ -544,6 +546,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                         <th scope="col">模型</th>
                         <th scope="col">供应商</th>
                         <th scope="col">协议</th>
+                        <th scope="col">推理强度</th>
                         <th scope="col" className={styles.num}>
                           Token 输入 / 输出
                         </th>
@@ -568,6 +571,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                         const success = record.status >= 200 && record.status < 300
                         const showCost = cost && (success || cost.value > 0)
                         const protocol = requestProtocolText(record, meta.protocol)
+                        const reasoningEffort = requestReasoningEffortText(record)
                         return (
                           <tr
                             key={`${record.timestampMs}-${record.providerId}-${index}`}
@@ -644,6 +648,18 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                               {protocol ? (
                                 <span className={styles.protocolPill} title={protocol}>
                                   {protocol}
+                                </span>
+                              ) : (
+                                <span className={styles.muted}>—</span>
+                              )}
+                            </td>
+                            <td>
+                              {reasoningEffort ? (
+                                <span
+                                  className={styles.reasoningEffort}
+                                  title={record.reasoningEffort ?? reasoningEffort}
+                                >
+                                  {reasoningEffort}
                                 </span>
                               ) : (
                                 <span className={styles.muted}>—</span>

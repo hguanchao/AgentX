@@ -348,6 +348,10 @@ async fn proxy_with_provider(
     let mut req = original_req.clone();
     let value = original_value.clone();
     let requested_model = req.model.clone();
+    let reasoning_effort = req
+        .reasoning
+        .as_ref()
+        .and_then(|reasoning| reasoning.effective_effort());
     let mut vision_rewritten = false;
     if crate::capabilities::vision::request_needs_fallback(
         cfg,
@@ -467,6 +471,7 @@ async fn proxy_with_provider(
                     requested_model: &requested_model,
                     agent: agent.as_deref(),
                     account: None,
+                    reasoning_effort: reasoning_effort.as_deref(),
                     security: None,
                 },
                 req.stream,
@@ -610,6 +615,7 @@ async fn proxy_with_provider(
                                     requested_model: &requested_model,
                                     agent: agent.as_deref(),
                                     account: Some(account_label.as_str()),
+                                    reasoning_effort: reasoning_effort.as_deref(),
                                     security: security_record.clone(),
                                 },
                                 attempt_started,
@@ -716,6 +722,7 @@ async fn proxy_with_provider(
                                 requested_model: &requested_model,
                                 agent: agent.as_deref(),
                                 account: Some(account_label.as_str()),
+                                reasoning_effort: reasoning_effort.as_deref(),
                                 security: security_record.clone(),
                             },
                             started,
@@ -857,6 +864,7 @@ async fn proxy_with_provider(
                             requested_model: &requested_model,
                             agent: agent.as_deref(),
                             account: account_label.as_deref(),
+                            reasoning_effort: reasoning_effort.as_deref(),
                             security: security_record.clone(),
                         },
                         attempt_started,
@@ -931,6 +939,7 @@ async fn proxy_with_provider(
                         requested_model: &requested_model,
                         agent: agent.as_deref(),
                         account: account_label.as_deref(),
+                        reasoning_effort: reasoning_effort.as_deref(),
                         security: security_record.clone(),
                     },
                     started,
@@ -1007,6 +1016,10 @@ async fn finalize_success(
     let mut diagnostics = diagnostics;
     diagnostics.response_status = response_status;
     diagnostics.response_headers = response_headers;
+    let reasoning_effort = req
+        .reasoning
+        .as_ref()
+        .and_then(|reasoning| reasoning.effective_effort());
     if req.stream {
         let gemini_json_array = inbound == Protocol::Gemini && !gemini_sse;
         let response = if is_passthrough {
@@ -1023,6 +1036,7 @@ async fn finalize_success(
                         started,
                         agent: agent.clone(),
                         account: account.clone(),
+                        reasoning_effort: reasoning_effort.clone(),
                         security: security.clone(),
                         security_engine: state.inner.security.clone(),
                         diagnostics,
@@ -1044,6 +1058,7 @@ async fn finalize_success(
                         started,
                         agent: agent.clone(),
                         account: account.clone(),
+                        reasoning_effort: reasoning_effort.clone(),
                         security: security.clone(),
                         security_engine: state.inner.security.clone(),
                         diagnostics,
@@ -1075,6 +1090,7 @@ async fn finalize_success(
                 requested_model,
                 agent: agent.as_deref(),
                 account: account.as_deref(),
+                reasoning_effort: reasoning_effort.as_deref(),
                 security,
             },
             started,
@@ -1108,6 +1124,7 @@ async fn finalize_success(
                     requested_model,
                     agent: agent.as_deref(),
                     account: account.as_deref(),
+                    reasoning_effort: reasoning_effort.as_deref(),
                     security,
                 },
                 started,

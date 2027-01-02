@@ -202,6 +202,8 @@ export interface UsageRecord {
   error?: string
   agent?: string
   account?: string
+  /** 请求指定的推理强度；旧记录无此字段。 */
+  reasoningEffort?: string
   firstTokenMs?: number
   security?: {
     masked: number

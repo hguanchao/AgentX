@@ -890,6 +890,7 @@ async fn usage_records_capture_agent_account_and_stream_first_token() {
         .body(Body::from(
             json!({
                 "model": "m",
+                "reasoning_effort": "high",
                 "messages": [{ "role": "user", "content": "hi" }]
             })
             .to_string(),
@@ -909,6 +910,7 @@ async fn usage_records_capture_agent_account_and_stream_first_token() {
     let record: Value = serde_json::from_str(raw.lines().last().unwrap()).unwrap();
     assert_eq!(record["agent"], "Claude Code");
     assert_eq!(record["account"], "密钥 #1");
+    assert_eq!(record["reasoningEffort"], "high");
     assert_eq!(record["stream"], false);
     assert!(record.get("firstTokenMs").is_none());
 
@@ -922,6 +924,7 @@ async fn usage_records_capture_agent_account_and_stream_first_token() {
             json!({
                 "model": "m",
                 "stream": true,
+                "reasoning_effort": "low",
                 "messages": [{ "role": "user", "content": "hi" }]
             })
             .to_string(),
@@ -952,6 +955,7 @@ async fn usage_records_capture_agent_account_and_stream_first_token() {
     let stream_record = stream_record.expect("stream usage record");
     assert_eq!(stream_record["agent"], "Codex");
     assert_eq!(stream_record["account"], "密钥 #1");
+    assert_eq!(stream_record["reasoningEffort"], "low");
     assert!(stream_record["firstTokenMs"].is_number());
 }
 
