@@ -3,14 +3,14 @@
 // Settings (all optional): MUSE_WEB_HOME, MUSE_WEB_ENGINE_PORT, MUSE_WEB_PROXY, MUSE_WEB_BROWSER
 // (headless | hidden | show), MUSE_WEB_CHROME, MUSE_WEB_SITE, MUSE_WEB_IDLE_MIN.
 // MUSE_WEB_PARENT_PID is set by the plugin: the engine stops when that process exits.
-import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs"
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs"
 import path from "node:path"
 import { findBrowser } from "./browser.mjs"
 import { Logins } from "./login.mjs"
 import { AuthError, Muse, QuotaError, redact } from "./muse.mjs"
 import { proxiedFetch, resolveProxy, withLoopbackNoProxy } from "./net.mjs"
 import { watchParent } from "./parent.mjs"
-import { dataDir, engineKey, enginePort } from "./paths.mjs"
+import { dataDir, engineKey, enginePort, writePrivate } from "./paths.mjs"
 import { createServer, VERSION } from "./server.mjs"
 import { Store } from "./store.mjs"
 
@@ -92,6 +92,22 @@ const muse = new Muse({
   onCookies: (id, cookies, exp, vm, gen) => store.update(id, cookies, exp, vm, gen),
   onLost: (why) => log(`${new Date().toTimeString().slice(0, 8)} browser lost (${why}) — a new one starts with the next request`),
 })
+// 账号额度读数落盘：引擎重启或浏览器闲置释放后仍先展示上次额度，再在后台刷新。
+const usageFile = path.join(dir, "usage.json")
+try {
+  const saved = JSON.parse(readFileSync(usageFile, "utf8"))
+  for (const handle of store.handles()) {
+    const hit = saved?.[handle]
+    if (hit && typeof hit === "object" && Array.isArray(hit.windows)) muse.usage.set(handle, hit)
+  }
+} catch {}
+function saveUsage() {
+  try {
+    const out = {}
+    for (const [id, hit] of muse.usage) out[id] = hit
+    writePrivate(usageFile, JSON.stringify(out))
+  } catch {}
+}
 const logins = new Logins({
   site,
   executable,
@@ -152,7 +168,10 @@ async function readUsage(account, maxAgeMs = 0) {
   const at = () => new Date().toTimeString().slice(0, 8)
   try {
     const u = await muse.readUsage(account, { maxAgeMs })
-    if (u && u.at >= t0) log(`${at()} usage account=${account.id} ${Date.now() - t0}ms ${u.windows.map((w) => `${w.name}=${w.used}%`).join(" ")}`)
+    if (u && u.at >= t0) {
+      saveUsage()
+      log(`${at()} usage account=${account.id} ${Date.now() - t0}ms ${u.windows.map((w) => `${w.name}=${w.used}%`).join(" ")}`)
+    }
   } catch (err) {
     log(`${at()} usage account=${account.id} failed reason=${redact(err.message)}`)
   }

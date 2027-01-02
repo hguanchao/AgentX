@@ -324,7 +324,7 @@ export const MusePlugin = async () => ({
       }
       const windows = structured(body.windows)
       if (windows.length) return { ...card, windows, signIn: "kept" }
-      if (card.plan) return { ...card, windows: [], signIn: "kept" }
+      if (body.notRead || card.plan) return { ...card, windows: [], notRead: true, signIn: "kept" }
       return { error: text(body.error) || "用量数据不可用" }
     },
     async loader(getAuth) {

@@ -307,7 +307,20 @@ export function createServer({ muse, logins, store, key, port = 18611, log = () 
   const busy = new Set()
   const refreshing = new Map()
   const tasks = new Map()
+  const usageWakes = new Set()
   let closed = false
+
+  // 账号浏览器闲置关闭后没有内存里的额度读数：后台唤醒一次并读取，GET /v1/usage 立即返回 notRead，
+  // 前端会在后台轮询，读取完成后自动展示额度。
+  function wakeForUsage(acct) {
+    if (usageWakes.has(acct.id)) return
+    usageWakes.add(acct.id)
+    Promise.resolve()
+      .then(() => muse.warm(acct))
+      .then(() => readUsage(acct, 0))
+      .catch((err) => log(`usage wake failed account=${acct.id} reason=${redact(err?.message || err)}`))
+      .finally(() => usageWakes.delete(acct.id))
+  }
 
   function authorize(req) {
     const header = String(req.headers.authorization || "")
@@ -775,6 +788,9 @@ export function createServer({ muse, logins, store, key, port = 18611, log = () 
       meta.account = acct.id
       let u = muse.usageOf(acct.id)
       const { ready } = muse.state(acct.id)
+      if ((!u || Date.now() - u.at > USAGE_STALE_MS) && !ready && !busy.has(acct.id)) {
+        wakeForUsage(acct)
+      }
       if (ready && !busy.has(acct.id) && (!u || Date.now() - u.at > USAGE_STALE_MS)) {
         const reading = readUsage(acct, USAGE_STALE_MS)
         // under the plugin's 10 s for an engine call; a slower reading shows on the next ask
@@ -790,11 +806,18 @@ export function createServer({ muse, logins, store, key, port = 18611, log = () 
           }
         }
       }
-      const status = busy.has(acct.id) ? "正在回答" : ready ? "已就绪" : "闲置，下一条约需 30 秒唤醒"
+      const status = busy.has(acct.id)
+        ? "正在回答"
+        : ready
+          ? "已就绪"
+          : usageWakes.has(acct.id)
+            ? "正在唤醒账号读取额度"
+            : "闲置，下一条约需 30 秒唤醒"
       const expires = expiryMs(acct.cookies_exp)
       json(res, 200, {
         plan: `${u?.plan || "muse.ai"} · ${status}`,
         windows: u?.windows || [],
+        ...(!u ? { notRead: true } : {}),
         ...(acct.label ? { user: acct.label } : {}),
         ...(expires ? { until: new Date(expires).toISOString() } : {}),
         ...(u?.asOf || u?.at ? { asOf: u.asOf || new Date(u.at).toISOString() } : {}),

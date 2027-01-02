@@ -228,6 +228,7 @@ export function PluginProviderDialog({
   const [advancedInitial, setAdvancedInitial] = useState<string | null>(null)
   const nextRowKey = useRef(0)
   const usageRunRef = useRef(0)
+  const usagePollCountsRef = useRef<Record<string, number>>({})
 
   const accountSignature = (provider?.accounts ?? []).map((account) => account.key).join('|')
   const modelsSignature = `${(provider?.models ?? [])
@@ -306,7 +307,7 @@ export function PluginProviderDialog({
       pid: string,
       accountKey: string,
       run: number,
-      options?: { force?: boolean },
+      options?: { force?: boolean; silent?: boolean },
     ) => {
       const cached = getPluginProviderUsageCache(pid, accountKey)
       if (!options?.force && cached && isPluginProviderUsageFresh(cached)) {
@@ -316,24 +317,28 @@ export function PluginProviderDialog({
         }))
         return
       }
-      setUsage((prev) => ({
-        ...prev,
-        [accountKey]: {
-          loading: true,
-          data: prev[accountKey]?.data ?? cached?.data ?? null,
-          error: null,
-        },
-      }))
+      if (!options?.silent) {
+        setUsage((prev) => ({
+          ...prev,
+          [accountKey]: {
+            loading: true,
+            data: prev[accountKey]?.data ?? cached?.data ?? null,
+            error: null,
+          },
+        }))
+      }
       try {
         const data = await fetchPluginProviderUsage(pid, accountKey)
-        setPluginProviderUsageCache(pid, accountKey, data)
         if (run !== usageRunRef.current) return
+        setPluginProviderUsageCache(pid, accountKey, data)
+        if (!data.notRead) delete usagePollCountsRef.current[accountKey]
         setUsage((prev) => ({
           ...prev,
           [accountKey]: { loading: false, data, error: null },
         }))
       } catch (err) {
         if (run !== usageRunRef.current) return
+        if (options?.silent) return
         setUsage((prev) => ({
           ...prev,
           [accountKey]: {
@@ -349,6 +354,7 @@ export function PluginProviderDialog({
 
   useEffect(() => {
     const run = ++usageRunRef.current
+    usagePollCountsRef.current = {}
     if (!provider || !provider.usage) {
       setUsage({})
       return
@@ -381,6 +387,33 @@ export function PluginProviderDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [providerId, accountSignature, provider?.usage, loadUsageForAccount, usageRefreshSeed])
+
+  // 引擎在后台唤醒账号并读取额度时先返回 notRead，此处静默轮询直到额度就绪（最多约 2 分钟）。
+  useEffect(() => {
+    if (!open || !provider?.usage) return
+    const pending = provider.accounts.filter((account) => {
+      const state = usage[account.key]
+      return Boolean(state?.data?.notRead) && !state?.loading && !state?.error
+    })
+    if (pending.length === 0) return
+    const pid = provider.id
+    const timers = pending
+      .map((account) => {
+        const attempts = usagePollCountsRef.current[account.key] ?? 0
+        if (attempts >= 24) return null
+        return window.setTimeout(() => {
+          usagePollCountsRef.current[account.key] = attempts + 1
+          void loadUsageForAccount(pid, account.key, usageRunRef.current, {
+            force: true,
+            silent: true,
+          })
+        }, 5000)
+      })
+      .filter((timer): timer is number => timer !== null)
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer)
+    }
+  }, [open, provider, loadUsageForAccount, usage])
 
   const models = provider?.models ?? []
   const selectedModelsFromProvider = useMemo(
@@ -842,6 +875,7 @@ export function PluginProviderDialog({
     if (!provider.usage) return
     const busyKey = `usage:${accountKey}`
     if (busy) return
+    usagePollCountsRef.current[accountKey] = 0
     setBusy(busyKey)
     try {
       await loadUsageForAccount(provider.id, accountKey, usageRunRef.current, { force: true })
@@ -1249,7 +1283,10 @@ export function PluginProviderDialog({
                                   </div>
                                 ) : null}
                                 {usageState.data.notRead ? (
-                                  <div className={styles.usageMuted}>暂未读取到用量信息</div>
+                                  <div className={styles.usageLoading}>
+                                    <LoaderCircle size={12} className={styles.spin} aria-hidden="true" />
+                                    <span>暂未读取到额度，正在唤醒账号获取…</span>
+                                  </div>
                                 ) : null}
                                 {(usageState.data.windows ?? []).map((window, index) => {
                                   const percent = usagePercent(window)
