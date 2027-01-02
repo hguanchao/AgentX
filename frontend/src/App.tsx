@@ -25,6 +25,7 @@ import type { ViewId } from '@/types'
 import { formatHostPort, gatewayRootUrl } from '@/utils/address'
 import { applyReduceMotion } from '@/utils/motion'
 import { AgentsView } from '@/views/AgentsView'
+import { FingerprintView } from '@/views/FingerprintView'
 import { GatewayView } from '@/views/GatewayView'
 import { ProvidersView } from '@/views/ProvidersView'
 import { RouteGroupsView } from '@/views/RouteGroupsView'
@@ -421,6 +422,8 @@ export default function App() {
             ) : (
               <div className={styles.loadingBox}>正在读取用量数据…</div>
             ))}
+
+          {activeView === 'fingerprint' && <FingerprintView providers={providers} />}
 
           {activeView === 'settings' && (
             <SettingsView

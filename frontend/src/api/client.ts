@@ -948,3 +948,65 @@ export function fetchGatewayKeySecret(id: string): Promise<{ key: string }> {
   return apiFetch<{ key: string }>(`/api/gateway-keys/${encodeURIComponent(id)}/key`)
 }
 
+export interface FingerprintChallenge {
+  id: string
+  title: string
+  prompt: string
+  expectedAnswer?: string
+}
+
+export interface FingerprintSample {
+  challengeId: string
+  ok: boolean
+  status?: number
+  error?: string
+  latencyMs: number
+  raw: string
+  answer?: string
+}
+
+export interface FingerprintTarget {
+  model: string
+  status: 'pending' | 'running' | 'done' | 'canceled'
+  samples: FingerprintSample[]
+}
+
+export interface FingerprintRun {
+  id: string
+  startedAtMs: number
+  finishedAtMs?: number | null
+  status: 'running' | 'completed' | 'canceled'
+  targets: FingerprintTarget[]
+}
+
+export function fetchFingerprintChallenges(): Promise<FingerprintChallenge[]> {
+  return apiFetch<FingerprintChallenge[]>('/api/fingerprint/challenges')
+}
+
+export function startFingerprintRun(models: string[]): Promise<FingerprintRun> {
+  return apiFetch<FingerprintRun>('/api/fingerprint/runs', {
+    method: 'POST',
+    body: JSON.stringify({ models }),
+  })
+}
+
+export function fetchFingerprintRun(id: string): Promise<FingerprintRun> {
+  return apiFetch<FingerprintRun>(`/api/fingerprint/runs/${encodeURIComponent(id)}`)
+}
+
+export function cancelFingerprintRun(id: string): Promise<FingerprintRun> {
+  return apiFetch<FingerprintRun>(`/api/fingerprint/runs/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+  })
+}
+
+export function fetchFingerprintHistory(): Promise<FingerprintRun[]> {
+  return apiFetch<FingerprintRun[]>('/api/fingerprint/history')
+}
+
+export function deleteFingerprintHistory(id: string): Promise<void> {
+  return apiFetch<void>(`/api/fingerprint/history/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+

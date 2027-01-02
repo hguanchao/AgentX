@@ -3,6 +3,7 @@
 pub(crate) mod agents;
 mod backup;
 mod capabilities;
+mod fingerprint;
 mod gateway_keys;
 mod providers;
 mod route_groups;
@@ -90,6 +91,21 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/gateway-keys/{id}/key",
             get(gateway_keys::get_gateway_key_secret),
+        )
+        .route(
+            "/api/fingerprint/challenges",
+            get(fingerprint::list_challenges),
+        )
+        .route("/api/fingerprint/runs", post(fingerprint::start_run))
+        .route("/api/fingerprint/runs/{id}", get(fingerprint::get_run))
+        .route(
+            "/api/fingerprint/runs/{id}/cancel",
+            post(fingerprint::cancel_run),
+        )
+        .route("/api/fingerprint/history", get(fingerprint::list_history))
+        .route(
+            "/api/fingerprint/history/{id}",
+            axum::routing::delete(fingerprint::delete_history),
         )
         .route("/api/agents", get(agents::list_agents))
         .route("/api/agents/{id}/connect", post(agents::connect_agent))

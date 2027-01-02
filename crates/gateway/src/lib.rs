@@ -9,6 +9,7 @@ mod client_identity;
 mod diagnostics;
 mod error;
 mod favicon;
+mod fingerprint;
 mod optional_fields;
 mod plugin_bridge;
 mod probe;
@@ -206,6 +207,8 @@ pub(crate) struct Inner {
     pub security: Arc<security::SecurityEngine>,
     /// Shared runtime state for media/search capability adapters.
     pub capabilities: capabilities::CapabilityRuntime,
+    /// 模型指纹检测任务与本地历史。
+    pub fingerprints: Arc<fingerprint::FingerprintStore>,
 }
 
 impl AppState {
@@ -277,6 +280,14 @@ impl AppState {
         let plugins = agentx_plugins::PluginManager::new(vault_dir.clone());
         let favicons = favicon::FaviconCache::new(vault_dir.join("favicons"));
         let security = Arc::new(security::SecurityEngine::load(&vault_dir));
+        let data_dir = usage_store
+            .path()
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| vault_dir.clone());
+        let fingerprints = Arc::new(fingerprint::FingerprintStore::load(
+            fingerprint::history_path_in(&data_dir),
+        ));
 
         let state = Self {
             inner: Arc::new(Inner {
@@ -304,6 +315,7 @@ impl AppState {
                 balances: balance::BalanceCache::default(),
                 security,
                 capabilities: capabilities::CapabilityRuntime::default(),
+                fingerprints,
             }),
         };
         let scheduler = state.clone();

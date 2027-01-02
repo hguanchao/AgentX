@@ -37,6 +37,11 @@ export const VIEWS: Record<ViewId, ViewMeta> = {
     title: '用量',
     subtitle: '查看请求量、Token 消耗、缓存命中与响应表现，回顾用量趋势与每日活跃分布。',
   },
+  fingerprint: {
+    label: '指纹检测',
+    title: '模型指纹检测',
+    subtitle: '对多个模型发送同一组数值挑战，对比回答一致性，辅助排查渠道模型替换或降级。',
+  },
   settings: {
     label: '设置',
     title: '设置',
