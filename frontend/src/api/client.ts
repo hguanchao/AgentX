@@ -995,22 +995,6 @@ export function fetchRouteTraces(): Promise<RouteTrace[]> {
   return apiFetch<RouteTrace[]>('/api/route-traces')
 }
 
-export interface DoctorReport {
-  status: 'ok' | 'warn'
-  checkedAtMs: number
-  gateway: { bind: string; port: number; running: boolean }
-  providers: { total: number; enabled: number; models: number }
-  gatewayKeys: { total: number; expired: number }
-  agents: { total: number; connected: number }
-  security: { enabled: boolean }
-  delistedModels: { count: number }
-  warnings: string[]
-}
-
-export function fetchDoctorReport(): Promise<DoctorReport> {
-  return apiFetch<DoctorReport>('/api/doctor')
-}
-
 export interface DelistedModel {
   providerId: string
   providerName: string

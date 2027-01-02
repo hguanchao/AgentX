@@ -1,4 +1,4 @@
-//! 网关运行特性端到端测试：供应商回退、路由追踪、一键体检、临时下架、配置方案与 Agent 可见模型。
+//! 网关运行特性端到端测试：供应商回退、路由追踪、临时下架、配置方案与 Agent 可见模型。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -191,36 +191,6 @@ async fn provider_fallback_trace_records_attempts() {
     assert_eq!(attempts[1]["model"], "shared");
 }
 
-#[tokio::test]
-async fn doctor_reports_configuration_warnings() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut missing_key = provider("a", "http://127.0.0.1:1/v1", &["m1"]);
-    missing_key.api_keys.clear();
-    let mut disabled = provider("b", "http://127.0.0.1:1/v1", &["m2"]);
-    disabled.enabled = false;
-    let cfg = AppConfig {
-        providers: vec![missing_key, disabled],
-        ..AppConfig::default()
-    };
-    let state = make_state(dir.path(), cfg).await;
-
-    let (status, body) = call(
-        &state,
-        Request::get("/api/doctor").body(Body::empty()).unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let report: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(report["status"], "warn");
-    assert_eq!(report["gateway"]["running"], false);
-    assert_eq!(report["providers"]["enabled"], 1);
-    assert!(report.get("routeGroups").is_none());
-    let warnings = report["warnings"].as_array().unwrap();
-    assert!(warnings
-        .iter()
-        .any(|warning| warning.as_str().unwrap().contains("未配置 API Key")));
-}
-
 fn model_missing_upstream() -> Router {
     Router::new().route(
         "/v1/chat/completions",
@@ -331,20 +301,6 @@ async fn deprecated_model_is_delisted_and_falls_back_to_next_provider() {
     let attempts = traces[0]["attempts"].as_array().unwrap();
     assert_eq!(attempts.len(), 1);
     assert_eq!(attempts[0]["providerId"], "b");
-
-    // 体检提示临时下架模型。
-    let (_, body) = call(
-        &state,
-        Request::get("/api/doctor").body(Body::empty()).unwrap(),
-    )
-    .await;
-    let report: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(report["delistedModels"]["count"], 1);
-    assert!(report["warnings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|warning| warning.as_str().unwrap().contains("临时下架")));
 
     // 手动恢复后模型回到目录。
     let restore = json!({ "providerId": "a", "upstreamModel": "m1" });
