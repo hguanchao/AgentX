@@ -102,6 +102,7 @@ export interface PluginProviderInfo {
   accounts: PluginProviderAccount[]
   models: PluginProviderModel[]
   modelSettings?: Record<string, PluginProviderModelSettings>
+  extraModels?: string[]
   headers?: Record<string, string>
   extraBody?: Record<string, unknown>
   clientIdentity?: ClientIdentity
@@ -225,10 +226,11 @@ export function refreshPluginProviders(provider?: string): Promise<PluginProvide
 export function updatePluginProviderModels(
   provider: string,
   models: string[],
+  extraModels: string[] = [],
 ): Promise<PluginProvidersCatalog> {
   return apiFetch<PluginProvidersCatalog>(
     '/api/plugin-providers/models',
-    { method: 'POST', body: JSON.stringify({ provider, models }) },
+    { method: 'POST', body: JSON.stringify({ provider, models, extraModels }) },
     30_000,
   )
 }
@@ -242,6 +244,25 @@ export function updatePluginProviderModelSettings(
     '/api/plugin-providers/model-settings',
     { method: 'POST', body: JSON.stringify({ provider, model, settings }) },
     30_000,
+  )
+}
+
+export interface PluginProviderModelTestResult {
+  ok: boolean
+  status: number | null
+  model: string
+  latencyMs: number
+  error?: string
+}
+
+export function testPluginProviderModel(
+  provider: string,
+  model: string,
+): Promise<PluginProviderModelTestResult> {
+  return apiFetch<PluginProviderModelTestResult>(
+    '/api/plugin-providers/test-model',
+    { method: 'POST', body: JSON.stringify({ provider, model }) },
+    35_000,
   )
 }
 

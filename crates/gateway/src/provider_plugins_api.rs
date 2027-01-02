@@ -34,6 +34,10 @@ pub(crate) fn add_routes(router: Router<AppState>) -> Router<AppState> {
         .route("/api/plugin-providers/signin/cancel", post(signin_cancel))
         .route("/api/plugin-providers/models", post(set_provider_models))
         .route(
+            "/api/plugin-providers/test-model",
+            post(test_provider_model),
+        )
+        .route(
             "/api/plugin-providers/model-settings",
             post(set_provider_model_settings),
         )
@@ -310,10 +314,13 @@ async fn signin_cancel(
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ProviderModelsInput {
     provider: String,
     #[serde(default)]
     models: Vec<String>,
+    #[serde(default)]
+    extra_models: Vec<String>,
 }
 
 async fn set_provider_models(
@@ -324,7 +331,7 @@ async fn set_provider_models(
         .inner
         .plugins
         .providers()
-        .set_provider_models(input.provider.trim(), input.models)
+        .set_provider_models(input.provider.trim(), input.models, input.extra_models)
         .map_err(ApiError::bad_request)?;
     super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(catalog))
@@ -351,6 +358,81 @@ async fn set_provider_model_settings(
         .map_err(ApiError::bad_request)?;
     super::api::agents::resync_connected_agents(&state).await;
     Ok(Json(catalog))
+}
+
+#[derive(Debug, Deserialize)]
+struct ProviderModelTestInput {
+    provider: String,
+    model: String,
+}
+
+/// Sends a minimal probe through the local plugin bridge so plugin providers get the same
+/// model reachability test as custom API providers.
+async fn test_provider_model(
+    State(state): State<AppState>,
+    Json(input): Json<ProviderModelTestInput>,
+) -> Result<Json<crate::probe::TestResult>, ApiError> {
+    let provider_id = input.provider.trim();
+    let model_id = input.model.trim();
+    let manager = state.inner.plugins.providers();
+    let provider = manager
+        .provider(provider_id)
+        .ok_or_else(|| ApiError::bad_request(format!("未找到插件供应商：{provider_id}")))?;
+    let model = provider
+        .models
+        .iter()
+        .find(|item| item.id == model_id)
+        .ok_or_else(|| ApiError::bad_request(format!("未找到模型：{model_id}")))?;
+    let proto = match model.protocol.as_str() {
+        "anthropic" => agentx_plugins::provider::PluginProtocol::Anthropic,
+        "responses" => agentx_plugins::provider::PluginProtocol::Responses,
+        "chat" => agentx_plugins::provider::PluginProtocol::Chat,
+        _ => {
+            return Err(ApiError::bad_request(format!(
+                "模型 {model_id} 暂不支持转发，无法测试"
+            )));
+        }
+    };
+    if !provider.signed_in {
+        return Err(ApiError::bad_request(format!(
+            "{} 尚未登录账号，无法测试模型",
+            provider.name
+        )));
+    }
+    let api_keys: Vec<String> = provider
+        .accounts
+        .iter()
+        .map(|account| account.key.trim().to_string())
+        .filter(|key| !key.is_empty())
+        .collect();
+    if api_keys.is_empty() {
+        return Err(ApiError::bad_request(format!(
+            "{} 没有可用账号，无法测试模型",
+            provider.name
+        )));
+    }
+    let cfg = state.config_snapshot().await;
+    let root = crate::plugin_bridge::bridge_root(&state, &cfg)
+        .await
+        .ok_or_else(|| ApiError::bad_request("本地网关未启动，无法测试模型"))?;
+    let base_url = format!("{root}/{}/{}/v1", provider.id, proto.as_str());
+    let settings = crate::probe::ProbeSettings {
+        api_key: api_keys[0].clone(),
+        api_keys,
+        headers: provider.headers.clone(),
+        extra_body: provider.extra_body.clone(),
+        client_identity: provider.client_identity,
+    };
+    let result = crate::probe::test_model(
+        &state.inner.http,
+        crate::plugin_bridge::agentx_protocol(proto),
+        &base_url,
+        &settings,
+        &model.id,
+    )
+    .await
+    .map_err(ApiError::bad_request)?;
+    Ok(Json(result))
 }
 
 #[derive(Debug, Deserialize)]

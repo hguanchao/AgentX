@@ -7,19 +7,21 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react'
 import {
+  Activity,
   Check,
   CheckCircle2,
   ChevronDown,
-  Copy,
   ExternalLink,
   LoaderCircle,
   LogIn,
   LogOut,
+  Plus,
   Plug,
   RefreshCw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   TriangleAlert,
   UserRound,
   X,
@@ -32,6 +34,7 @@ import {
   runPluginProviderAction,
   setPluginProviderAutoCheckin,
   signOutPluginProvider,
+  testPluginProviderModel,
   updatePluginProviderAdvanced,
   updatePluginProviderModelSettings,
   updatePluginProviderModels,
@@ -46,17 +49,15 @@ import {
   type PluginProviderUsageAction,
 } from '@/api/client'
 import { PluginIcon } from '@/components/PluginIcon'
+import { ModelContextMenu } from '@/components/ModelContextMenu'
 import {
   Button,
-  ContextMenu,
   Dialog,
   DialogBody,
   DialogFooter,
   DialogHeader,
   DialogIcon,
   Input,
-  MenuItem,
-  MenuSeparator,
   Switch,
   Tooltip,
   useToast,
@@ -134,6 +135,32 @@ interface ModelMenuState {
   y: number
 }
 
+type TestState =
+  | { state: 'testing' }
+  | { state: 'ok'; latencyMs: number }
+  | { state: 'fail'; error?: string }
+
+const TEST_CONCURRENCY = 3
+const TEST_LIMIT = 20
+
+async function runPool<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  let cursor = 0
+  const count = Math.min(limit, items.length)
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      while (cursor < items.length) {
+        const item = items[cursor]
+        cursor += 1
+        if (item !== undefined) await worker(item)
+      }
+    }),
+  )
+}
+
 export function PluginProviderDialog({
   provider,
   open,
@@ -146,9 +173,13 @@ export function PluginProviderDialog({
   const { showToast } = useToast()
   const providerId = provider?.id ?? null
   const [selectedModels, setSelectedModels] = useState<Set<string>>(new Set())
+  const [extraModels, setExtraModels] = useState<string[]>([])
+  const [manualModel, setManualModel] = useState('')
   const [autoCheckin, setAutoCheckin] = useState(false)
   const [modelQuery, setModelQuery] = useState('')
   const [contextMenu, setContextMenu] = useState<ModelMenuState | null>(null)
+  const [testStates, setTestStates] = useState<Record<string, TestState>>({})
+  const activeTestsRef = useRef<Set<string>>(new Set())
   const [modelSettingsId, setModelSettingsId] = useState<string | null>(null)
   const [modelSettingsDraft, setModelSettingsDraft] = useState<ModelSettingsDraft | null>(null)
   const [modelSettingsInitial, setModelSettingsInitial] = useState<ModelSettingsDraft | null>(null)
@@ -164,9 +195,9 @@ export function PluginProviderDialog({
   const usageRunRef = useRef(0)
 
   const accountSignature = (provider?.accounts ?? []).map((account) => account.key).join('|')
-  const modelsSignature = (provider?.models ?? [])
+  const modelsSignature = `${(provider?.models ?? [])
     .map((model) => `${model.id}:${model.selected === false ? 0 : 1}`)
-    .join('|')
+    .join('|')}|extras:${(provider?.extraModels ?? []).join('|')}`
 
   const savedAdvancedSignature = useMemo(
     () =>
@@ -206,9 +237,13 @@ export function PluginProviderDialog({
     setSelectedModels(
       new Set(provider.models.filter((model) => model.selected !== false).map((model) => model.id)),
     )
+    setExtraModels(provider.extraModels ?? [])
+    setManualModel('')
     setAutoCheckin(Boolean(provider.autoCheckin))
     setModelQuery('')
     setContextMenu(null)
+    activeTestsRef.current.clear()
+    setTestStates({})
     setModelSettingsId(null)
     setModelSettingsDraft(null)
     setModelSettingsInitial(null)
@@ -221,6 +256,7 @@ export function PluginProviderDialog({
     setSelectedModels(
       new Set(provider.models.filter((model) => model.selected !== false).map((model) => model.id)),
     )
+    setExtraModels(provider.extraModels ?? [])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelsSignature])
 
@@ -317,29 +353,69 @@ export function PluginProviderDialog({
     [models],
   )
   const modelsDirty =
-    models.length > 0 &&
-    (selectedModels.size !== selectedModelsFromProvider.size ||
-      [...selectedModels].some((id) => !selectedModelsFromProvider.has(id)))
+    selectedModels.size !== selectedModelsFromProvider.size ||
+    [...selectedModels].some((id) => !selectedModelsFromProvider.has(id))
   const advancedSnapshot = JSON.stringify({
     clientIdentity,
     headers: headersRows.map((row) => [row.name, row.value]),
     extraBodyText,
   })
   const advancedDirty = advancedInitial !== null && advancedSnapshot !== advancedInitial
-  const dirty = modelsDirty || advancedDirty
+  const savedExtraModels = provider?.extraModels ?? []
+  const extrasDirty =
+    extraModels.length !== savedExtraModels.length ||
+    extraModels.some((id, index) => id !== savedExtraModels[index])
+  const dirty = modelsDirty || extrasDirty || advancedDirty
   const pendingCheckinCount =
     provider?.accounts.filter((account) => !isCheckinDone(account.checkinRecord)).length ?? 0
+  const allSelectedTesting =
+    selectedModels.size > 0 &&
+    [...selectedModels].every((id) => testStates[id]?.state === 'testing')
 
   if (!provider || !open) {
     return null
   }
 
-  const filteredModels = models.filter((model) => {
+  const availableModels: PluginProviderModel[] = (() => {
+    const seen = new Set<string>()
+    const result: PluginProviderModel[] = []
+    for (const model of models) {
+      if (seen.has(model.id)) continue
+      seen.add(model.id)
+      result.push(model)
+    }
+    for (const raw of extraModels) {
+      const id = raw.trim()
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      result.push({
+        id,
+        name: id,
+        npm: provider.npm,
+        url: provider.api,
+        apiId: id,
+        context: 0,
+        output: 0,
+        reasoning: false,
+        image: false,
+        inputs: ['text'],
+        variants: [],
+        selected: false,
+        free: false,
+        rate: 0,
+        tag: '',
+        protocol: 'chat',
+      })
+    }
+    return result
+  })()
+  const filteredModels = availableModels.filter((model) => {
     const keyword = modelQuery.trim().toLowerCase()
     if (!keyword) return true
     return `${model.name}\n${model.id}\n${model.tag}`.toLowerCase().includes(keyword)
   })
   const modelSections = groupModelsByKindAndMaker(filteredModels)
+  const testingAny = Object.values(testStates).some((state) => state.state === 'testing')
   const checkinText = checkinCopy(provider.id)
 
   const openModelMenu = (event: ReactMouseEvent<HTMLButtonElement>, modelId: string) => {
@@ -360,9 +436,90 @@ export function PluginProviderDialog({
     showToast(ok ? 'success' : 'error', ok ? '已复制模型 ID' : '复制模型 ID 失败')
   }
 
+  const runModelTests = async (targets: string[], single: boolean) => {
+    const requested = targets.map((id) => id.trim()).filter(Boolean)
+    if (requested.length === 0) {
+      showToast('warn', '请先选择至少一个模型')
+      return
+    }
+    const unsaved = requested.find((id) => !models.some((model) => model.id === id))
+    if (unsaved) {
+      showToast('warn', `模型 ${unsaved} 尚未保存，请先保存后再测试`)
+      return
+    }
+    const modelsToTest = requested.filter((id) => !activeTestsRef.current.has(id))
+    if (modelsToTest.length === 0) {
+      showToast(
+        'info',
+        single && requested[0] ? `模型 ${requested[0]} 正在测试中` : '所选模型正在测试中',
+      )
+      return
+    }
+    if (modelsToTest.length > TEST_LIMIT) {
+      showToast('error', `单次最多测试 ${TEST_LIMIT} 个模型，当前已选 ${modelsToTest.length} 个`)
+      return
+    }
+    for (const id of modelsToTest) activeTestsRef.current.add(id)
+    setTestStates((prev) => {
+      const next = { ...prev }
+      for (const id of modelsToTest) next[id] = { state: 'testing' }
+      return next
+    })
+
+    let okCount = 0
+    let singleLatency: number | undefined
+    const failures: Array<{ model: string; error: string }> = []
+    await runPool(modelsToTest, TEST_CONCURRENCY, async (id) => {
+      try {
+        const result = await testPluginProviderModel(provider.id, id)
+        if (result.ok) {
+          okCount += 1
+          if (single) singleLatency = result.latencyMs
+          setTestStates((prev) => ({
+            ...prev,
+            [id]: { state: 'ok', latencyMs: result.latencyMs },
+          }))
+        } else {
+          const message = result.error ?? '无响应'
+          failures.push({ model: id, error: message })
+          setTestStates((prev) => ({ ...prev, [id]: { state: 'fail', error: message } }))
+        }
+      } catch (err) {
+        const message = errorText(err)
+        failures.push({ model: id, error: message })
+        setTestStates((prev) => ({ ...prev, [id]: { state: 'fail', error: message } }))
+      } finally {
+        activeTestsRef.current.delete(id)
+      }
+    })
+
+    if (single) {
+      const model = modelsToTest[0] ?? ''
+      const failure = failures[0]
+      if (failure) {
+        showToast('error', `测试模型 ${model} 失败：${failure.error}`)
+      } else {
+        showToast('success', `${model} 测试通过（${singleLatency ?? 0} ms）`)
+      }
+    } else {
+      const failed = failures.length
+      showToast(
+        failed === 0 ? 'success' : 'error',
+        failed === 0
+          ? `测试模型完成：${modelsToTest.length} 个全部可用`
+          : `测试模型完成：${okCount} 个可用，${failed} 个失败`,
+      )
+    }
+  }
+
   const openModelSettings = (modelId: string) => {
-    const model = models.find((item) => item.id === modelId)
+    const model = availableModels.find((item) => item.id === modelId)
     if (!model) return
+    if (!models.some((item) => item.id === modelId)) {
+      setContextMenu(null)
+      showToast('warn', '请先保存模型后再配置模型高级设置')
+      return
+    }
     const initial = draftFromPluginModel(model, provider.modelSettings?.[modelId])
     setContextMenu(null)
     setModelSettingsId(modelId)
@@ -439,6 +596,37 @@ export function PluginProviderDialog({
       }
       return next
     })
+  }
+
+  const addManualModel = () => {
+    const id = manualModel.trim()
+    if (!id) {
+      showToast('warn', '请输入模型 ID')
+      return
+    }
+    if (selectedModels.has(id)) {
+      showToast('info', '模型已在列表中')
+      return
+    }
+    if (!availableModels.some((model) => model.id === id)) {
+      setExtraModels((prev) => (prev.includes(id) ? prev : [...prev, id]))
+    }
+    setSelectedModels((prev) => new Set(prev).add(id))
+    setManualModel('')
+    showToast('success', `已添加 ${id}`)
+  }
+
+  const selectAllModels = () => {
+    if (availableModels.length === 0) {
+      showToast('warn', '请先获取模型')
+      return
+    }
+    setSelectedModels(new Set(availableModels.map((model) => model.id)))
+    showToast('info', `已选择全部 ${availableModels.length} 个模型`)
+  }
+
+  const clearModels = () => {
+    setSelectedModels(new Set())
   }
 
   const handleAutoCheckinChange = async () => {
@@ -525,6 +713,7 @@ export function PluginProviderDialog({
             updated.models.filter((model) => model.selected !== false).map((model) => model.id),
           ),
         )
+        setExtraModels(updated.extraModels ?? [])
       }
       showToast(
         'success',
@@ -684,12 +873,11 @@ export function PluginProviderDialog({
     try {
       let latestCatalog: PluginProvidersCatalog | null = null
       let latestProvider = provider
-      if (modelsDirty) {
-        const listed = new Set(latestProvider.models.map((model) => model.id))
-        const chosen = latestProvider.models
+      if (modelsDirty || extrasDirty) {
+        const chosen = availableModels
+          .filter((model) => selectedModels.has(model.id))
           .map((model) => model.id)
-          .filter((id) => listed.has(id) && selectedModels.has(id))
-        latestCatalog = await updatePluginProviderModels(provider.id, chosen)
+        latestCatalog = await updatePluginProviderModels(provider.id, chosen, extraModels)
         latestProvider = latestCatalog.providers.find((item) => item.id === provider.id) ?? latestProvider
         onCatalog(latestCatalog)
       }
@@ -1084,15 +1272,15 @@ export function PluginProviderDialog({
               )}
             </section>
 
-            <section className={styles.section}>
-              <div className={styles.sectionHead}>
-                <div className={styles.sectionTitleRow}>
-                  <span className={styles.sectionTitle}>模型</span>
-                  {models.length > 0 ? (
-                    <span className={styles.count}>
-                      已选 {selectedModels.size} / {models.length}
-                    </span>
-                  ) : null}
+            <section className={providerStyles.formSection}>
+              <div className={providerStyles.sectionHead}>
+                <div className={providerStyles.sectionTitleGroup}>
+                  <h3 className={providerStyles.sectionTitle}>模型</h3>
+                  <span className={providerStyles.countBadge}>{selectedModels.size}</span>
+                  <Tooltip
+                    text="已选模型会暴露给客户端；也可手动添加模型 ID。右键模型可测试、复制 ID 或打开高级设置。"
+                    label="模型说明"
+                  />
                   {signInExpired ? (
                     <span className={styles.listError} title={provider.listError || '登录已过期'}>
                       <TriangleAlert size={11} strokeWidth={1.9} aria-hidden="true" />
@@ -1105,101 +1293,133 @@ export function PluginProviderDialog({
                     </span>
                   ) : null}
                 </div>
-                <div className={styles.sectionActions}>
+                <div className={providerStyles.sectionActions}>
                   <Button
                     type="button"
-                     variant="secondary" size="xs"
-                    disabled={busy !== null}
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy !== null || testingAny}
                     onClick={() => void handleRefreshModels()}
                   >
-                    <RefreshCw
-                      size={12}
-                      strokeWidth={1.9}
-                      className={busy === 'refresh' ? styles.spin : undefined}
-                      aria-hidden="true"
-                    />
-                    重新获取模型
+                    {busy === 'refresh' ? (
+                      <LoaderCircle size={13} className={styles.spin} aria-hidden="true" />
+                    ) : (
+                      <RefreshCw size={13} aria-hidden="true" />
+                    )}
+                    {busy === 'refresh' ? '获取中…' : '获取模型'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy !== null || allSelectedTesting}
+                    onClick={() => void runModelTests([...selectedModels], false)}
+                  >
+                    {allSelectedTesting ? (
+                      <LoaderCircle size={13} className={styles.spin} aria-hidden="true" />
+                    ) : (
+                      <Activity size={13} aria-hidden="true" />
+                    )}
+                    {allSelectedTesting ? '测试中…' : '测试模型'}
                   </Button>
                 </div>
               </div>
 
-              {models.length === 0 ? (
-                <div className={styles.emptyBox}>
-                  <span>{signedIn ? '暂无可选模型' : '登录账号后可查看并选择模型'}</span>
-                </div>
-              ) : (
-                <>
-                  <div className={styles.modelToolbar}>
+              <div className={providerStyles.modelPanel}>
+                <div className={providerStyles.modelToolbar}>
+                  <div className={providerStyles.modelToolbarTitle}>
+                    模型列表
+                    <span>已选 {selectedModels.size} 个</span>
+                  </div>
+                  <div className={providerStyles.modelTools}>
                     <Input
                       size="sm"
-                      wrapperClassName={styles.modelSearch}
-                      prefix={<Search size={13} strokeWidth={1.8} aria-hidden="true" />}
+                      mono
+                      wrapperClassName={providerStyles.miniSearch}
+                      prefix={<Search size={12} aria-hidden="true" />}
                       value={modelQuery}
                       onChange={(event) => setModelQuery(event.target.value)}
-                      placeholder={`筛选 ${models.length} 个模型…`}
+                      placeholder="筛选模型"
                       aria-label="筛选模型"
                       spellCheck={false}
                     />
-                    <Button
-                      type="button"
-                       variant="secondary" size="sm"
-                      onClick={() =>
-                        setSelectedModels(new Set(filteredModels.map((model) => model.id)))
-                      }
-                    >
+                    <Button type="button" variant="link" size="sm" onClick={selectAllModels}>
                       全选
                     </Button>
-                    <Button
-                      type="button"
-                       variant="secondary" size="sm"
-                      onClick={() =>
-                        setSelectedModels((prev) => {
-                          const next = new Set(prev)
-                          for (const model of filteredModels) next.delete(model.id)
-                          return next
-                        })
-                      }
-                    >
+                    <Button type="button" variant="link" size="sm" onClick={clearModels}>
                       清空
                     </Button>
                   </div>
-                  {filteredModels.length === 0 ? (
-                    <div className={styles.emptyBox}>
-                      <span>没有匹配的模型</span>
-                    </div>
-                  ) : (
-                    <div className={styles.modelGroups}>
-                      {modelSections.map((section) => (
-                        <section key={section.kind} className={styles.modelKindSection}>
-                          <div className={styles.modelKindHead}>
-                            <span className={styles.modelKindLabel}>{section.label}</span>
-                            <span className={styles.modelKindCount}>{section.count}</span>
-                          </div>
-                          <div className={styles.modelFamilyList}>
-                            {section.groups.map(([group, groupModels]) => (
-                              <div key={group} className={styles.modelGroup}>
-                                <span className={styles.modelGroupLabel}>{group}</span>
-                                <div className={styles.modelGroupChips}>
-                                  {groupModels.map((model) => (
-                                    <ModelChip
-                                      key={model.id}
-                                      model={model}
-                                      settings={provider.modelSettings?.[model.id]}
-                                      selected={selectedModels.has(model.id)}
-                                      onToggle={() => toggleModel(model.id)}
-                                      onContextMenu={(event) => openModelMenu(event, model.id)}
-                                    />
-                                  ))}
-                                </div>
+                </div>
+
+                {availableModels.length === 0 ? (
+                  <div className={providerStyles.modelEmpty}>
+                    <Sparkles size={13} aria-hidden="true" />
+                    {signedIn
+                      ? '尚未获取模型，点击「获取模型」或手动添加模型 ID'
+                      : '登录账号后可查看并选择模型'}
+                  </div>
+                ) : modelSections.length === 0 ? (
+                  <div className={providerStyles.modelEmpty}>
+                    <Search size={13} aria-hidden="true" />
+                    没有匹配的模型
+                  </div>
+                ) : (
+                  <div className={providerStyles.modelGroups}>
+                    {modelSections.map((section) => (
+                      <section key={section.kind} className={providerStyles.modelKindSection}>
+                        <div className={providerStyles.modelKindHead}>
+                          <span className={providerStyles.modelKindLabel}>{section.label}</span>
+                          <span className={providerStyles.modelKindCount}>{section.count}</span>
+                        </div>
+                        <div className={providerStyles.modelFamilyList}>
+                          {section.groups.map(([group, groupModels]) => (
+                            <div key={group} className={providerStyles.modelGroup}>
+                              <span className={providerStyles.modelGroupLabel}>{group}</span>
+                              <div className={providerStyles.modelChipRow}>
+                                {groupModels.map((model) => (
+                                  <ModelChip
+                                    key={model.id}
+                                    model={model}
+                                    settings={provider.modelSettings?.[model.id]}
+                                    selected={selectedModels.has(model.id)}
+                                    testState={testStates[model.id]}
+                                    onToggle={() => toggleModel(model.id)}
+                                    onContextMenu={(event) => openModelMenu(event, model.id)}
+                                  />
+                                ))}
                               </div>
-                            ))}
-                          </div>
-                        </section>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                )}
+
+                <div className={providerStyles.modelAddRow}>
+                  <Input
+                    mono
+                    size="sm"
+                    wrapperClassName={providerStyles.modelAddInput}
+                    prefix={<Plus size={14} aria-hidden="true" />}
+                    value={manualModel}
+                    onChange={(event) => setManualModel(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        addManualModel()
+                      }
+                    }}
+                    placeholder="手动添加模型 ID，回车确认"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <Button variant="secondary" size="sm" onClick={addManualModel}>
+                    添加
+                  </Button>
+                </div>
+              </div>
             </section>
 
             <section className={styles.section}>
@@ -1264,9 +1484,9 @@ export function PluginProviderDialog({
             <span className={styles.footerHint}>
               {autoCheckin
                 ? `${checkinText.auto}已自动保存；模型与高级设置修改后需点击保存`
-                : advancedDirty && !modelsDirty
+                : advancedDirty && !modelsDirty && !extrasDirty
                   ? '高级设置保存后生效'
-                  : models.length > 0
+                  : availableModels.length > 0
                     ? '模型选择保存后生效'
                     : ''}
             </span>
@@ -1293,20 +1513,26 @@ export function PluginProviderDialog({
           </DialogFooter>
 
           {contextMenu ? (
-            <ModelMenu
+            <ModelContextMenu
               x={contextMenu.x}
               y={contextMenu.y}
               modelId={contextMenu.modelId}
-              selected={selectedModels.has(contextMenu.modelId)}
+              testing={testStates[contextMenu.modelId]?.state === 'testing'}
+              canTest={
+                provider.signedIn &&
+                availableModels.some(
+                  (model) => model.id === contextMenu.modelId && model.protocol !== '',
+                )
+              }
+              onTest={() => {
+                const id = contextMenu.modelId
+                setContextMenu(null)
+                void runModelTests([id], true)
+              }}
               onCopy={() => {
                 const id = contextMenu.modelId
                 setContextMenu(null)
                 void handleCopyModelId(id)
-              }}
-              onToggle={() => {
-                const id = contextMenu.modelId
-                setContextMenu(null)
-                toggleModel(id)
               }}
               onSettings={() => {
                 const id = contextMenu.modelId
@@ -1325,7 +1551,7 @@ export function PluginProviderDialog({
               size="md"
             >
               <DialogHeader
-                title="模型设置"
+                title="模型高级设置"
                 subtitle={`${provider.name} · ${modelSettingsId} · ${modelGroupFor(modelSettingsId)}`}
                 leading={
                   <DialogIcon size="sm">
@@ -1363,8 +1589,8 @@ export function PluginProviderDialog({
                             }
                             inputMode="numeric"
                             placeholder={
-                              models.find((item) => item.id === modelSettingsId)?.context
-                                ? `默认 ${models.find((item) => item.id === modelSettingsId)?.context}`
+                              availableModels.find((item) => item.id === modelSettingsId)?.context
+                                ? `默认 ${availableModels.find((item) => item.id === modelSettingsId)?.context}`
                                 : '如 128000'
                             }
                             autoComplete="off"
@@ -1532,57 +1758,18 @@ export function PluginProviderDialog({
   )
 }
 
-function ModelMenu({
-  x,
-  y,
-  modelId,
-  selected,
-  onCopy,
-  onToggle,
-  onSettings,
-  onClose,
-}: {
-  x: number
-  y: number
-  modelId: string
-  selected: boolean
-  onCopy: () => void
-  onToggle: () => void
-  onSettings: () => void
-  onClose: () => void
-}) {
-  return (
-    <ContextMenu x={x} y={y} ariaLabel={`模型 ${modelId} 操作`} onClose={onClose}>
-      <MenuItem onClick={onCopy}>
-        <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span>复制模型 ID</span>
-      </MenuItem>
-      <MenuItem onClick={onToggle}>
-        {selected ? (
-          <X size={14} strokeWidth={1.8} aria-hidden="true" />
-        ) : (
-          <Check size={14} strokeWidth={1.8} aria-hidden="true" />
-        )}
-        <span>{selected ? '取消选择此模型' : '选择此模型'}</span>
-      </MenuItem>
-      <MenuSeparator />
-      <MenuItem onClick={onSettings}>
-        <SlidersHorizontal size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span>模型设置</span>
-      </MenuItem>
-    </ContextMenu>
-  )
-}
 function ModelChip({
   model,
   settings,
   selected,
+  testState,
   onToggle,
   onContextMenu,
 }: {
   model: PluginProviderModel
   settings?: PluginProviderModelSettings
   selected: boolean
+  testState?: TestState
   onToggle: () => void
   onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void
 }) {
@@ -1590,26 +1777,47 @@ function ModelChip({
     settings?.contextWindow ?? (model.context > 0 ? model.context : (lookupModelsDev(model.id)?.context ?? 0))
   const context = formatContext(contextValue)
   const rate = model.rate ?? 0
+  const stateTitle =
+    testState?.state === 'fail'
+      ? `测试失败：${testState.error ?? '无响应'}`
+      : testState?.state === 'ok'
+        ? `测试通过 · ${testState.latencyMs} ms`
+        : testState?.state === 'testing'
+          ? '测试中'
+          : model.id
   return (
     <button
       type="button"
-      className={styles.modelChip}
+      className={providerStyles.modelChip}
+      data-model-id={model.id}
       data-selected={selected}
-      aria-pressed={selected}
+      data-test-state={testState?.state ?? 'idle'}
+      role="checkbox"
+      aria-checked={selected}
       aria-haspopup="menu"
-      title={model.id}
+      title={stateTitle}
       onClick={onToggle}
       onContextMenu={onContextMenu}
     >
-      <span className={styles.modelCheck}>
-        {selected ? <Check size={10} strokeWidth={2.7} aria-hidden="true" /> : null}
+      <span className={providerStyles.chipCheck}>
+        {testState?.state === 'testing' ? (
+          <LoaderCircle size={10} strokeWidth={2.4} className={styles.spin} aria-hidden="true" />
+        ) : testState?.state === 'fail' ? (
+          <X size={10} strokeWidth={2.6} aria-hidden="true" />
+        ) : (
+          <Check size={10} strokeWidth={2.6} aria-hidden="true" />
+        )}
       </span>
-      <span className={styles.modelName}>{model.name || model.id}</span>
+      <span>{model.name || model.id}</span>
       {model.free ? <span className={styles.badgeFree}>免费</span> : null}
       {!model.free && rate > 0 ? (
         <span className={styles.badgeRate}>{formatRate(rate)}x</span>
       ) : null}
-      {context ? <span className={styles.badgeMuted}>{context}</span> : null}
+      {context ? (
+        <span className={providerStyles.chipMeta} title={`上下文窗口 ${contextValue} tokens`}>
+          {context}
+        </span>
+      ) : null}
     </button>
   )
 }

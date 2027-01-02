@@ -288,6 +288,7 @@ pub(super) fn parse_provider(value: &Value) -> ProviderView {
         models,
         list_error: str_of(value, "listError"),
         model_settings: HashMap::new(),
+        extra_models: Vec::new(),
         headers: HashMap::new(),
         extra_body: HashMap::new(),
         client_identity: agentx_core::ClientIdentity::Passthrough,

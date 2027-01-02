@@ -340,6 +340,9 @@ struct ProviderPrefs {
     /// Provider id → exposed model ids; absent means no model selected.
     #[serde(default)]
     models: HashMap<String, Vec<String>>,
+    /// Provider id → model ids added manually on top of the plugin's own catalog.
+    #[serde(default)]
+    extra_models: HashMap<String, Vec<String>>,
     /// Whether legacy implicit "all models selected" defaults were migrated.
     #[serde(default)]
     selection_migrated: bool,
@@ -500,6 +503,42 @@ impl ProviderManager {
                 }
             }
             provider.enabled = !prefs.disabled.iter().any(|id| id == &provider.id);
+            let previous_extras: std::collections::HashSet<String> =
+                provider.extra_models.iter().cloned().collect();
+            if !previous_extras.is_empty() {
+                provider
+                    .models
+                    .retain(|model| !previous_extras.contains(&model.id));
+            }
+            let host_ids: std::collections::HashSet<String> =
+                provider.models.iter().map(|model| model.id.clone()).collect();
+            let mut extras = Vec::new();
+            for raw in prefs.extra_models.get(&provider.id).into_iter().flatten() {
+                let id = raw.trim();
+                if id.is_empty() || host_ids.contains(id) || extras.iter().any(|item: &String| item == id) {
+                    continue;
+                }
+                extras.push(id.to_string());
+            }
+            for id in &extras {
+                if provider.models.iter().any(|model| model.id == *id) {
+                    continue;
+                }
+                let mut model = ProviderModelView {
+                    id: id.clone(),
+                    name: id.clone(),
+                    npm: provider.npm.clone(),
+                    url: provider.api.clone(),
+                    api_id: id.clone(),
+                    inputs: vec!["text".to_string()],
+                    ..Default::default()
+                };
+                model.protocol = model_protocol(&model)
+                    .map(|protocol| protocol.as_str().to_string())
+                    .unwrap_or_default();
+                provider.models.push(model);
+            }
+            provider.extra_models = extras;
             if let Some(selected) = prefs.models.get(&provider.id) {
                 for model in &mut provider.models {
                     model.selected = selected.iter().any(|id| id == &model.id);
@@ -991,22 +1030,48 @@ impl ProviderManager {
         self.catalog()
     }
 
-    /// Saves which listed models of a provider AgentX exposes to agents.
+    /// Saves which models of a provider AgentX exposes to agents. `extra_models`
+    /// carries manually added ids that are merged into the plugin catalog.
     pub fn set_provider_models(
         &self,
         provider_id: &str,
         models: Vec<String>,
+        extra_models: Vec<String>,
     ) -> Result<ProviderCatalog, String> {
         let provider = self
             .provider(provider_id)
             .ok_or_else(|| format!("未找到插件供应商：{provider_id}"))?;
-        let valid: std::collections::HashSet<&str> = provider
+        let previous_extras: std::collections::HashSet<&str> = provider
+            .extra_models
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let host_ids: std::collections::HashSet<&str> = provider
             .models
             .iter()
+            .filter(|model| !previous_extras.contains(model.id.as_str()))
             .map(|model| model.id.as_str())
             .collect();
+        let mut extras = Vec::new();
+        for raw in extra_models {
+            let id = raw.trim();
+            if id.is_empty()
+                || id.len() > 200
+                || host_ids.contains(id)
+                || extras.iter().any(|item: &String| item == id)
+            {
+                continue;
+            }
+            extras.push(id.to_string());
+        }
+        let valid: std::collections::HashSet<&str> = host_ids
+            .iter()
+            .copied()
+            .chain(extras.iter().map(String::as_str))
+            .collect();
         let mut selected = Vec::new();
-        for id in models {
+        for raw in models {
+            let id = raw.trim().to_string();
             if valid.contains(id.as_str()) && !selected.contains(&id) {
                 selected.push(id);
             }
@@ -1014,6 +1079,11 @@ impl ProviderManager {
         let mut next = self.prefs_snapshot();
         next.selection_migrated = true;
         next.models.insert(provider_id.to_string(), selected);
+        if extras.is_empty() {
+            next.extra_models.remove(provider_id);
+        } else {
+            next.extra_models.insert(provider_id.to_string(), extras);
+        }
         self.commit_prefs(&next)?;
         self.refresh_catalog_preferences();
         Ok(self.catalog())
@@ -2299,7 +2369,11 @@ mod tests {
         });
 
         let updated = manager
-            .set_provider_models("workbuddy-ai", vec!["m1".into(), "m2".into()])
+            .set_provider_models(
+                "workbuddy-ai",
+                vec!["m1".into(), "m2".into()],
+                Vec::new(),
+            )
             .unwrap();
         assert!(updated.providers[0].models.iter().all(|model| model.selected));
 
@@ -2315,6 +2389,66 @@ mod tests {
         assert!(restored[0].models[0].selected);
         assert!(restored[0].models[1].selected);
         assert!(!restored[0].models[2].selected);
+    }
+
+    #[test]
+    fn manual_model_ids_are_merged_and_persisted_for_plugin_providers() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = ProviderManager::new(dir.path().to_path_buf());
+        let listing = json!([{
+            "id": "workbuddy-ai",
+            "name": "WorkBuddy AI",
+            "signedIn": true,
+            "npm": "@ai-sdk/openai-compatible",
+            "api": "https://example.test/v1",
+            "accounts": [{ "key": "workbuddy-ai", "type": "oauth" }],
+            "models": [{ "id": "m1" }]
+        }]);
+        manager.set_catalog(ProviderCatalog {
+            state: "ready".into(),
+            providers: parse_providers(&listing),
+            ..Default::default()
+        });
+        let updated = manager
+            .set_provider_models(
+                "workbuddy-ai",
+                vec!["m1".into(), "custom-id".into()],
+                vec!["custom-id".into(), " custom-id ".into()],
+            )
+            .unwrap();
+        let provider = &updated.providers[0];
+        assert_eq!(provider.extra_models, vec!["custom-id"]);
+        let extra = provider
+            .models
+            .iter()
+            .find(|model| model.id == "custom-id")
+            .expect("extra model merged");
+        assert!(extra.selected);
+        assert_eq!(extra.protocol, "chat");
+        assert!(provider
+            .models
+            .iter()
+            .find(|model| model.id == "m1")
+            .is_some_and(|model| model.selected));
+
+        let reloaded = ProviderManager::new(dir.path().to_path_buf());
+        let mut restored = parse_providers(&listing);
+        reloaded.apply_preferences(&mut restored);
+        assert_eq!(restored[0].extra_models, vec!["custom-id"]);
+        assert!(restored[0]
+            .models
+            .iter()
+            .any(|model| model.id == "custom-id" && model.selected));
+        // 重复应用偏好不会叠加出重复的自定义模型。
+        reloaded.apply_preferences(&mut restored);
+        assert_eq!(
+            restored[0]
+                .models
+                .iter()
+                .filter(|model| model.id == "custom-id")
+                .count(),
+            1
+        );
     }
 
     #[test]

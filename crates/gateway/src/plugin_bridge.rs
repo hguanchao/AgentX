@@ -31,7 +31,7 @@ use crate::AppState;
 
 const BRIDGE_PREFIX: &str = "/__plugin_bridge";
 
-fn agentx_protocol(proto: PluginProtocol) -> Protocol {
+pub(crate) fn agentx_protocol(proto: PluginProtocol) -> Protocol {
     match proto {
         PluginProtocol::Anthropic => Protocol::Anthropic,
         PluginProtocol::Responses => Protocol::Responses,
@@ -241,23 +241,30 @@ fn plugin_model_settings(
 /// Virtual providers for every provider plugin currently loaded, ready to be
 /// appended to `AppConfig::providers` for routing and model listing. Reuses
 /// the caller's config snapshot and borrows the plugin catalog without cloning.
-pub(crate) async fn virtual_providers_with_config(
-    state: &AppState,
-    cfg: &AppConfig,
-) -> Vec<ProviderConfig> {
+/// Loopback bridge root (`http://host:port/__plugin_bridge/{token}`); `None` when the gateway is not listening.
+pub(crate) async fn bridge_root(state: &AppState, cfg: &AppConfig) -> Option<String> {
     let runtime = state.runtime_snapshot().await;
     let (bind, port) = match runtime {
         Some(runtime) => (runtime.bind, runtime.port),
         None => (cfg.gateway.bind.clone(), cfg.gateway.port),
     };
     if port == 0 {
-        return Vec::new();
+        return None;
     }
     let host = loopback_host(&bind);
-    let root = format!(
+    Some(format!(
         "http://{host}:{port}{BRIDGE_PREFIX}/{}",
         state.inner.bridge_token
-    );
+    ))
+}
+
+pub(crate) async fn virtual_providers_with_config(
+    state: &AppState,
+    cfg: &AppConfig,
+) -> Vec<ProviderConfig> {
+    let Some(root) = bridge_root(state, cfg).await else {
+        return Vec::new();
+    };
     state
         .inner
         .plugins

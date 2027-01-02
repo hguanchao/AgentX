@@ -218,6 +218,9 @@ pub struct ProviderView {
     pub list_error: String,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub model_settings: HashMap<String, ProviderModelSettings>,
+    /// 手动添加、不在插件目录里的模型 ID。
+    #[serde(default)]
+    pub extra_models: Vec<String>,
     /// 发往上游的自定义请求头。
     #[serde(default)]
     pub headers: HashMap<String, String>,
