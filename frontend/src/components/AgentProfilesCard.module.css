@@ -1,0 +1,190 @@
+.card {
+  overflow: hidden;
+  border: 1px solid var(--ax-border-color-light);
+  border-radius: var(--ax-border-radius-large);
+  background: var(--ax-bg-color);
+  box-shadow: var(--ax-box-shadow-light);
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--ax-border-color-light);
+}
+
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-base);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.countBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--ax-border-radius-round);
+  background: var(--ax-fill-color);
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-caption);
+  font-weight: 400;
+}
+
+.cardSub {
+  margin-top: 3px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
+  line-height: 1.5;
+}
+
+.headActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cardBody {
+  padding: 4px 18px 10px;
+}
+
+.placeholder {
+  margin: 0;
+  padding: 10px 0 6px;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-extra-small);
+}
+
+.error {
+  margin: 0;
+  padding: 10px 0 6px;
+  color: var(--ax-color-danger);
+  font-size: var(--ax-font-size-extra-small);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 0;
+}
+
+.row + .row {
+  border-top: 1px solid var(--ax-border-color-light);
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rowTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.profileName {
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-small);
+  font-weight: 600;
+}
+
+.driftBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--ax-border-radius-round);
+  font-size: var(--ax-font-size-caption);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.driftBadge[data-tone='ok'] {
+  background: var(--ax-color-success-light-9);
+  color: var(--ax-color-success);
+}
+
+.driftBadge[data-tone='warn'] {
+  background: var(--ax-color-warning-light-9);
+  color: var(--ax-color-warning);
+}
+
+.entries {
+  margin: 0;
+  color: var(--ax-text-color-regular);
+  font-family: var(--ax-font-family-mono);
+  font-size: var(--ax-font-size-extra-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.driftList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.driftItem {
+  color: var(--ax-color-warning);
+  font-size: var(--ax-font-size-caption);
+  line-height: 1.5;
+}
+
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  color: var(--ax-text-color-primary);
+  font-size: var(--ax-font-size-extra-small);
+  font-weight: 500;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ax-text-color-secondary);
+  font-size: var(--ax-font-size-caption);
+  line-height: 1.5;
+}

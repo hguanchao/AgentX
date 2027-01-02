@@ -30,6 +30,7 @@ import {
   WorkBuddyLogo,
   ZCodeLogo,
 } from '@/components/BrandLogos'
+import { AgentProfilesCard } from '@/components/AgentProfilesCard'
 import { Button, Select, Switch, useToast } from '@/ui'
 import { prefersReducedMotion } from '@/utils/motion'
 import { copyText } from '@/utils/clipboard'
@@ -476,6 +477,8 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
           {refreshing ? '检测中…' : '重新检测'}
         </Button>
       </div>
+
+      <AgentProfilesCard onChanged={() => void loadAgents(false)} />
 
       {!loading && models.length === 0 ? (
         <section className={styles.noModelBar} aria-label="缺少可用模型">

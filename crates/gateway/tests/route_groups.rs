@@ -430,3 +430,286 @@ async fn doctor_reports_configuration_warnings() {
         .iter()
         .any(|warning| warning.as_str().unwrap().contains("路由组「快速模型」没有可用候选")));
 }
+
+fn model_missing_upstream() -> Router {
+    Router::new().route(
+        "/v1/chat/completions",
+        post(|| async {
+            (
+                StatusCode::NOT_FOUND,
+                axum::Json(json!({
+                    "error": {
+                        "code": "model_not_found",
+                        "message": "The model `m1` does not exist"
+                    }
+                })),
+            )
+        }),
+    )
+}
+
+#[tokio::test]
+async fn deprecated_model_is_delisted_and_group_falls_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let a_url = spawn_upstream(model_missing_upstream()).await;
+    let b_hits = Arc::new(AtomicUsize::new(0));
+    let b_seen = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+    let b_url = spawn_upstream(ok_upstream(b_hits.clone(), b_seen.clone())).await;
+    let cfg = AppConfig {
+        providers: vec![
+            provider("a", &a_url, &["m1"]),
+            provider("b", &b_url, &["m2"]),
+        ],
+        route_groups: vec![RouteGroupConfig {
+            id: "fast".into(),
+            name: "快速模型".into(),
+            enabled: true,
+            strategy: RouteGroupStrategy::Order,
+            candidates: vec!["a/m1".into(), "b/m2".into()],
+        }],
+        ..AppConfig::default()
+    };
+    let state = make_state(dir.path(), cfg).await;
+
+    let payload = json!({
+        "model": "group/fast",
+        "messages": [{ "role": "user", "content": "hi" }]
+    });
+    let chat = || {
+        Request::post("/v1/chat/completions")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(payload.to_string()))
+            .unwrap()
+    };
+
+    // 首次请求：a 返回模型不存在，临时下架后回退到 b 成功。
+    let (status, body) = call(&state, chat()).await;
+    assert_eq!(status, StatusCode::OK, "body: {}", String::from_utf8_lossy(&body));
+    assert_eq!(b_hits.load(Ordering::SeqCst), 1);
+
+    let (_, body) = call(
+        &state,
+        Request::get("/api/route-traces").body(Body::empty()).unwrap(),
+    )
+    .await;
+    let traces: Value = serde_json::from_slice(&body).unwrap();
+    let attempts = traces[0]["attempts"].as_array().unwrap();
+    assert_eq!(attempts.len(), 2);
+    assert_eq!(attempts[0]["providerId"], "a");
+    assert_eq!(attempts[0]["status"], 404);
+    assert_eq!(attempts[1]["providerId"], "b");
+    assert_eq!(attempts[1]["ok"], true);
+
+    // 已记录临时下架。
+    let (status, body) = call(
+        &state,
+        Request::get("/api/delisted-models").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let delisted: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(delisted.as_array().unwrap().len(), 1);
+    assert_eq!(delisted[0]["providerId"], "a");
+    assert_eq!(delisted[0]["upstreamModel"], "m1");
+    assert_eq!(delisted[0]["status"], 404);
+
+    // 模型目录隐藏下架模型，但保留仍有可用候选的路由组。
+    let (_, body) = call(&state, Request::get("/v1/models").body(Body::empty()).unwrap()).await;
+    let ids = model_ids(&body);
+    assert!(!ids.iter().any(|id| id == "a/m1"));
+    assert!(ids.iter().any(|id| id == "b/m2"));
+    assert!(ids.iter().any(|id| id == "group/fast"));
+
+    // 直接请求已下架模型给出明确提示。
+    let direct = json!({
+        "model": "a/m1",
+        "messages": [{ "role": "user", "content": "hi" }]
+    });
+    let (status, body) = call(
+        &state,
+        Request::post("/v1/chat/completions")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(direct.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(String::from_utf8_lossy(&body).contains("临时下架"));
+
+    // 再次请求路由组时直接走 b，不再尝试已下架的 a。
+    let (status, _) = call(&state, chat()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(b_hits.load(Ordering::SeqCst), 2);
+    let (_, body) = call(
+        &state,
+        Request::get("/api/route-traces").body(Body::empty()).unwrap(),
+    )
+    .await;
+    let traces: Value = serde_json::from_slice(&body).unwrap();
+    let attempts = traces[0]["attempts"].as_array().unwrap();
+    assert_eq!(attempts.len(), 1);
+    assert_eq!(attempts[0]["providerId"], "b");
+
+    // 体检提示临时下架模型。
+    let (_, body) = call(
+        &state,
+        Request::get("/api/doctor").body(Body::empty()).unwrap(),
+    )
+    .await;
+    let report: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(report["delistedModels"]["count"], 1);
+    assert!(report["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|warning| warning.as_str().unwrap().contains("临时下架")));
+
+    // 手动恢复后模型回到目录。
+    let restore = json!({ "providerId": "a", "upstreamModel": "m1" });
+    let (status, _) = call(
+        &state,
+        Request::post("/api/delisted-models/restore")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(restore.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, body) = call(&state, Request::get("/v1/models").body(Body::empty()).unwrap()).await;
+    assert!(model_ids(&body).iter().any(|id| id == "a/m1"));
+    let (_, body) = call(
+        &state,
+        Request::get("/api/delisted-models").body(Body::empty()).unwrap(),
+    )
+    .await;
+    let delisted: Value = serde_json::from_slice(&body).unwrap();
+    assert!(delisted.as_array().unwrap().is_empty());
+}
+
+async fn make_state_with_agent_home(dir: &std::path::Path, cfg: AppConfig) -> AppState {
+    let config_path = dir.join("config.json");
+    tokio::fs::write(&config_path, serde_json::to_vec_pretty(&cfg).unwrap())
+        .await
+        .unwrap();
+    let home = dir.join("agent-home");
+    tokio::fs::create_dir_all(&home).await.unwrap();
+    AppState::load_with_agent_home(config_path, dir.join("usage.jsonl"), home)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn agent_profiles_snapshot_drift_apply_and_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = AppConfig {
+        providers: vec![provider("a", "http://127.0.0.1:1/v1", &["m1"])],
+        ..AppConfig::default()
+    };
+    let state = make_state_with_agent_home(dir.path(), cfg).await;
+
+    // 显式条目创建方案：隔离的 Agent 主目录中没有 Codex，漂移状态为 missing。
+    let create = json!({
+        "name": "写作",
+        "entries": [{ "agentId": "codex", "model": "a/m1" }]
+    });
+    let (status, body) = call(
+        &state,
+        Request::post("/api/agent-profiles")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(create.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {}", String::from_utf8_lossy(&body));
+    let created: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(created["name"], "写作");
+    assert_eq!(created["entries"][0]["model"], "a/m1");
+    assert_eq!(created["drift"][0]["state"], "missing");
+    assert_eq!(created["drifted"], 1);
+    assert_eq!(created["inSync"], false);
+    let writing_id = created["id"].as_str().unwrap().to_string();
+
+    // 同名冲突。
+    let (status, _) = call(
+        &state,
+        Request::post("/api/agent-profiles")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(create.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // 快照当前配置：没有任何已接入 Agent 时拒绝。
+    let (status, body) = call(
+        &state,
+        Request::post("/api/agent-profiles")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "name": "当前" }).to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(String::from_utf8_lossy(&body).contains("没有已接入"));
+
+    // 方案引用了不在模型目录中的模型：应用时跳过并说明原因。
+    let stale = json!({
+        "name": "失效方案",
+        "entries": [{ "agentId": "codex", "model": "a/gone" }]
+    });
+    let (status, body) = call(
+        &state,
+        Request::post("/api/agent-profiles")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(stale.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let stale_profile: Value = serde_json::from_slice(&body).unwrap();
+    let stale_id = stale_profile["id"].as_str().unwrap().to_string();
+
+    let (status, body) = call(
+        &state,
+        Request::post(&format!("/api/agent-profiles/{stale_id}/apply"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{}"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {}", String::from_utf8_lossy(&body));
+    let applied: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(applied["applied"], 0);
+    assert_eq!(applied["failed"], 1);
+    assert_eq!(applied["results"][0]["ok"], false);
+    assert!(applied["results"][0]["error"]
+        .as_str()
+        .unwrap()
+        .contains("已不在可用模型目录"));
+
+    // 列表与删除。
+    let (_, body) = call(
+        &state,
+        Request::get("/api/agent-profiles").body(Body::empty()).unwrap(),
+    )
+    .await;
+    let profiles: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(profiles.as_array().unwrap().len(), 2);
+
+    let (status, _) = call(
+        &state,
+        Request::delete(&format!("/api/agent-profiles/{writing_id}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(
+        &state,
+        Request::delete(&format!("/api/agent-profiles/{writing_id}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

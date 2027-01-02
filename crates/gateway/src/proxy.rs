@@ -333,10 +333,34 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
             let start = state.next_group_start(&group.id, targets.len());
             targets.rotate_left(start);
         }
+        targets.retain(|target| {
+            !state.is_model_delisted(&target.provider.id, &target.upstream_model)
+        });
+        if targets.is_empty() {
+            let message = format!(
+                "路由组「{}」的候选模型均已被临时下架，没有可用候选，请更换模型或稍后重试",
+                group.name.trim()
+            );
+            trace.finish(false, Some(503), Some(message.clone()));
+            return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, &message);
+        }
         targets
     } else {
         match select_provider_candidates(&endpoints, &req.model) {
-            Ok(targets) => targets,
+            Ok(mut targets) => {
+                targets.retain(|target| {
+                    !state.is_model_delisted(&target.provider.id, &target.upstream_model)
+                });
+                if targets.is_empty() {
+                    let message = format!(
+                        "模型「{}」已被临时下架（上游提示模型不存在或已废弃），请更换模型或稍后重试",
+                        req.model
+                    );
+                    trace.finish(false, Some(503), Some(message.clone()));
+                    return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, &message);
+                }
+                targets
+            }
             Err(_) => {
                 let message = "no enabled provider is configured in AgentX";
                 trace.finish(false, Some(503), Some(message.to_string()));
@@ -384,6 +408,10 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                 let status = response.status().as_u16();
                 let ok = response.status().is_success();
                 let error = (!ok).then(|| format!("HTTP {status}"));
+                if ok {
+                    // 模型恢复可用后立即撤销临时下架，避免误伤。
+                    state.restore_delisted_model(&target.provider.id, &target.upstream_model);
+                }
                 trace.push_attempt(
                     &target.provider.id,
                     &provider_cfg.name,
@@ -410,7 +438,10 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
                     Some(summary.clone()),
                     attempt_started.elapsed().as_millis() as u64,
                 );
-                if should_try_next_key(&failure) {
+                // 模型不存在/已废弃时尝试下一个候选；该模型已在 record_failure 中临时下架。
+                if should_try_next_key(&failure)
+                    || crate::model_status::detect_model_deprecation(&failure).is_some()
+                {
                     last_failure = Some(failure);
                     continue;
                 }
@@ -817,6 +848,12 @@ async fn proxy_with_provider(
                                 }
                                 break 'accounts;
                             }
+                            if crate::model_status::detect_model_deprecation(&failure).is_some() {
+                                if let Some(key) = &affinity_key {
+                                    state.forget_affinity(key);
+                                }
+                                return Err(failure);
+                            }
                             if !failure.is_retriable() {
                                 return Ok(failure_to_response(inbound, failure));
                             }
@@ -892,6 +929,9 @@ async fn proxy_with_provider(
                         .await;
                         if let Some(key) = &affinity_key {
                             state.forget_affinity(key);
+                        }
+                        if crate::model_status::detect_model_deprecation(&failure).is_some() {
+                            return Err(failure);
                         }
                         if should_try_next_key(&failure) {
                             if let Some(duration) = crate::resting::rest_duration(&failure) {
@@ -1023,6 +1063,12 @@ async fn proxy_with_provider(
                         attempt_diagnostics,
                     )
                     .await;
+                    if crate::model_status::detect_model_deprecation(&failure).is_some() {
+                        if let Some(key) = &affinity_key {
+                            state.forget_affinity(key);
+                        }
+                        return Err(failure);
+                    }
                     if should_try_next_key(&failure) {
                         if let Some(duration) = crate::resting::rest_duration(&failure) {
                             state.rest_credential(rest_id.clone(), duration);
@@ -1100,6 +1146,9 @@ async fn proxy_with_provider(
                 .await;
                 if let Some(key) = &affinity_key {
                     state.forget_affinity(key);
+                }
+                if crate::model_status::detect_model_deprecation(&failure).is_some() {
+                    return Err(failure);
                 }
                 if should_try_next_key(&failure) {
                     if let Some(duration) = crate::resting::rest_duration(&failure) {

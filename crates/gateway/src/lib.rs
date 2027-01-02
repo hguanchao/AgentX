@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod affinity;
+mod agent_profiles;
 mod api;
 mod balance;
 mod capabilities;
@@ -10,6 +11,7 @@ mod diagnostics;
 mod error;
 mod favicon;
 mod fingerprint;
+mod model_status;
 mod optional_fields;
 mod plugin_bridge;
 mod probe;
@@ -212,6 +214,10 @@ pub(crate) struct Inner {
     pub fingerprints: Arc<fingerprint::FingerprintStore>,
     /// 最近请求的路由尝试记录（内存环形缓冲）。
     pub route_traces: Mutex<route_trace::RouteTraceStore>,
+    /// 因上游提示模型不存在或已废弃而临时下架的模型。
+    pub model_status: model_status::DelistedModelStore,
+    /// Agent 配置方案（模型选择快照）。
+    pub agent_profiles: agent_profiles::AgentProfileStore,
 }
 
 impl AppState {
@@ -291,6 +297,9 @@ impl AppState {
         let fingerprints = Arc::new(fingerprint::FingerprintStore::load(
             fingerprint::history_path_in(&data_dir),
         ));
+        let model_status = model_status::DelistedModelStore::load(model_status::store_path_in(&data_dir));
+        let agent_profiles =
+            agent_profiles::AgentProfileStore::load(agent_profiles::store_path_in(&data_dir));
 
         let state = Self {
             inner: Arc::new(Inner {
@@ -320,6 +329,8 @@ impl AppState {
                 capabilities: capabilities::CapabilityRuntime::default(),
                 fingerprints,
                 route_traces: Mutex::new(route_trace::RouteTraceStore::default()),
+                model_status,
+                agent_profiles,
             }),
         };
         let scheduler = state.clone();
@@ -422,6 +433,38 @@ impl AppState {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .list()
+    }
+
+    pub(crate) fn active_delisted_models(&self) -> Vec<model_status::DelistedModel> {
+        self.inner.model_status.active(crate::now_ms())
+    }
+
+    pub(crate) fn is_model_delisted(&self, provider_id: &str, upstream_model: &str) -> bool {
+        self.inner
+            .model_status
+            .is_active(provider_id, upstream_model, crate::now_ms())
+    }
+
+    pub(crate) fn mark_model_delisted(
+        &self,
+        provider_id: &str,
+        provider_name: &str,
+        upstream_model: &str,
+        reason: &str,
+        status: Option<u16>,
+    ) -> bool {
+        self.inner.model_status.mark(
+            provider_id,
+            provider_name,
+            upstream_model,
+            reason,
+            status,
+            crate::now_ms(),
+        )
+    }
+
+    pub(crate) fn restore_delisted_model(&self, provider_id: &str, upstream_model: &str) -> bool {
+        self.inner.model_status.clear(provider_id, upstream_model)
     }
 
     pub(crate) fn preferred_affinity(&self, key: &str) -> Option<affinity::AffinityTarget> {

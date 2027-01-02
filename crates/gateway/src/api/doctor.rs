@@ -53,6 +53,26 @@ pub(super) async fn doctor(State(state): State<AppState>) -> Json<Value> {
         }
     }
 
+    let delisted = state.active_delisted_models();
+    if !delisted.is_empty() {
+        let names: Vec<String> = delisted
+            .iter()
+            .map(|entry| {
+                let provider_name = if entry.provider_name.trim().is_empty() {
+                    entry.provider_id.as_str()
+                } else {
+                    entry.provider_name.trim()
+                };
+                format!("{provider_name} / {}", entry.upstream_model)
+            })
+            .collect();
+        warnings.push(format!(
+            "{} 个模型因上游提示不存在或已废弃被临时下架：{}（可在网关页恢复或等待自动恢复）",
+            delisted.len(),
+            names.join("、")
+        ));
+    }
+
     let expired_keys: Vec<&str> = cfg
         .gateway
         .keys
@@ -104,6 +124,7 @@ pub(super) async fn doctor(State(state): State<AppState>) -> Json<Value> {
         },
         "agents": { "total": agent_result.len(), "connected": connected_agents },
         "security": { "enabled": cfg.security.enabled },
+        "delistedModels": { "count": delisted.len() },
         "warnings": warnings,
     }))
 }

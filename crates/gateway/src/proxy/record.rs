@@ -158,6 +158,23 @@ pub(super) async fn record_failure(
         reasoning_effort,
         security,
     } = ctx;
+    if let Some(reason) = crate::model_status::detect_model_deprecation(failure) {
+        let status = failure.raw_status();
+        let newly = state.mark_model_delisted(
+            &target.provider.id,
+            &target.provider.name,
+            &target.upstream_model,
+            &reason,
+            (status != 0).then_some(status),
+        );
+        if newly {
+            tracing::warn!(
+                provider = %target.provider.id,
+                model = %target.upstream_model,
+                "上游提示模型不存在或已废弃，已临时下架该模型"
+            );
+        }
+    }
     crate::diagnostics::apply_failure_diagnostics(&mut diagnostics, failure);
     tracing::warn!(provider = %target.provider.id, error = %failure.summary(), "upstream attempt failed");
     let request_id = new_request_id();

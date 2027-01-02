@@ -4,8 +4,10 @@ pub(crate) mod agents;
 mod backup;
 mod capabilities;
 mod doctor;
+mod agent_profiles;
 mod fingerprint;
 mod gateway_keys;
+mod model_status;
 mod providers;
 mod route_groups;
 mod route_traces;
@@ -111,6 +113,26 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/route-traces", get(route_traces::list_route_traces))
         .route("/api/doctor", get(doctor::doctor))
+        .route(
+            "/api/delisted-models",
+            get(model_status::list_delisted_models),
+        )
+        .route(
+            "/api/delisted-models/restore",
+            post(model_status::restore_delisted_model),
+        )
+        .route(
+            "/api/agent-profiles",
+            get(agent_profiles::list_profiles).post(agent_profiles::create_profile),
+        )
+        .route(
+            "/api/agent-profiles/{id}",
+            axum::routing::delete(agent_profiles::delete_profile),
+        )
+        .route(
+            "/api/agent-profiles/{id}/apply",
+            post(agent_profiles::apply_profile),
+        )
         .route("/api/agents", get(agents::list_agents))
         .route("/api/agents/{id}/connect", post(agents::connect_agent))
         .route("/api/agents/{id}/model", post(agents::set_agent_model))
@@ -517,27 +539,29 @@ async fn enabled_agent_models_with_plugins(
     cfg: &agentx_config::AppConfig,
 ) -> Vec<AgentModel> {
     let plugin_providers = crate::plugin_bridge::virtual_providers_with_config(state, cfg).await;
-    enabled_agent_models_with_plugin_providers(cfg, &plugin_providers)
+    let delisted = state.active_delisted_models();
+    enabled_agent_models_with_plugin_providers(cfg, &plugin_providers, &delisted)
 }
 
 fn enabled_agent_models_with_plugin_providers(
     cfg: &agentx_config::AppConfig,
     plugin_providers: &[agentx_config::ProviderConfig],
+    delisted: &[crate::model_status::DelistedModel],
 ) -> Vec<AgentModel> {
     let mut out: Vec<AgentModel> = Vec::new();
     for provider in cfg.providers.iter().filter(|provider| provider.enabled) {
         for model in &provider.models {
-            push_provider_model(&mut out, provider, model, false);
+            push_provider_model(&mut out, provider, model, false, delisted);
         }
-        push_provider_aliases(&mut out, provider, false);
+        push_provider_aliases(&mut out, provider, false, delisted);
     }
     for provider in plugin_providers.iter().filter(|provider| provider.enabled) {
         for model in &provider.models {
-            push_provider_model(&mut out, provider, model, true);
+            push_provider_model(&mut out, provider, model, true, delisted);
         }
-        push_provider_aliases(&mut out, provider, true);
+        push_provider_aliases(&mut out, provider, true, delisted);
     }
-    push_route_group_models(&mut out, cfg, plugin_providers);
+    push_route_group_models(&mut out, cfg, plugin_providers, delisted);
     out
 }
 
@@ -546,6 +570,7 @@ fn push_route_group_models(
     out: &mut Vec<AgentModel>,
     cfg: &agentx_config::AppConfig,
     plugin_providers: &[agentx_config::ProviderConfig],
+    delisted: &[crate::model_status::DelistedModel],
 ) {
     for group in cfg.route_groups.iter().filter(|group| group.enabled) {
         let id = group.model_id();
@@ -570,6 +595,12 @@ fn push_route_group_models(
                 .get(model_name)
                 .map(String::as_str)
                 .unwrap_or(model_name);
+            if delisted
+                .iter()
+                .any(|entry| entry.provider_id == provider.id && entry.upstream_model == mapped)
+            {
+                continue;
+            }
             let settings = provider
                 .model_settings
                 .get(model_name)
@@ -594,11 +625,12 @@ fn push_provider_aliases(
     out: &mut Vec<AgentModel>,
     provider: &agentx_config::ProviderConfig,
     qualified: bool,
+    delisted: &[crate::model_status::DelistedModel],
 ) {
     let mut aliases: Vec<&String> = provider.model_map.keys().collect();
     aliases.sort();
     for alias in aliases {
-        push_provider_model(out, provider, alias, qualified);
+        push_provider_model(out, provider, alias, qualified, delisted);
     }
 }
 
@@ -619,9 +651,22 @@ fn push_provider_model(
     provider: &agentx_config::ProviderConfig,
     name: &str,
     qualified: bool,
+    delisted: &[crate::model_status::DelistedModel],
 ) {
     let name = name.trim();
     if name.is_empty() {
+        return;
+    }
+    let mapped = provider
+        .model_map
+        .get(name)
+        .map(String::as_str)
+        .unwrap_or(name);
+    // 被临时下架的模型不进入 `/v1/models` 与 Agent 模型目录。
+    if delisted
+        .iter()
+        .any(|entry| entry.provider_id == provider.id && entry.upstream_model == mapped)
+    {
         return;
     }
     let id = if qualified {
@@ -632,11 +677,6 @@ fn push_provider_model(
     if out.iter().any(|model| model.id == id) {
         return;
     }
-    let mapped = provider
-        .model_map
-        .get(name)
-        .map(String::as_str)
-        .unwrap_or(name);
     let settings = provider
         .model_settings
         .get(name)
@@ -837,7 +877,7 @@ mod tests {
                 "models": ["off/off-chat"]
             })),
         ];
-        let merged = enabled_agent_models_with_plugin_providers(&cfg, &plugins);
+        let merged = enabled_agent_models_with_plugin_providers(&cfg, &plugins, &[]);
         let ids: Vec<&str> = merged.iter().map(|model| model.id.as_str()).collect();
         assert_eq!(
             ids,

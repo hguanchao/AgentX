@@ -117,6 +117,15 @@ export function DoctorCard() {
                 <span className={styles.metricSub}>已连接</span>
               </div>
               <div className={styles.metric}>
+                <span className={styles.metricLabel}>临时下架模型</span>
+                <strong data-tone={report.delistedModels.count > 0 ? 'warn' : undefined}>
+                  {report.delistedModels.count}
+                </strong>
+                <span className={styles.metricSub}>
+                  {report.delistedModels.count > 0 ? '24 小时后自动恢复' : '无'}
+                </span>
+              </div>
+              <div className={styles.metric}>
                 <span className={styles.metricLabel}>安全防护</span>
                 <strong data-tone={report.security.enabled ? 'ok' : 'warn'}>
                   {report.security.enabled ? '已开启' : '未开启'}

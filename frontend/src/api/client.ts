@@ -1048,10 +1048,104 @@ export interface DoctorReport {
   gatewayKeys: { total: number; expired: number }
   agents: { total: number; connected: number }
   security: { enabled: boolean }
+  delistedModels: { count: number }
   warnings: string[]
 }
 
 export function fetchDoctorReport(): Promise<DoctorReport> {
   return apiFetch<DoctorReport>('/api/doctor')
+}
+
+export interface DelistedModel {
+  providerId: string
+  providerName: string
+  upstreamModel: string
+  reason: string
+  status?: number
+  detectedAtMs: number
+  expiresAtMs: number
+}
+
+export function fetchDelistedModels(): Promise<DelistedModel[]> {
+  return apiFetch<DelistedModel[]>('/api/delisted-models')
+}
+
+export function restoreDelistedModel(
+  providerId: string,
+  upstreamModel: string,
+): Promise<{ restored: boolean }> {
+  return apiFetch<{ restored: boolean }>('/api/delisted-models/restore', {
+    method: 'POST',
+    body: JSON.stringify({ providerId, upstreamModel }),
+  })
+}
+
+export interface AgentProfileEntry {
+  agentId: string
+  agentName: string
+  model: string
+}
+
+export type AgentProfileDriftState = 'matched' | 'model_changed' | 'disconnected' | 'missing'
+
+export interface AgentProfileDrift {
+  agentId: string
+  agentName: string
+  expectedModel: string
+  actualModel: string | null
+  state: AgentProfileDriftState
+}
+
+export interface AgentProfile {
+  id: string
+  name: string
+  entries: AgentProfileEntry[]
+  createdAtMs: number
+  updatedAtMs: number
+  drift: AgentProfileDrift[]
+  drifted: number
+  inSync: boolean
+}
+
+export interface ApplyAgentProfileResult {
+  agentId: string
+  agentName: string
+  model: string
+  ok: boolean
+  error?: string
+}
+
+export interface ApplyAgentProfileResponse {
+  profileId: string
+  applied: number
+  failed: number
+  results: ApplyAgentProfileResult[]
+}
+
+export function fetchAgentProfiles(): Promise<AgentProfile[]> {
+  return apiFetch<AgentProfile[]>('/api/agent-profiles')
+}
+
+export function createAgentProfile(name: string): Promise<AgentProfile> {
+  return apiFetch<AgentProfile>('/api/agent-profiles', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  })
+}
+
+export function deleteAgentProfile(id: string): Promise<void> {
+  return apiFetch<void>(`/api/agent-profiles/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function applyAgentProfile(id: string): Promise<ApplyAgentProfileResponse> {
+  return apiFetch<ApplyAgentProfileResponse>(
+    `/api/agent-profiles/${encodeURIComponent(id)}/apply`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+  )
 }
 

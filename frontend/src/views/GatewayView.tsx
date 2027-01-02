@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { updateSettings, type PublicProvider, type SettingsPayload } from '@/api/client'
 import { DoctorCard } from '@/components/DoctorCard'
+import { DelistedModelsCard } from '@/components/DelistedModelsCard'
 import { CopyButton } from '@/components/CopyButton'
 import { GatewayKeysCard } from '@/components/GatewayKeysCard'
 import { Button, Input, Tabs, useToast } from '@/ui'
@@ -559,6 +560,7 @@ export function GatewayView({ settings, providers, onChanged }: GatewayViewProps
 
       <GatewayKeysCard providers={providers} />
       <DoctorCard />
+      <DelistedModelsCard />
     </div>
   )
 }
