@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use agentx_config::{AppConfig, ProviderConfig};
+use agentx_config::{AppConfig, ModelSettings, ProviderConfig};
 use agentx_core::Protocol;
 use agentx_gateway::AppState;
 use axum::body::Body;
@@ -720,6 +720,127 @@ async fn proxy_uses_client_identity_passthrough_preset_and_custom_header() {
     assert_eq!(
         seen.lock().await.last().map(String::as_str),
         Some("custom-relay/1.0")
+    );
+}
+
+#[tokio::test]
+async fn model_client_identity_overrides_provider_identity_in_proxy() {
+    let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen_route = seen.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move |req: Request<Body>| {
+            let seen = seen_route.clone();
+            async move {
+                let ua = req
+                    .headers()
+                    .get(header::USER_AGENT)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                seen.lock().await.push(ua);
+                axum::Json(completion_json("hello"))
+            }
+        }),
+    );
+    let base_url = spawn_upstream(upstream).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut p = provider("p1", &base_url);
+    p.model_settings.insert(
+        "m".into(),
+        ModelSettings {
+            client_identity: Some(agentx_core::ClientIdentity::ClaudeCode),
+            ..Default::default()
+        },
+    );
+    let state = make_state(dir.path(), vec![p]).await;
+    let key = state
+        .config_snapshot()
+        .await
+        .gateway
+        .api_key
+        .unwrap_or_default();
+
+    // The management API keeps and returns the per-model override.
+    let (status, updated) = call_json(
+        &state,
+        Method::PUT,
+        "/api/providers/p1",
+        json!({
+            "clientIdentity": "codex",
+            "modelSettings": {
+                "m": { "clientIdentity": "claude-code" }
+            }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["clientIdentity"], "codex");
+    assert_eq!(updated["modelSettings"]["m"]["clientIdentity"], "claude-code");
+    assert_eq!(
+        state.config_snapshot().await.providers[0].model_settings["m"].client_identity,
+        Some(agentx_core::ClientIdentity::ClaudeCode)
+    );
+
+    async fn proxy_call(state: &AppState, key: &str, model: &str) -> StatusCode {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/v1/chat/completions")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::USER_AGENT, "custom-caller/1.0")
+            .body(Body::from(
+                json!({
+                    "model": model,
+                    "messages": [{ "role": "user", "content": "hi" }]
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let response = agentx_gateway::router(state.clone())
+            .oneshot(request)
+            .await
+            .unwrap();
+        let status = response.status();
+        let _ = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        status
+    }
+
+    // Model-level override wins over the provider-level identity.
+    assert_eq!(proxy_call(&state, &key, "m").await, StatusCode::OK);
+    assert_eq!(
+        seen.lock().await.last().map(String::as_str),
+        agentx_core::ClientIdentity::ClaudeCode.user_agent()
+    );
+    // Same provider, alias for the overridden model also uses the override.
+    let (status, updated) = call_json(
+        &state,
+        Method::PUT,
+        "/api/providers/p1",
+        json!({ "modelMap": { "m-alias": "m" } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(proxy_call(&state, &key, "m-alias").await, StatusCode::OK);
+    assert_eq!(
+        seen.lock().await.last().map(String::as_str),
+        agentx_core::ClientIdentity::ClaudeCode.user_agent()
+    );
+    // A model without an override falls back to the provider-level identity.
+    let (status, updated) = call_json(
+        &state,
+        Method::PUT,
+        "/api/providers/p1",
+        json!({ "models": ["m", "m2"] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(proxy_call(&state, &key, "m2").await, StatusCode::OK);
+    assert_eq!(
+        seen.lock().await.last().map(String::as_str),
+        agentx_core::ClientIdentity::Codex.user_agent()
     );
 }
 use axum::response::IntoResponse;

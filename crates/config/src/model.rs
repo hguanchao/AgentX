@@ -134,6 +134,9 @@ pub struct ModelSettings {
     pub capabilities: Vec<String>,
     #[serde(default)]
     pub reasoning_efforts: Vec<String>,
+    /// 覆盖供应商级别的客户端标识；`None` 跟随供应商配置。
+    #[serde(default)]
+    pub client_identity: Option<ClientIdentity>,
 }
 
 pub const MODEL_INPUT_TYPES: &[&str] = &["text", "image", "audio", "video", "pdf"];
@@ -326,6 +329,15 @@ impl ProviderConfig {
                 .iter()
                 .filter_map(|(model, settings)| {
                     settings.protocol.map(|protocol| (model.clone(), protocol))
+                })
+                .collect(),
+            model_client_identities: self
+                .model_settings
+                .iter()
+                .filter_map(|(model, settings)| {
+                    settings
+                        .client_identity
+                        .map(|identity| (model.clone(), identity))
                 })
                 .collect(),
             enabled: self.enabled,
@@ -710,6 +722,38 @@ mod tests {
             .validate_for("m")
             .unwrap_err()
             .contains("输入价格"));
+    }
+
+    #[test]
+    fn model_client_identity_reaches_public_view_and_endpoint() {
+        let p: ProviderConfig = serde_json::from_str(
+            r#"{
+                "id":"relay",
+                "name":"Relay",
+                "protocol":"openai",
+                "baseUrl":"https://relay.example/v1",
+                "clientIdentity":"codex",
+                "modelSettings":{
+                    "gpt-6":{"clientIdentity":"claude-code"},
+                    "gpt-5":{"contextWindow":128000}
+                }
+            }"#,
+        )
+        .unwrap();
+        assert!(p.validate_fields().is_ok());
+        assert_eq!(
+            p.to_public().model_settings["gpt-6"].client_identity,
+            Some(ClientIdentity::ClaudeCode)
+        );
+        assert_eq!(p.to_public().model_settings["gpt-5"].client_identity, None);
+
+        let endpoint = p.to_endpoint();
+        assert_eq!(endpoint.client_identity, ClientIdentity::Codex);
+        assert_eq!(
+            endpoint.model_client_identities.get("gpt-6"),
+            Some(&ClientIdentity::ClaudeCode)
+        );
+        assert!(!endpoint.model_client_identities.contains_key("gpt-5"));
     }
 
     #[test]

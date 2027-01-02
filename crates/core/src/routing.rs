@@ -26,6 +26,9 @@ pub struct ProviderEndpoint {
     /// Pinned upstream protocol per model id or alias; absent means auto.
     #[serde(default)]
     pub model_protocols: HashMap<String, Protocol>,
+    /// Per-model client identity overrides; absent falls back to the provider's.
+    #[serde(default)]
+    pub model_client_identities: HashMap<String, ClientIdentity>,
     pub enabled: bool,
     #[serde(default)]
     pub headers: HashMap<String, String>,
@@ -45,6 +48,8 @@ pub struct ProviderTarget {
     pub protocol: Protocol,
     /// Effective Base URL paired with `protocol`.
     pub base_url: String,
+    /// Effective client identity: the model's override, else the provider's.
+    pub client_identity: ClientIdentity,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -135,12 +140,36 @@ fn target_for(
     upstream_model: String,
 ) -> ProviderTarget {
     let (protocol, base_url) = resolve_transport(provider, requested_model, &upstream_model);
+    let client_identity =
+        resolve_client_identity(provider, requested_model, &upstream_model);
     ProviderTarget {
         provider: provider.clone(),
         upstream_model,
         protocol,
         base_url,
+        client_identity,
     }
+}
+
+/// Resolves the client identity for a request: a model-level override wins over
+/// the provider-level setting for the same lookup keys used by protocol pinning.
+fn resolve_client_identity(
+    provider: &ProviderEndpoint,
+    requested_model: &str,
+    upstream_model: &str,
+) -> ClientIdentity {
+    let prefix = format!("{}/", provider.id);
+    let lookup_key = requested_model
+        .strip_prefix(&prefix)
+        .unwrap_or(requested_model)
+        .trim();
+    provider
+        .model_client_identities
+        .get(lookup_key)
+        .or_else(|| provider.model_client_identities.get(upstream_model))
+        .or_else(|| provider.model_client_identities.get(requested_model))
+        .copied()
+        .unwrap_or(provider.client_identity)
 }
 
 /// Resolves which upstream protocol and Base URL a request uses.
@@ -253,6 +282,7 @@ mod tests {
             models: models.iter().map(|s| s.to_string()).collect(),
             model_map: HashMap::new(),
             model_protocols: HashMap::new(),
+            model_client_identities: HashMap::new(),
             enabled,
             headers: HashMap::new(),
             extra_body: HashMap::new(),
@@ -390,6 +420,25 @@ mod tests {
         let target = select_provider(&[p], "official/gpt-6.2-sol").unwrap();
         assert_eq!(target.protocol, Protocol::Responses);
         assert_eq!(target.base_url, "https://api.openai.com/v1");
+    }
+
+    #[test]
+    fn model_client_identity_overrides_provider_identity() {
+        let mut p = provider("relay", &["gpt-6.2-sol", "m2"], true);
+        p.client_identity = ClientIdentity::Codex;
+        p.model_client_identities
+            .insert("gpt-6.2-sol".into(), ClientIdentity::ClaudeCode);
+        p.model_map.insert("alias".into(), "gpt-6.2-sol".into());
+        let list = vec![p];
+
+        for model in ["relay/gpt-6.2-sol", "gpt-6.2-sol", "alias"] {
+            let target = select_provider(&list, model).unwrap();
+            assert_eq!(target.client_identity, ClientIdentity::ClaudeCode, "{model}");
+        }
+        for model in ["relay/m2", "m2", "unknown"] {
+            let target = select_provider(&list, model).unwrap();
+            assert_eq!(target.client_identity, ClientIdentity::Codex, "{model}");
+        }
     }
 
     #[test]

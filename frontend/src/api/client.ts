@@ -54,6 +54,8 @@ export interface ModelSettings {
   inputTypes: string[]
   capabilities: string[]
   reasoningEfforts: string[]
+  /** 模型级客户端标识覆盖；为空时跟随供应商配置。 */
+  clientIdentity?: ClientIdentity | null
 }
 
 export interface PublicProvider extends Provider {

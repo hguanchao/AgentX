@@ -1,4 +1,5 @@
 import type {
+  ClientIdentity,
   ModelSettings,
   PluginProviderModel,
   PluginProviderModelSettings,
@@ -16,6 +17,7 @@ export interface ModelSettingsDraft {
   inputTypes: string[]
   capabilities: string[]
   reasoningEfforts: string[]
+  clientIdentity: ClientIdentity | ''
 }
 
 export type ModelSettingsMultiField = 'inputTypes' | 'capabilities' | 'reasoningEfforts'
@@ -75,6 +77,7 @@ export function emptyModelSettingsDraft(): ModelSettingsDraft {
     inputTypes: ['text'],
     capabilities: [],
     reasoningEfforts: [],
+    clientIdentity: '',
   }
 }
 
@@ -140,6 +143,7 @@ export function draftFromModelSettings(
     reasoningEfforts: settings.reasoningEfforts?.length
       ? [...settings.reasoningEfforts]
       : defaults.reasoningEfforts,
+    clientIdentity: (settings as ModelSettings).clientIdentity ?? '',
   }
 }
 
@@ -193,6 +197,7 @@ export function draftFromPluginModel(
     inputTypes: [...inputTypes],
     capabilities: [...capabilities],
     reasoningEfforts: [...reasoningEfforts],
+    clientIdentity: '',
   }
 }
 
@@ -208,6 +213,7 @@ export function hasMeaningfulModelSettings(draft: ModelSettingsDraft): boolean {
   return (
     hasNumbers ||
     draft.protocol !== '' ||
+    draft.clientIdentity !== '' ||
     draft.capabilities.length > 0 ||
     draft.reasoningEfforts.length > 0 ||
     !defaultInputs
@@ -260,6 +266,7 @@ export function buildModelSettings(
       inputTypes: [...draft.inputTypes],
       capabilities: [...draft.capabilities],
       reasoningEfforts: [...draft.reasoningEfforts],
+      clientIdentity: draft.clientIdentity === '' ? null : draft.clientIdentity,
     },
   }
 }

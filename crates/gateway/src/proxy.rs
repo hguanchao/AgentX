@@ -565,7 +565,7 @@ async fn proxy_with_provider(
                 apply_client_identity(
                     &mut headers,
                     &target.provider.headers,
-                    target.provider.client_identity,
+                    target.client_identity,
                     caller_user_agent.as_deref(),
                 );
                 let mut optional_retries = 0usize;
@@ -812,7 +812,7 @@ async fn proxy_with_provider(
         apply_client_identity(
             &mut headers,
             &target.provider.headers,
-            target.provider.client_identity,
+            target.client_identity,
             caller_user_agent.as_deref(),
         );
         let mut optional_retries = 0usize;

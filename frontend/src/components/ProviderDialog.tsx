@@ -63,6 +63,7 @@ import {
   DialogHeader,
   DialogIcon,
   Input,
+  Select,
   Switch,
   Tooltip,
   useToast,
@@ -92,10 +93,12 @@ import {
   type HeaderRow,
 } from '@/utils/providerAdvanced'
 import { PROTOCOL_LABELS, PROTOCOL_ORDER } from '@/constants/protocols'
+import { CLIENT_IDENTITY_OPTIONS } from '@/constants/clientIdentity'
 import type { Protocol } from '@/types'
 import styles from './ProviderDialog.module.css'
 
 const DEFAULT_ACCENT = '#6E73F7'
+const MODEL_IDENTITY_INHERIT = 'inherit'
 const TEST_CONCURRENCY = 3
 const TEST_LIMIT = 20
 const ID_RE = /^[a-z0-9][a-z0-9._-]*$/
@@ -296,6 +299,9 @@ export function ProviderDialog({
   const protocolLabelId = useId()
 
   const protocolMeta = PROTOCOL_META[protocol]
+  const providerClientIdentityLabel =
+    CLIENT_IDENTITY_OPTIONS.find((option) => option.value === clientIdentity)?.label ??
+    '透传调用方'
   const activeUrl = baseUrls[protocol] ?? ''
   const trimmedProviderId = providerId.trim()
   const idConflict =
@@ -671,11 +677,13 @@ export function ProviderDialog({
     const failures: Array<{ model: string; error: string }> = []
     await runPool(models, TEST_CONCURRENCY, async (id) => {
       try {
+        const modelIdentity = modelConfigs[id]?.clientIdentity
         const result: TestProviderModelResult = await testProviderModel({
           id: provider?.id,
           protocol,
           baseUrl: urlResult.value,
           ...extras,
+          clientIdentity: modelIdentity ? modelIdentity : extras.clientIdentity,
           model: id,
         })
         if (result.ok) {
@@ -1956,7 +1964,7 @@ export function ProviderDialog({
                   <span className={styles.sectionTitleGroup}>
                     <span className={styles.sectionTitle}>高级设置</span>
                     <Tooltip
-                      text="客户端标识、自定义请求头、额外请求体；模型映射在模型的右键「模型高级设置」中配置。"
+                      text="客户端标识、自定义请求头、额外请求体；模型映射与客户端标识覆盖在模型的右键「模型高级设置」中配置。"
                       label="高级设置说明"
                     />
                   </span>
@@ -2139,6 +2147,53 @@ export function ProviderDialog({
                       </div>
                       <p className={styles.msHint}>
                         自动时按模型与可用 Base URL 选择；固定后该模型始终使用所选协议。
+                      </p>
+                    </section>
+
+                    <section className={styles.msSection}>
+                      <div className={styles.msSectionHead}>
+                        <div className={styles.msLabelRow}>
+                          <span className={styles.msLabel}>客户端标识</span>
+                          <Tooltip
+                            text="决定该模型请求发往上游时携带的 User-Agent；模型单独配置优先于供应商配置。"
+                            label="客户端标识说明"
+                          />
+                        </div>
+                      </div>
+                      <Select
+                        value={
+                          activeConfig.clientIdentity === ''
+                            ? MODEL_IDENTITY_INHERIT
+                            : activeConfig.clientIdentity
+                        }
+                        onChange={(value) =>
+                          updateModelConfig(modelSettingsId, (current) => ({
+                            ...current,
+                            clientIdentity:
+                              value === MODEL_IDENTITY_INHERIT
+                                ? ''
+                                : (value as ClientIdentity),
+                          }))
+                        }
+                        label="客户端标识"
+                        size="md"
+                        width="full"
+                        options={[
+                          {
+                            value: MODEL_IDENTITY_INHERIT,
+                            label: `跟随供应商（${providerClientIdentityLabel}）`,
+                            description: '使用供应商配置',
+                          },
+                          ...CLIENT_IDENTITY_OPTIONS.map((option) => ({
+                            value: option.value,
+                            label: option.label,
+                            description: option.sample,
+                          })),
+                        ]}
+                      />
+                      <p className={styles.msHint}>
+                        模型单独配置优先于供应商配置；跟随供应商时使用当前供应商的客户端标识（
+                        {providerClientIdentityLabel}）。
                       </p>
                     </section>
 
