@@ -21,6 +21,8 @@ interface UsageRequestDetailDialogProps {
   record: UsageRecord | null
   meta: RequestProviderMeta | null
   cost: RequestCostInfo | null
+  /** 仅安全防护观察页展示脱敏/提醒/拦截命中卡片。 */
+  showSecurity?: boolean
   onClose: () => void
 }
 
@@ -28,6 +30,7 @@ export function UsageRequestDetailDialog({
   record,
   meta,
   cost,
+  showSecurity = false,
   onClose,
 }: UsageRequestDetailDialogProps) {
   const [diagnostics, setDiagnostics] = useState<UsageRequestDiagnostics | null>(null)
@@ -467,7 +470,8 @@ export function UsageRequestDetailDialog({
               )}
             </section>
 
-            {security &&
+            {showSecurity &&
+            security &&
             (security.masked > 0 || security.warned > 0 || security.blocked > 0) ? (
               <section className={styles.card}>
                 <div className={styles.cardHead}>

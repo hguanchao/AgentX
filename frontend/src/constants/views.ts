@@ -37,6 +37,11 @@ export const VIEWS: Record<ViewId, ViewMeta> = {
     title: '模型指纹检测',
     subtitle: '对多个模型发送同一组数值挑战，对比回答一致性，辅助排查渠道模型替换或降级。',
   },
+  security: {
+    label: '安全防护',
+    title: '安全防护',
+    subtitle: '观察经过网关的请求在脱敏、提醒与拦截上的命中情况，规则配置位于设置页「安全防护」。',
+  },
   settings: {
     label: '设置',
     title: '设置',

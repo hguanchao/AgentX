@@ -28,6 +28,7 @@ import { AgentsView } from '@/views/AgentsView'
 import { FingerprintView } from '@/views/FingerprintView'
 import { GatewayView } from '@/views/GatewayView'
 import { ProvidersView } from '@/views/ProvidersView'
+import { SecurityView } from '@/views/SecurityView'
 import { SessionsView } from '@/views/SessionsView'
 import { SettingsView } from '@/views/SettingsView'
 import { UsageView } from '@/views/UsageView'
@@ -419,6 +420,8 @@ export default function App() {
             ))}
 
           {activeView === 'fingerprint' && <FingerprintView providers={providers} />}
+
+          {activeView === 'security' && <SecurityView providers={providers} />}
 
           {activeView === 'settings' && (
             <SettingsView

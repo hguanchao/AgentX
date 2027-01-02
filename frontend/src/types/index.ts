@@ -5,6 +5,7 @@ export type ViewId =
   | 'sessions'
   | 'usage'
   | 'fingerprint'
+  | 'security'
   | 'settings'
 
 export type Protocol = 'openai' | 'responses' | 'anthropic' | 'gemini'

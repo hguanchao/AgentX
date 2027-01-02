@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Activity, Database, Gauge, Inbox, Layers, ShieldCheck, Timer } from 'lucide-react'
+import { Activity, Database, Gauge, Inbox, Layers, Timer } from 'lucide-react'
 import {
   fetchPluginProviders,
   fetchUsageRequests,
@@ -7,11 +7,10 @@ import {
   type PublicProvider,
   type UsageRange,
   type UsageRecord,
-  type UsageRequestSecurityFilter,
   type UsageSummary,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { Button, Tabs } from '@/ui'
+import { Button } from '@/ui'
 import { UsageHeatmapCard } from '@/components/UsageHeatmapCard'
 import { RouteTraceCard } from '@/components/RouteTraceCard'
 import { UsageRequestDetailDialog } from '@/components/UsageRequestDetailDialog'
@@ -73,20 +72,6 @@ function requestRowKey(record: UsageRecord): string {
     record.promptTokens,
     record.completionTokens,
   ].join(':')
-}
-
-const REQUEST_FILTER_OPTIONS = [
-  { value: 'all' as const, label: '全部请求' },
-  { value: 'hit' as const, label: '防护命中' },
-]
-
-const SECURITY_FILTER_LABELS: Record<
-  Exclude<UsageRequestSecurityFilter, 'all' | 'hit'>,
-  string
-> = {
-  masked: '脱敏',
-  warned: '提醒',
-  blocked: '拦截',
 }
 
 const CAPABILITY_KIND_LABELS: Record<string, string> = {
@@ -177,9 +162,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
   const [requestsError, setRequestsError] = useState<string | null>(null)
   const [requestReloadKey, setRequestReloadKey] = useState(0)
   const [detailRecord, setDetailRecord] = useState<UsageRecord | null>(null)
-  const [securityFilter, setSecurityFilter] = useState<UsageRequestSecurityFilter>('all')
   const loadedRangeRef = useRef<UsageRange | null>(null)
-  const loadedSecurityFilterRef = useRef<UsageRequestSecurityFilter>('all')
   const loadedReloadKeyRef = useRef(0)
   const lastTotalRequestsRef = useRef(summary.totalRequests)
 
@@ -208,14 +191,12 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
   useEffect(() => {
     let cancelled = false
     const rangeChanged = loadedRangeRef.current !== range
-    const filterChanged = loadedSecurityFilterRef.current !== securityFilter
     const reloadChanged = loadedReloadKeyRef.current !== requestReloadKey
     const totalDecreased = summary.totalRequests < lastTotalRequestsRef.current
     loadedRangeRef.current = range
-    loadedSecurityFilterRef.current = securityFilter
     loadedReloadKeyRef.current = requestReloadKey
     lastTotalRequestsRef.current = summary.totalRequests
-    const reset = rangeChanged || filterChanged || reloadChanged || totalDecreased
+    const reset = rangeChanged || reloadChanged || totalDecreased
     if (reset) {
       setRequests([])
       setRequestTotal(0)
@@ -223,7 +204,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
       if (rangeChanged) setDetailRecord(null)
     }
     setRequestsError(null)
-    fetchUsageRequests(range, REQUEST_PAGE_SIZE, 0, securityFilter)
+    fetchUsageRequests(range, REQUEST_PAGE_SIZE, 0)
       .then((page) => {
         if (cancelled) return
         setRequests((prev) => {
@@ -247,7 +228,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
     return () => {
       cancelled = true
     }
-  }, [range, requestReloadKey, summary.totalRequests, securityFilter])
+  }, [range, requestReloadKey, summary.totalRequests])
 
   const handleLoadMore = async () => {
     if (loadingMore) return
@@ -258,7 +239,6 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
         range,
         REQUEST_PAGE_SIZE,
         requests.length,
-        securityFilter,
       )
       setRequests((prev) => {
         const seen = new Set(prev.map(requestRowKey))
@@ -278,25 +258,6 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
     ? requestProviderMeta(detailRecord.providerId, providers, pluginProviders)
     : null
   const detailCost = detailRecord ? estimateRequestCost(detailRecord, providers) : null
-  const activeSecurityLabel =
-    securityFilter === 'masked' || securityFilter === 'warned' || securityFilter === 'blocked'
-      ? SECURITY_FILTER_LABELS[securityFilter]
-      : null
-  const securityStats: Array<{
-    value: Exclude<UsageRequestSecurityFilter, 'all' | 'hit'>
-    label: string
-    count: number
-  }> = [
-    { value: 'masked', label: '脱敏', count: summary.securityMasked ?? 0 },
-    { value: 'warned', label: '提醒', count: summary.securityWarned ?? 0 },
-    { value: 'blocked', label: '拦截', count: summary.securityBlocked ?? 0 },
-  ]
-  const filteredEmpty = securityFilter !== 'all' && summary.totalRequests > 0
-  const handleSecurityStatClick = (
-    value: Exclude<UsageRequestSecurityFilter, 'all' | 'hit'>,
-  ) => {
-    setSecurityFilter((current) => (current === value ? 'hit' : value))
-  }
 
   const successRequests = Math.min(
     summary.totalRequests,
@@ -560,65 +521,8 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                   <span className={styles.countPill}>{formatInteger(requestTotal)} 条</span>
                 </div>
                 <p className={styles.cardSub}>
-                  {securityFilter === 'all'
-                    ? '按时间倒序；点击任意一行查看请求详情，首字耗时仅统计流式请求'
-                    : activeSecurityLabel
-                      ? `按时间倒序；仅显示${activeSecurityLabel}命中的请求，点击任意一行查看命中详情`
-                      : '按时间倒序；仅显示安全防护命中的请求，点击任意一行查看命中详情'}
+                  按时间倒序；点击任意一行查看请求详情，首字耗时仅统计流式请求
                 </p>
-              </div>
-              <Tabs
-                options={REQUEST_FILTER_OPTIONS}
-                value={securityFilter === 'all' ? 'all' : 'hit'}
-                onChange={(value) => setSecurityFilter(value)}
-                label="请求列表筛选"
-              />
-            </div>
-            <div className={styles.securityBar} aria-label="安全防护概览">
-              <div className={styles.securityBarLead}>
-                <ShieldCheck size={14} strokeWidth={1.9} aria-hidden="true" />
-                <span>安全防护</span>
-                {activeSecurityLabel ? (
-                  <button
-                    type="button"
-                    className={styles.securityFilterChip}
-                    title="取消单项筛选，查看全部防护命中"
-                    onClick={() => setSecurityFilter('hit')}
-                  >
-                    仅看{activeSecurityLabel}
-                    <span aria-hidden="true">×</span>
-                  </button>
-                ) : null}
-              </div>
-              <div
-                className={styles.securityStats}
-                role="group"
-                aria-label="按安全防护动作筛选"
-              >
-                {securityStats.map((stat) => {
-                  const active = securityFilter === stat.value
-                  return (
-                    <button
-                      key={stat.value}
-                      type="button"
-                      className={
-                        active
-                          ? `${styles.securityStat} ${styles.securityStatActive}`
-                          : styles.securityStat
-                      }
-                      aria-pressed={active}
-                      title={
-                        active
-                          ? `取消仅看${stat.label}筛选，查看全部防护命中`
-                          : `查看${stat.label}命中的请求`
-                      }
-                      onClick={() => handleSecurityStatClick(stat.value)}
-                    >
-                      <span>{stat.label}</span>
-                      <strong>{formatInteger(stat.count)}</strong>
-                    </button>
-                  )
-                })}
               </div>
             </div>
 
@@ -643,35 +547,13 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                 </Button>
               </div>
             ) : requests.length === 0 ? (
-              filteredEmpty ? (
-                <div className={styles.tableEmpty}>
-                  <span className={styles.tableEmptyIcon} aria-hidden="true">
-                    <ShieldCheck size={18} strokeWidth={1.7} />
-                  </span>
-                  <strong>
-                    {activeSecurityLabel
-                      ? `当前筛选下没有${activeSecurityLabel}命中记录`
-                      : '当前筛选下没有防护命中记录'}
-                  </strong>
-                  <p>可切换「全部请求」查看其他记录。</p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setSecurityFilter('all')}
-                  >
-                    查看全部请求
-                  </Button>
-                </div>
-              ) : (
-                <div className={styles.tableEmpty}>
-                  <span className={styles.tableEmptyIcon} aria-hidden="true">
-                    <Inbox size={18} strokeWidth={1.7} />
-                  </span>
-                  <strong>{RANGE_EMPTY_TITLE[range]}</strong>
-                  <p>上方热力图保留了历史活跃记录，切换时间范围可查看对应明细。</p>
-                </div>
-              )
+              <div className={styles.tableEmpty}>
+                <span className={styles.tableEmptyIcon} aria-hidden="true">
+                  <Inbox size={18} strokeWidth={1.7} />
+                </span>
+                <strong>{RANGE_EMPTY_TITLE[range]}</strong>
+                <p>上方热力图保留了历史活跃记录，切换时间范围可查看对应明细。</p>
+              </div>
             ) : (
               <>
                 <div className={styles.tableScroll}>
@@ -878,26 +760,6 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                                   <i className={styles.statusDot} aria-hidden="true" />
                                   {success ? '成功' : '失败'}
                                 </span>
-                                {record.security &&
-                                record.security.masked +
-                                  record.security.warned +
-                                  record.security.blocked >
-                                  0 ? (
-                                  <span
-                                    className={styles.protectionBadge}
-                                    title={(record.security.hits ?? [])
-                                      .map(
-                                        (hit) =>
-                                          `${hit.kind} × ${hit.count}（${hit.action}）`,
-                                      )
-                                      .join('\n')}
-                                  >
-                                    防护{' '}
-                                    {record.security.masked +
-                                      record.security.warned +
-                                      record.security.blocked}
-                                  </span>
-                                ) : null}
                               </div>
                             </td>
                           </tr>
