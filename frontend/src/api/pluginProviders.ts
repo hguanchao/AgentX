@@ -53,7 +53,8 @@ export interface PluginProviderAccount {
 }
 
 export interface PluginProviderModelSettings {
-  protocol?: string | null
+  protocol?: 'chat' | 'responses' | 'anthropic' | null
+  clientIdentity?: ClientIdentity | null
   contextWindow?: number | null
   maxOutput?: number | null
   priceInput?: number | null
@@ -61,6 +62,7 @@ export interface PluginProviderModelSettings {
   inputTypes?: string[]
   capabilities?: string[]
   reasoningEfforts?: string[]
+  aliases?: string[]
 }
 
 export interface PluginProviderModel {
@@ -78,6 +80,7 @@ export interface PluginProviderModel {
   selected?: boolean
   free?: boolean
   rate?: number
+  rateWas?: number
   tag?: string
   /** `anthropic` / `chat` / `responses`，空字符串表示暂不支持转发 */
   protocol: string

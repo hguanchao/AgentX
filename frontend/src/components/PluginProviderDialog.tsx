@@ -58,10 +58,14 @@ import {
   DialogHeader,
   DialogIcon,
   Input,
+  Select,
   Switch,
   Tooltip,
   useToast,
 } from '@/ui'
+import { CLIENT_IDENTITY_OPTIONS } from '@/constants/clientIdentity'
+import { PROTOCOL_LABELS } from '@/constants/protocols'
+import type { Protocol } from '@/types'
 import { ProviderAdvancedFields } from '@/components/ProviderAdvancedFields'
 import { groupModelsByKindAndMaker, modelGroupFor } from '@/utils/modelGroups'
 import {
@@ -91,7 +95,6 @@ import {
   clearPluginProviderUsageCache,
   formatContext,
   formatNumber,
-  formatRate,
   formatReset,
   formatUntil,
   getPluginProviderUsageCache,
@@ -133,6 +136,37 @@ interface ModelMenuState {
   modelId: string
   x: number
   y: number
+}
+
+const MODEL_IDENTITY_INHERIT = 'inherit'
+
+const PLUGIN_PROTOCOL_CHOICES: Array<{
+  value: Protocol
+  api: 'chat' | 'responses' | 'anthropic'
+}> = [
+  { value: 'openai', api: 'chat' },
+  { value: 'responses', api: 'responses' },
+  { value: 'anthropic', api: 'anthropic' },
+]
+
+function pluginProtocolLabel(protocol: string): string {
+  if (protocol === 'chat') return 'OpenAI Chat'
+  if (protocol === 'responses') return 'Responses'
+  if (protocol === 'anthropic') return 'Anthropic'
+  return protocol
+}
+
+function pluginProtocolShortLabel(protocol: string): string {
+  if (protocol === 'chat') return 'Chat'
+  if (protocol === 'responses') return 'Responses'
+  if (protocol === 'anthropic') return 'Anthropic'
+  return protocol
+}
+
+function formatCreditRate(value: number): string {
+  if (!Number.isFinite(value)) return '0×'
+  const num = value < 0.001 ? '<0.001' : String(Number(value.toFixed(3)))
+  return `${num}×`
 }
 
 type TestState =
@@ -183,6 +217,7 @@ export function PluginProviderDialog({
   const [modelSettingsId, setModelSettingsId] = useState<string | null>(null)
   const [modelSettingsDraft, setModelSettingsDraft] = useState<ModelSettingsDraft | null>(null)
   const [modelSettingsInitial, setModelSettingsInitial] = useState<ModelSettingsDraft | null>(null)
+  const [modelMappingRows, setModelMappingRows] = useState<Array<{ key: number; alias: string }>>([])
   const [modelSettingsSaving, setModelSettingsSaving] = useState(false)
   const [usage, setUsage] = useState<Record<string, UsageState>>({})
   const [busy, setBusy] = useState<string | null>(null)
@@ -416,6 +451,16 @@ export function PluginProviderDialog({
   })
   const modelSections = groupModelsByKindAndMaker(filteredModels)
   const testingAny = Object.values(testStates).some((state) => state.state === 'testing')
+  const providerProtocols = new Set<string>()
+  for (const model of models) {
+    if (model.protocol) providerProtocols.add(model.protocol)
+  }
+  for (const settings of Object.values(provider.modelSettings ?? {})) {
+    if (settings.protocol) providerProtocols.add(settings.protocol)
+  }
+  const providerClientIdentityLabel =
+    CLIENT_IDENTITY_OPTIONS.find((option) => option.value === clientIdentity)?.label ??
+    '透传调用方'
   const checkinText = checkinCopy(provider.id)
 
   const openModelMenu = (event: ReactMouseEvent<HTMLButtonElement>, modelId: string) => {
@@ -520,11 +565,32 @@ export function PluginProviderDialog({
       showToast('warn', '请先保存模型后再配置模型高级设置')
       return
     }
-    const initial = draftFromPluginModel(model, provider.modelSettings?.[modelId])
+    const saved = provider.modelSettings?.[modelId]
+    const initial = draftFromPluginModel(model, saved)
     setContextMenu(null)
     setModelSettingsId(modelId)
     setModelSettingsDraft(initial)
     setModelSettingsInitial(initial)
+    setModelMappingRows((saved?.aliases ?? []).map((alias) => ({ key: nextRowKey.current++, alias })))
+  }
+
+  const addModelMapping = () => {
+    if (!modelSettingsId) return
+    const key = nextRowKey.current++
+    setModelMappingRows((rows) => [...rows, { key, alias: '' }])
+    window.requestAnimationFrame(() =>
+      document.getElementById(`plugin-mapping-alias-${key}`)?.focus(),
+    )
+  }
+
+  const updateModelMapping = (key: number, alias: string) => {
+    setModelMappingRows((rows) =>
+      rows.map((row) => (row.key === key ? { ...row, alias } : row)),
+    )
+  }
+
+  const removeModelMapping = (key: number) => {
+    setModelMappingRows((rows) => rows.filter((row) => row.key !== key))
   }
 
   const updateModelSettingNumber = (field: ModelSettingsNumberField, value: string) => {
@@ -542,10 +608,26 @@ export function PluginProviderDialog({
 
   const handleSaveModelSettings = async () => {
     if (!modelSettingsId || !modelSettingsDraft || modelSettingsSaving) return
-    if (
+    const cleanedAliases: string[] = []
+    for (const row of modelMappingRows) {
+      const alias = row.alias.trim()
+      if (!alias) continue
+      if (cleanedAliases.includes(alias)) {
+        showToast('error', `模型映射别名「${alias}」重复`)
+        return
+      }
+      cleanedAliases.push(alias)
+    }
+    const savedAliases = (provider.modelSettings?.[modelSettingsId]?.aliases ?? [])
+      .map((alias) => alias.trim())
+      .filter(Boolean)
+      .sort()
+    const aliasesChanged =
+      JSON.stringify([...cleanedAliases].sort()) !== JSON.stringify(savedAliases)
+    const draftUnchanged =
       modelSettingsInitial &&
       JSON.stringify(modelSettingsInitial) === JSON.stringify(modelSettingsDraft)
-    ) {
+    if (draftUnchanged && !aliasesChanged) {
       setModelSettingsId(null)
       return
     }
@@ -556,10 +638,21 @@ export function PluginProviderDialog({
     }
     setModelSettingsSaving(true)
     try {
+      const pluginProtocol: PluginProviderModelSettings['protocol'] =
+        built.value.protocol === 'openai'
+          ? 'chat'
+          : built.value.protocol === 'responses' || built.value.protocol === 'anthropic'
+            ? built.value.protocol
+            : null
+      const payload: PluginProviderModelSettings = {
+        ...built.value,
+        protocol: pluginProtocol,
+        aliases: cleanedAliases,
+      }
       const next = await updatePluginProviderModelSettings(
         provider.id,
         modelSettingsId,
-        built.value,
+        payload,
       )
       onCatalog(next)
       showToast('success', `已保存 ${modelSettingsId} 模型设置`)
@@ -715,6 +808,8 @@ export function PluginProviderDialog({
         )
         setExtraModels(updated.extraModels ?? [])
       }
+      activeTestsRef.current.clear()
+      setTestStates({})
       showToast(
         'success',
         `已刷新 ${provider.name} 的模型列表，共 ${updated?.models.length ?? 0} 个模型`,
@@ -1575,6 +1670,118 @@ export function PluginProviderDialog({
                     <section className={providerStyles.msSection}>
                       <div className={providerStyles.msSectionHead}>
                         <div className={providerStyles.msLabelRow}>
+                          <span className={providerStyles.msLabel}>请求协议</span>
+                          <Tooltip
+                            text="自动：按模型自带的 AI SDK 包推导协议；固定后该模型始终使用所选协议。"
+                            label="请求协议说明"
+                          />
+                        </div>
+                      </div>
+                      <div className={providerStyles.msChips} role="group" aria-label="请求协议">
+                        <button
+                          type="button"
+                          className={providerStyles.msChoice}
+                          data-selected={modelSettingsDraft.protocol === ''}
+                          aria-pressed={modelSettingsDraft.protocol === ''}
+                          onClick={() =>
+                            setModelSettingsDraft((prev) =>
+                              prev ? { ...prev, protocol: '' } : prev,
+                            )
+                          }
+                        >
+                          自动
+                        </button>
+                        {PLUGIN_PROTOCOL_CHOICES.map((option) => {
+                          const active = modelSettingsDraft.protocol === option.value
+                          const available = providerProtocols.has(option.api)
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              className={providerStyles.msChoice}
+                              data-selected={active}
+                              aria-pressed={active}
+                              disabled={!available}
+                              title={
+                                available
+                                  ? undefined
+                                  : `当前供应商模型目录没有 ${PROTOCOL_LABELS[option.value]} 协议模型`
+                              }
+                              onClick={() => {
+                                if (!available) return
+                                setModelSettingsDraft((prev) =>
+                                  prev ? { ...prev, protocol: option.value } : prev,
+                                )
+                              }}
+                            >
+                              {PROTOCOL_LABELS[option.value]}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <p className={providerStyles.msHint}>
+                        {providerProtocols.size > 1
+                          ? '自动：按模型自带 npm 推导协议；固定后该模型始终使用所选协议。'
+                          : providerProtocols.has('chat')
+                            ? '当前供应商模型目录仅提供 OpenAI Chat 协议，暂无可切换协议。'
+                            : '当前供应商模型目录仅提供一种协议，暂无可切换协议。'}
+                      </p>
+                    </section>
+
+                    <section className={providerStyles.msSection}>
+                      <div className={providerStyles.msSectionHead}>
+                        <div className={providerStyles.msLabelRow}>
+                          <span className={providerStyles.msLabel}>客户端标识</span>
+                          <Tooltip
+                            text="决定该模型请求发往上游时携带的 User-Agent；模型单独配置优先于供应商配置。"
+                            label="客户端标识说明"
+                          />
+                        </div>
+                      </div>
+                      <Select
+                        value={
+                          modelSettingsDraft.clientIdentity === ''
+                            ? MODEL_IDENTITY_INHERIT
+                            : modelSettingsDraft.clientIdentity
+                        }
+                        onChange={(value) =>
+                          setModelSettingsDraft((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  clientIdentity:
+                                    value === MODEL_IDENTITY_INHERIT
+                                      ? ''
+                                      : (value as ClientIdentity),
+                                }
+                              : prev,
+                          )
+                        }
+                        label="客户端标识"
+                        size="md"
+                        width="full"
+                        options={[
+                          {
+                            value: MODEL_IDENTITY_INHERIT,
+                            label: `跟随供应商（${providerClientIdentityLabel}）`,
+                            description: '使用供应商配置',
+                          },
+                          ...CLIENT_IDENTITY_OPTIONS.map((option) => ({
+                            value: option.value,
+                            label: option.label,
+                            description: option.sample,
+                          })),
+                        ]}
+                      />
+                      <p className={providerStyles.msHint}>
+                        模型单独配置优先于供应商配置；跟随供应商时使用当前供应商的客户端标识（
+                        {providerClientIdentityLabel}）。
+                      </p>
+                    </section>
+
+                    <section className={providerStyles.msSection}>
+                      <div className={providerStyles.msSectionHead}>
+                        <div className={providerStyles.msLabelRow}>
                           <span className={providerStyles.msLabel}>上下文与输出</span>
                         </div>
                       </div>
@@ -1736,6 +1943,71 @@ export function PluginProviderDialog({
                       </div>
                     </section>
 
+                    <section className={providerStyles.msSection}>
+                      <div className={providerStyles.msSectionHead}>
+                        <div className={providerStyles.msLabelRow}>
+                          <span className={providerStyles.msLabel}>模型映射</span>
+                          <Tooltip
+                            text="将客户端请求的模型别名映射到当前模型"
+                            label="模型映射说明"
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          onClick={addModelMapping}
+                        >
+                          <Plus size={12} aria-hidden="true" />
+                          添加映射
+                        </Button>
+                      </div>
+                      <div className={providerStyles.msMapList}>
+                        {modelMappingRows.length === 0 ? (
+                          <div className={providerStyles.msEmpty}>
+                            当前模型暂无映射。添加后，客户端可用别名请求该模型。
+                          </div>
+                        ) : (
+                          modelMappingRows.map((row) => (
+                            <div key={row.key} className={providerStyles.msMapRow}>
+                              <Input
+                                size="sm"
+                                mono
+                                id={`plugin-mapping-alias-${row.key}`}
+                                className={providerStyles.editInput}
+                                value={row.alias}
+                                onChange={(event) => updateModelMapping(row.key, event.target.value)}
+                                placeholder="客户端模型名，如 deepseek-v3"
+                                autoComplete="off"
+                                spellCheck={false}
+                                aria-label="客户端模型名"
+                              />
+                              <span className={providerStyles.msArrow} aria-hidden="true">
+                                →
+                              </span>
+                              <code
+                                className={providerStyles.msMapTarget}
+                                title={modelSettingsId}
+                              >
+                                {modelSettingsId}
+                              </code>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                iconOnly
+                                onClick={() => removeModelMapping(row.key)}
+                                title="移除映射"
+                                aria-label="移除映射"
+                              >
+                                <X size={14} strokeWidth={1.8} aria-hidden="true" />
+                              </Button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </section>
+
                     <div className={styles.modelSettingsFooter}>
                       {provider.modelSettings?.[modelSettingsId] ? (
                         <Button
@@ -1777,14 +2049,33 @@ function ModelChip({
     settings?.contextWindow ?? (model.context > 0 ? model.context : (lookupModelsDev(model.id)?.context ?? 0))
   const context = formatContext(contextValue)
   const rate = model.rate ?? 0
-  const stateTitle =
-    testState?.state === 'fail'
-      ? `测试失败：${testState.error ?? '无响应'}`
-      : testState?.state === 'ok'
-        ? `测试通过 · ${testState.latencyMs} ms`
-        : testState?.state === 'testing'
-          ? '测试中'
-          : model.id
+  const rateWas = model.rateWas ?? 0
+  const hasRate = rate > 0 || rateWas > rate
+  const rateTitle =
+    rate > 0
+      ? rateWas > rate
+        ? `每次请求消耗 ${formatCreditRate(rate)} 积分，折扣前 ${formatCreditRate(rateWas)}`
+        : `每次请求消耗 ${formatCreditRate(rate)} 积分`
+      : rateWas > rate
+        ? `当前免费，折扣前 ${formatCreditRate(rateWas)}`
+        : ''
+  const protocolOverride =
+    settings?.protocol && settings.protocol !== model.protocol ? settings.protocol : ''
+  const titleLines: string[] = []
+  if (testState) {
+    titleLines.push(
+      testState.state === 'fail'
+        ? `测试失败：${testState.error ?? '无响应'}`
+        : testState.state === 'ok'
+          ? `测试通过 · ${testState.latencyMs} ms`
+          : '测试中',
+    )
+  }
+  if (model.name && model.name !== model.id) titleLines.push(model.name)
+  titleLines.push(model.id)
+  if (model.tag) titleLines.push(model.tag)
+  if (protocolOverride) titleLines.push(`请求协议：${pluginProtocolLabel(protocolOverride)}`)
+  const title = titleLines.join('\n')
   return (
     <button
       type="button"
@@ -1795,7 +2086,7 @@ function ModelChip({
       role="checkbox"
       aria-checked={selected}
       aria-haspopup="menu"
-      title={stateTitle}
+      title={title}
       onClick={onToggle}
       onContextMenu={onContextMenu}
     >
@@ -1810,8 +2101,24 @@ function ModelChip({
       </span>
       <span>{model.name || model.id}</span>
       {model.free ? <span className={styles.badgeFree}>免费</span> : null}
-      {!model.free && rate > 0 ? (
-        <span className={styles.badgeRate}>{formatRate(rate)}x</span>
+      {hasRate ? (
+        <span className={styles.badgeRate} title={rateTitle}>
+          {rateWas > rate ? <s>{formatCreditRate(rateWas)}</s> : null}
+          {rate > 0 ? <span>{formatCreditRate(rate)}</span> : null}
+        </span>
+      ) : null}
+      {model.tag ? (
+        <span className={styles.badgeTag} title={model.tag}>
+          {model.tag}
+        </span>
+      ) : null}
+      {protocolOverride ? (
+        <span
+          className={styles.badgeMuted}
+          title={`请求协议固定为 ${pluginProtocolLabel(protocolOverride)}`}
+        >
+          {pluginProtocolShortLabel(protocolOverride)}
+        </span>
       ) : null}
       {context ? (
         <span className={providerStyles.chipMeta} title={`上下文窗口 ${contextValue} tokens`}>

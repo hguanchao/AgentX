@@ -222,6 +222,7 @@ pub(super) fn parse_provider(value: &Value) -> ProviderView {
                             selected: true,
                             free: bool_of(item, "free"),
                             rate: item.get("rate").and_then(Value::as_f64).unwrap_or(0.0),
+                            rate_was: item.get("rateWas").and_then(Value::as_f64).unwrap_or(0.0),
                             tag: str_of(item, "tag"),
                             protocol: String::new(),
                         };

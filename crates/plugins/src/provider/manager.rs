@@ -26,6 +26,14 @@ const HOST_JS: &str = include_str!("../../assets/provider-host/host.js");
 const NODE_SHIM_JS: &str = include_str!("../../assets/provider-host/node-shim.mjs");
 const PI_JS: &str = include_str!("../../assets/provider-host/pi.js");
 
+fn plugin_protocol_label(protocol: PluginProtocol) -> &'static str {
+    match protocol {
+        PluginProtocol::Anthropic => "Anthropic",
+        PluginProtocol::Responses => "Responses",
+        PluginProtocol::Chat => "OpenAI Chat",
+    }
+}
+
 /// Mirrors `RESERVED_EXTRA_BODY_KEYS` in `agentx-config`.
 const RESERVED_EXTRA_BODY_KEYS: &[&str] = &[
     "model",
@@ -1107,6 +1115,36 @@ impl ProviderManager {
             Some(settings) => {
                 let settings = settings.normalized();
                 settings.validate(model_id)?;
+                if let Some(protocol) = settings.protocol {
+                    let supported = provider
+                        .models
+                        .iter()
+                        .any(|model| model.protocol == protocol.as_str());
+                    if !supported {
+                        return Err(format!(
+                            "{} 的模型目录没有 {} 协议，无法固定 {} 的请求协议",
+                            provider.name,
+                            plugin_protocol_label(protocol),
+                            model_id
+                        ));
+                    }
+                }
+                for alias in &settings.aliases {
+                    if provider
+                        .models
+                        .iter()
+                        .any(|model| model.id == *alias || model.api_id == *alias)
+                    {
+                        return Err(format!("模型映射别名「{alias}」与已有模型冲突"));
+                    }
+                    for (other_id, other) in &provider.model_settings {
+                        if other_id != model_id && other.aliases.iter().any(|item| item == alias) {
+                            return Err(format!(
+                                "模型映射别名「{alias}」已被模型 {other_id} 使用"
+                            ));
+                        }
+                    }
+                }
                 next.model_settings
                     .entry(provider_id.to_string())
                     .or_default()
@@ -2448,6 +2486,99 @@ mod tests {
                 .filter(|model| model.id == "custom-id")
                 .count(),
             1
+        );
+    }
+
+    #[test]
+    fn model_protocol_and_client_identity_overrides_validate_and_persist() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = ProviderManager::new(dir.path().to_path_buf());
+        let listing = json!([{
+            "id": "workbuddy-ai",
+            "name": "WorkBuddy AI",
+            "signedIn": true,
+            "npm": "@ai-sdk/openai-compatible",
+            "api": "https://example.test/v2",
+            "accounts": [{ "key": "workbuddy-ai", "type": "oauth" }],
+            "models": [
+                { "id": "chat-model", "npm": "@ai-sdk/openai-compatible", "apiId": "chat-model", "url": "https://example.test/v2" },
+                { "id": "claude-model", "npm": "@ai-sdk/anthropic", "apiId": "claude-model", "url": "https://example.test/v1" }
+            ]
+        }]);
+        manager.set_catalog(ProviderCatalog {
+            state: "ready".into(),
+            providers: parse_providers(&listing),
+            ..Default::default()
+        });
+        let updated = manager
+            .set_model_settings(
+                "workbuddy-ai",
+                "chat-model",
+                Some(ProviderModelSettings {
+                    protocol: Some(PluginProtocol::Anthropic),
+                    client_identity: Some(agentx_core::ClientIdentity::ClaudeCode),
+                    aliases: vec!["chat-alias".into(), " chat-alias ".into()],
+                    ..Default::default()
+                }),
+            )
+            .unwrap();
+        let settings = updated.providers[0]
+            .model_settings
+            .get("chat-model")
+            .expect("saved model settings");
+        assert_eq!(settings.protocol, Some(PluginProtocol::Anthropic));
+        assert_eq!(
+            settings.client_identity,
+            Some(agentx_core::ClientIdentity::ClaudeCode)
+        );
+        assert_eq!(settings.aliases, vec!["chat-alias"]);
+
+        let duplicate_alias = manager
+            .set_model_settings(
+                "workbuddy-ai",
+                "claude-model",
+                Some(ProviderModelSettings {
+                    aliases: vec!["chat-alias".into()],
+                    ..Default::default()
+                }),
+            )
+            .unwrap_err();
+        assert!(duplicate_alias.contains("已被模型 chat-model 使用"), "{duplicate_alias}");
+        let model_conflict = manager
+            .set_model_settings(
+                "workbuddy-ai",
+                "chat-model",
+                Some(ProviderModelSettings {
+                    aliases: vec!["claude-model".into()],
+                    ..Default::default()
+                }),
+            )
+            .unwrap_err();
+        assert!(model_conflict.contains("与已有模型冲突"), "{model_conflict}");
+
+        let error = manager
+            .set_model_settings(
+                "workbuddy-ai",
+                "chat-model",
+                Some(ProviderModelSettings {
+                    protocol: Some(PluginProtocol::Responses),
+                    ..Default::default()
+                }),
+            )
+            .unwrap_err();
+        assert!(error.contains("没有 Responses 协议"), "{error}");
+
+        let reloaded = ProviderManager::new(dir.path().to_path_buf());
+        let mut restored = parse_providers(&listing);
+        reloaded.apply_preferences(&mut restored);
+        let settings = restored[0]
+            .model_settings
+            .get("chat-model")
+            .expect("restored model settings");
+        assert_eq!(settings.protocol, Some(PluginProtocol::Anthropic));
+        assert_eq!(
+            settings.client_identity,
+            Some(agentx_core::ClientIdentity::ClaudeCode)
         );
     }
 

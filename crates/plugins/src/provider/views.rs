@@ -5,11 +5,12 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 /// Protocol of an AgentX provider an OpenCode plugin model is served on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PluginProtocol {
     Anthropic,
     Responses,
+    #[serde(alias = "openai")]
     Chat,
 }
 
@@ -109,6 +110,11 @@ pub struct ProviderCheckinRecord {
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderModelSettings {
+    /// 固定该模型使用的请求协议；缺省时按模型 npm 自动推导。
+    #[serde(default)]
+    pub protocol: Option<PluginProtocol>,
+    #[serde(default)]
+    pub client_identity: Option<agentx_core::ClientIdentity>,
     #[serde(default)]
     pub context_window: Option<u64>,
     #[serde(default)]
@@ -123,6 +129,8 @@ pub struct ProviderModelSettings {
     pub capabilities: Vec<String>,
     #[serde(default)]
     pub reasoning_efforts: Vec<String>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
 }
 
 fn normalize_setting_values(values: Vec<String>) -> Vec<String> {
@@ -141,6 +149,7 @@ impl ProviderModelSettings {
         self.input_types = normalize_setting_values(self.input_types);
         self.capabilities = normalize_setting_values(self.capabilities);
         self.reasoning_efforts = normalize_setting_values(self.reasoning_efforts);
+        self.aliases = normalize_setting_values(self.aliases);
         self
     }
 
@@ -188,6 +197,11 @@ impl ProviderModelSettings {
         for value in &self.reasoning_efforts {
             if !allowed(value, &["off", "low", "medium", "high", "max"]) {
                 return Err(format!("模型「{model_id}」推理强度无效：{value}"));
+            }
+        }
+        for alias in &self.aliases {
+            if alias.len() > 200 {
+                return Err(format!("模型「{model_id}」映射别名过长"));
             }
         }
         Ok(())
@@ -288,6 +302,9 @@ pub struct ProviderModelView {
     pub selected: bool,
     pub free: bool,
     pub rate: f64,
+    /// 折扣前的倍率，0 表示无折扣。
+    #[serde(default)]
+    pub rate_was: f64,
     pub tag: String,
     /// AgentX protocol this model is served on (`anthropic` / `chat` /
     /// `responses`), empty when unsupported.

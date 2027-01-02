@@ -383,16 +383,10 @@ async fn test_provider_model(
         .iter()
         .find(|item| item.id == model_id)
         .ok_or_else(|| ApiError::bad_request(format!("未找到模型：{model_id}")))?;
-    let proto = match model.protocol.as_str() {
-        "anthropic" => agentx_plugins::provider::PluginProtocol::Anthropic,
-        "responses" => agentx_plugins::provider::PluginProtocol::Responses,
-        "chat" => agentx_plugins::provider::PluginProtocol::Chat,
-        _ => {
-            return Err(ApiError::bad_request(format!(
-                "模型 {model_id} 暂不支持转发，无法测试"
-            )));
-        }
-    };
+    let proto = crate::plugin_bridge::effective_model_protocol(&provider, model)
+        .ok_or_else(|| {
+            ApiError::bad_request(format!("模型 {model_id} 暂不支持转发，无法测试"))
+        })?;
     if !provider.signed_in {
         return Err(ApiError::bad_request(format!(
             "{} 尚未登录账号，无法测试模型",
@@ -421,7 +415,11 @@ async fn test_provider_model(
         api_keys,
         headers: provider.headers.clone(),
         extra_body: provider.extra_body.clone(),
-        client_identity: provider.client_identity,
+        client_identity: provider
+            .model_settings
+            .get(model_id)
+            .and_then(|settings| settings.client_identity)
+            .unwrap_or(provider.client_identity),
     };
     let result = crate::probe::test_model(
         &state.inner.http,

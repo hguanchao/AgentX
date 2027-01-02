@@ -179,7 +179,9 @@ export function draftFromPluginModel(
   const reasoningEfforts =
     settings?.reasoningEfforts ?? (variants.length > 0 ? variants : (catalog?.reasoningEfforts ?? []))
   return {
-    protocol: normalizeModelProtocol(settings?.protocol),
+    protocol: normalizeModelProtocol(
+      settings?.protocol === 'chat' ? 'openai' : settings?.protocol,
+    ),
     contextWindow: contextWindow != null ? String(contextWindow) : '',
     maxOutput: maxOutput != null ? String(maxOutput) : '',
     priceInput:
@@ -197,7 +199,7 @@ export function draftFromPluginModel(
     inputTypes: [...inputTypes],
     capabilities: [...capabilities],
     reasoningEfforts: [...reasoningEfforts],
-    clientIdentity: '',
+    clientIdentity: settings?.clientIdentity ?? '',
   }
 }
 

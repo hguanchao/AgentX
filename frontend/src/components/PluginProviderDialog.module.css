@@ -525,13 +525,35 @@
 
 .badgeFree,
 .badgeRate,
-.badgeMuted {
+.badgeMuted,
+.badgeTag {
   flex: none;
   padding: 0 4px;
   border-radius: var(--ax-border-radius-mini);
   font-size: var(--ax-font-size-extra-caption);
   font-weight: 500;
   line-height: 1.5;
+}
+
+.badgeRate {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.badgeRate s {
+  opacity: 0.65;
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.badgeTag {
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--ax-fill-color);
+  color: var(--ax-text-color-secondary);
 }
 
 .badgeFree {

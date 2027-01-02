@@ -67,6 +67,49 @@ fn loopback_host(bind: &str) -> String {
     bind.to_string()
 }
 
+fn declared_model_protocol(model: &ProviderModelView) -> Option<PluginProtocol> {
+    match model.protocol.as_str() {
+        "anthropic" => Some(PluginProtocol::Anthropic),
+        "responses" => Some(PluginProtocol::Responses),
+        "chat" => Some(PluginProtocol::Chat),
+        _ => model_protocol(model),
+    }
+}
+
+/// The protocol a plugin model is actually served on: a saved per-model
+/// override wins, otherwise the protocol derived from the model's npm.
+pub(crate) fn effective_model_protocol(
+    provider: &ProviderView,
+    model: &ProviderModelView,
+) -> Option<PluginProtocol> {
+    if let Some(protocol) = provider
+        .model_settings
+        .get(&model.id)
+        .and_then(|settings| settings.protocol)
+    {
+        return Some(protocol);
+    }
+    declared_model_protocol(model)
+}
+
+/// The model whose package and URL a request on `proto` should use: the model
+/// itself when its declared protocol matches, otherwise the plugin's first
+/// model of that protocol (mirrors Magpie's routedModel).
+fn route_model_for<'a>(
+    provider: &'a ProviderView,
+    model: &'a ProviderModelView,
+    proto: PluginProtocol,
+) -> &'a ProviderModelView {
+    if declared_model_protocol(model) == Some(proto) {
+        return model;
+    }
+    provider
+        .models
+        .iter()
+        .find(|item| declared_model_protocol(item) == Some(proto))
+        .unwrap_or(model)
+}
+
 /// Groups a plugin provider's models by the AgentX protocol they are served
 /// on, primary protocol first, keeping the host's model order in each group.
 fn provider_groups(provider: &ProviderView) -> Vec<(PluginProtocol, Vec<&ProviderModelView>)> {
@@ -86,7 +129,7 @@ fn provider_groups(provider: &ProviderView) -> Vec<(PluginProtocol, Vec<&Provide
         let models: Vec<&ProviderModelView> = provider
             .models
             .iter()
-            .filter(|model| model.protocol == proto.as_str())
+            .filter(|model| effective_model_protocol(provider, model) == Some(proto))
             .collect();
         if !models.is_empty() {
             groups.push((proto, models));
@@ -234,6 +277,9 @@ fn plugin_model_settings(
         if !over.reasoning_efforts.is_empty() {
             settings.reasoning_efforts = over.reasoning_efforts.clone();
         }
+        if let Some(client_identity) = over.client_identity {
+            settings.client_identity = Some(client_identity);
+        }
     }
     settings
 }
@@ -326,6 +372,22 @@ fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<Provide
                     }
                     if !available_models.contains(&agentx_name) {
                         available_models.push(agentx_name.clone());
+                    }
+                }
+                if model.selected {
+                    if let Some(overrides) = provider.model_settings.get(&model.id) {
+                        for alias in &overrides.aliases {
+                            let alias = alias.trim();
+                            if alias.is_empty() {
+                                continue;
+                            }
+                            let alias_name = format!("{}/{}", provider.id, alias);
+                            if alias_name == agentx_name || model_map.contains_key(&alias_name) {
+                                continue;
+                            }
+                            model_map.insert(alias_name.clone(), upstream.clone());
+                            model_settings.insert(alias_name, settings.clone());
+                        }
                     }
                 }
                 model_map.insert(agentx_name.clone(), upstream);
@@ -685,7 +747,7 @@ async fn forward(
         .iter()
         .find(|model| {
             (model.api_id == model_name || model.id == model_name)
-                && model.protocol == proto.as_str()
+                && effective_model_protocol(&provider, model) == Some(proto)
         })
         .or_else(|| {
             provider
@@ -701,6 +763,9 @@ async fn forward(
             api_id: model_name.clone(),
             ..Default::default()
         });
+    // 模型被固定到目录中其它协议时，沿用该协议第一个模型的包与地址，
+    // 与 Magpie 的 routedModel 一致；请求体里的模型 id 仍是原模型。
+    let route_model = route_model_for(&provider, &model, proto);
     let account = account_from_headers(&headers);
     let host = manager
         .host()
@@ -719,12 +784,12 @@ async fn forward(
         .get("baseURL")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let model_npm = if model.npm.trim().is_empty() {
+    let model_npm = if route_model.npm.trim().is_empty() {
         provider.npm.as_str()
     } else {
-        model.npm.as_str()
+        route_model.npm.as_str()
     };
-    let base = plugin_request_base(loader_base, &model.url, &provider.api, model_npm, proto);
+    let base = plugin_request_base(loader_base, &route_model.url, &provider.api, model_npm, proto);
     if base.is_empty() {
         return Err((
             StatusCode::BAD_GATEWAY,
@@ -1373,6 +1438,120 @@ mod tests {
         assert_eq!(settings.input_types, vec!["text"]);
         assert_eq!(settings.capabilities, vec!["tools"]);
         assert!(settings.reasoning_efforts.is_empty());
+    }
+
+    #[test]
+    fn plugin_model_overrides_move_protocol_group_and_client_identity() {
+        let provider = ProviderView {
+            id: "workbuddy".into(),
+            npm: "@ai-sdk/openai-compatible".into(),
+            models: vec![
+                ProviderModelView {
+                    id: "chat-model".into(),
+                    api_id: "chat-model".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+                ProviderModelView {
+                    id: "claude-model".into(),
+                    api_id: "claude-model".into(),
+                    npm: "@ai-sdk/anthropic".into(),
+                    protocol: "anthropic".into(),
+                    ..Default::default()
+                },
+            ],
+            model_settings: std::collections::HashMap::from([(
+                "chat-model".to_string(),
+                ProviderModelSettings {
+                    protocol: Some(PluginProtocol::Anthropic),
+                    client_identity: Some(agentx_core::ClientIdentity::ClaudeCode),
+                    ..Default::default()
+                },
+            )]),
+            ..Default::default()
+        };
+        let groups = provider_groups(&provider);
+        let chat_models = groups
+            .iter()
+            .find(|(proto, _)| *proto == PluginProtocol::Chat)
+            .map(|(_, models)| models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>());
+        let anthropic_models = groups
+            .iter()
+            .find(|(proto, _)| *proto == PluginProtocol::Anthropic)
+            .map(|(_, models)| models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>());
+        assert!(chat_models.is_none());
+        assert_eq!(anthropic_models, Some(vec!["chat-model", "claude-model"]));
+
+        // 被改到 Anthropic 的 chat-model 走该协议第一个模型（claude-model）
+        // 的包与地址，而不是自己的 openai-compatible 包。
+        assert_eq!(
+            route_model_for(&provider, &provider.models[0], PluginProtocol::Anthropic).id,
+            "claude-model"
+        );
+        assert_eq!(
+            route_model_for(&provider, &provider.models[0], PluginProtocol::Chat).id,
+            "chat-model"
+        );
+
+        let settings = plugin_model_settings(
+            "workbuddy",
+            &provider.models[0],
+            provider.model_settings.get("chat-model"),
+        );
+        assert_eq!(
+            settings.client_identity,
+            Some(agentx_core::ClientIdentity::ClaudeCode)
+        );
+    }
+
+    #[test]
+    fn virtual_providers_expose_configured_model_aliases() {
+        let mut provider = ProviderView {
+            id: "workbuddy".into(),
+            name: "WorkBuddy".into(),
+            npm: "@ai-sdk/openai-compatible".into(),
+            signed_in: true,
+            enabled: true,
+            accounts: vec![agentx_plugins::provider::ProviderAccountView {
+                key: "workbuddy".into(),
+                ..Default::default()
+            }],
+            models: vec![ProviderModelView {
+                id: "chat-model".into(),
+                api_id: "chat-model".into(),
+                name: "Chat Model".into(),
+                npm: "@ai-sdk/openai-compatible".into(),
+                protocol: "chat".into(),
+                selected: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        provider.model_settings.insert(
+            "chat-model".into(),
+            ProviderModelSettings {
+                aliases: vec!["chat-alias".into()],
+                ..Default::default()
+            },
+        );
+        let catalog = ProviderCatalog {
+            state: "ready".into(),
+            providers: vec![provider],
+            ..Default::default()
+        };
+        let virtuals = build_virtual_providers(&catalog, "http://127.0.0.1:3426/bridge");
+        assert_eq!(virtuals.len(), 1);
+        let chat = &virtuals[0];
+        assert_eq!(
+            chat.model_map.get("workbuddy/chat-alias").map(String::as_str),
+            Some("chat-model")
+        );
+        assert_eq!(
+            chat.model_settings.get("workbuddy/chat-alias"),
+            chat.model_settings.get("workbuddy/chat-model")
+        );
+        assert!(chat.model_settings.contains_key("workbuddy/chat-alias"));
     }
 
     #[test]
