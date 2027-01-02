@@ -23,6 +23,7 @@ import { VIEWS } from '@/constants/views'
 import { useThemeMode } from '@/theme/useThemeMode'
 import type { ViewId } from '@/types'
 import { formatHostPort, gatewayRootUrl } from '@/utils/address'
+import { errorText } from '@/utils/errors'
 import { applyReduceMotion } from '@/utils/motion'
 import { AgentsView } from '@/views/AgentsView'
 import { FingerprintView } from '@/views/FingerprintView'
@@ -43,9 +44,50 @@ const USAGE_RANGES: Array<{ value: UsageRange; label: string }> = [
   { value: 'all', label: '全部' },
 ]
 
+const VIEW_STORAGE_KEY = 'agentx.activeView'
+const USAGE_RANGE_STORAGE_KEY = 'agentx.usageRange'
+const SECURITY_RANGE_STORAGE_KEY = 'agentx.securityRange'
+
+function isUsageRange(value: string | null): value is UsageRange {
+  return value === '24h' || value === '7d' || value === '30d' || value === 'all'
+}
+
+function readStoredView(): ViewId {
+  try {
+    const stored = window.localStorage.getItem(VIEW_STORAGE_KEY)
+    if (stored && stored in VIEWS) return stored as ViewId
+  } catch {
+    // 本地存储不可用时回退到默认页面。
+  }
+  return 'providers'
+}
+
+function readStoredRange(key: string, fallback: UsageRange): UsageRange {
+  try {
+    const stored = window.localStorage.getItem(key)
+    if (isUsageRange(stored)) return stored
+  } catch {
+    // 本地存储不可用时使用默认时间范围。
+  }
+  return fallback
+}
+
+function writeStoredValue(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // 忽略本地存储写入失败。
+  }
+}
+
 export default function App() {
-  const [activeView, setActiveView] = useState<ViewId>('providers')
-  const [usageRange, setUsageRange] = useState<UsageRange>('24h')
+  const [activeView, setActiveView] = useState<ViewId>(readStoredView)
+  const [usageRange, setUsageRange] = useState<UsageRange>(() =>
+    readStoredRange(USAGE_RANGE_STORAGE_KEY, '24h'),
+  )
+  const [securityRange, setSecurityRange] = useState<UsageRange>(() =>
+    readStoredRange(SECURITY_RANGE_STORAGE_KEY, '7d'),
+  )
   const [providers, setProviders] = useState<PublicProvider[]>([])
   const [balances, setBalances] = useState<Record<string, ProviderBalance>>({})
   const [usage, setUsage] = useState<UsageSummary | null>(null)
@@ -61,7 +103,19 @@ export default function App() {
   const [pluginProviderCount, setPluginProviderCount] = useState(0)
   const [maximized, setMaximized] = useState(false)
   const { mode: themeMode, setMode: setThemeMode } = useThemeMode()
-  const { configure: configureToast } = useToast()
+  const { configure: configureToast, showToast } = useToast()
+
+  useEffect(() => {
+    writeStoredValue(VIEW_STORAGE_KEY, activeView)
+  }, [activeView])
+
+  useEffect(() => {
+    writeStoredValue(USAGE_RANGE_STORAGE_KEY, usageRange)
+  }, [usageRange])
+
+  useEffect(() => {
+    writeStoredValue(SECURITY_RANGE_STORAGE_KEY, securityRange)
+  }, [securityRange])
 
   useEffect(() => {
     if (!preferences) return
@@ -260,17 +314,20 @@ export default function App() {
       )
       try {
         await setProviderEnabled(id, nextEnabled)
-        setErrorMsg(null)
+        showToast('success', `${current.name} 已${nextEnabled ? '启用' : '停用'}`)
       } catch (err) {
         setProviders((prev) =>
           prev.map((provider) =>
             provider.id === id ? { ...provider, enabled: current.enabled } : provider,
           ),
         )
-        setErrorMsg(err instanceof Error ? err.message : String(err))
+        showToast(
+          'error',
+          `${nextEnabled ? '启用' : '停用'} ${current.name} 失败：${errorText(err)}`,
+        )
       }
     },
-    [providers],
+    [providers, showToast],
   )
 
   useEffect(() => {
@@ -361,11 +418,14 @@ export default function App() {
             </Button>
           ) : null}
 
-          {activeView === 'usage' ? (
+          {activeView === 'usage' || activeView === 'security' ? (
             <Tabs
-              label="用量时间范围"
-              value={usageRange}
-              onChange={setUsageRange}
+              label={activeView === 'usage' ? '用量时间范围' : '安全防护时间范围'}
+              value={activeView === 'usage' ? usageRange : securityRange}
+              onChange={(value) => {
+                if (activeView === 'usage') setUsageRange(value as UsageRange)
+                else setSecurityRange(value as UsageRange)
+              }}
               options={USAGE_RANGES.map((range) => ({
                 value: range.value,
                 label: range.label,
@@ -421,7 +481,9 @@ export default function App() {
 
           {activeView === 'fingerprint' && <FingerprintView providers={providers} />}
 
-          {activeView === 'security' && <SecurityView providers={providers} />}
+          {activeView === 'security' && (
+            <SecurityView providers={providers} range={securityRange} />
+          )}
 
           {activeView === 'settings' && (
             <SettingsView

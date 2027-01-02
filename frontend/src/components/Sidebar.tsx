@@ -2,7 +2,9 @@ import type { LucideIcon } from 'lucide-react'
 import { Activity, Bot, Boxes, Fingerprint, MessagesSquare, Server, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { VIEWS } from '@/constants/views'
+import { useToast } from '@/ui'
 import type { ViewId } from '@/types'
+import { copyText } from '@/utils/clipboard'
 import styles from './Sidebar.module.css'
 
 const NAV_ICONS: Record<ViewId, LucideIcon> = {
@@ -37,6 +39,14 @@ export function Sidebar({
   address = '127.0.0.1:3426',
   providerCount = 0,
 }: SidebarProps) {
+  const { showToast } = useToast()
+  const addressUrl = `http://${address}`
+  const handleCopyAddress = async () => {
+    const ok = await copyText(addressUrl)
+    if (ok) showToast('success', `监听地址已复制：${addressUrl}`)
+    else showToast('error', '复制监听地址失败：剪贴板不可用')
+  }
+
   return (
     <aside className={styles.sidebar}>
       <div className={styles.brand}>
@@ -84,12 +94,16 @@ export function Sidebar({
           <span className={styles.dot} data-online={online} aria-hidden="true" />
           <span>{online ? '网关运行中' : '网关未连接'}</span>
         </div>
-        <div className={styles.addressBlock}>
+        <button
+          type="button"
+          className={styles.addressBlock}
+          title={`点击复制 ${addressUrl}`}
+          aria-label={`复制监听地址 ${addressUrl}`}
+          onClick={() => void handleCopyAddress()}
+        >
           <span className={styles.addressLabel}>监听地址</span>
-          <span className={styles.addr} title={`http://${address}`}>
-            http://{address}
-          </span>
-        </div>
+          <span className={styles.addr}>{addressUrl}</span>
+        </button>
       </div>
     </aside>
   )

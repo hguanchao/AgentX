@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Inbox, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Inbox, ShieldCheck } from 'lucide-react'
 import {
   fetchPluginProviders,
   fetchUsage,
@@ -24,16 +24,10 @@ import styles from './SecurityView.module.css'
 
 interface SecurityViewProps {
   providers: PublicProvider[]
+  range: UsageRange
 }
 
 type SecurityActionFilter = Exclude<UsageRequestSecurityFilter, 'all'>
-
-const RANGE_OPTIONS: Array<{ value: UsageRange; label: string }> = [
-  { value: '24h', label: '24 小时' },
-  { value: '7d', label: '7 天' },
-  { value: '30d', label: '30 天' },
-  { value: 'all', label: '全部' },
-]
 
 const RANGE_LABELS: Record<UsageRange, string> = {
   '24h': '24 小时内',
@@ -80,8 +74,7 @@ function actionLabel(action: string): string {
   return ACTION_LABELS[action.trim().toLowerCase()] ?? action
 }
 
-export function SecurityView({ providers }: SecurityViewProps) {
-  const [range, setRange] = useState<UsageRange>('7d')
+export function SecurityView({ providers, range }: SecurityViewProps) {
   const [filter, setFilter] = useState<SecurityActionFilter>('hit')
   const [summary, setSummary] = useState<UsageSummary | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(true)
@@ -94,6 +87,19 @@ export function SecurityView({ providers }: SecurityViewProps) {
   const [reloadKey, setReloadKey] = useState(0)
   const [detailRecord, setDetailRecord] = useState<UsageRecord | null>(null)
   const [pluginProviders, setPluginProviders] = useState<PluginProviderInfo[]>([])
+  const loadedRangeRef = useRef<UsageRange | null>(null)
+  const loadedFilterRef = useRef<SecurityActionFilter | null>(null)
+
+  useEffect(() => {
+    setDetailRecord(null)
+  }, [range])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setReloadKey((key) => key + 1)
+    }, 15_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -130,14 +136,24 @@ export function SecurityView({ providers }: SecurityViewProps) {
 
   useEffect(() => {
     let cancelled = false
-    setRequests([])
-    setRequestTotal(0)
-    setRequestsLoading(true)
+    const reset = loadedRangeRef.current !== range || loadedFilterRef.current !== filter
+    loadedRangeRef.current = range
+    loadedFilterRef.current = filter
+    if (reset) {
+      setRequests([])
+      setRequestTotal(0)
+      setRequestsLoading(true)
+    }
     setRequestsError(null)
     fetchUsageRequests(range, PAGE_SIZE, 0, filter)
       .then((page) => {
         if (cancelled) return
-        setRequests(page.items)
+        setRequests((prev) => {
+          if (reset) return page.items
+          const seen = new Set(page.items.map(requestRowKey))
+          const older = prev.filter((item) => !seen.has(requestRowKey(item)))
+          return [...page.items, ...older]
+        })
         setRequestTotal(page.total)
       })
       .catch((err: unknown) => {
@@ -150,11 +166,6 @@ export function SecurityView({ providers }: SecurityViewProps) {
       cancelled = true
     }
   }, [range, filter, reloadKey])
-
-  const handleRangeChange = (next: UsageRange) => {
-    setRange(next)
-    setDetailRecord(null)
-  }
 
   const handleLoadMore = async () => {
     if (loadingMore) return
@@ -204,42 +215,9 @@ export function SecurityView({ providers }: SecurityViewProps) {
   ]
   const totalActions = masked + warned + blocked
   const filterLabel = FILTER_LABELS[filter]
-  const refreshing = summaryLoading || requestsLoading
 
   return (
     <div className={`anim ${styles.page}`}>
-      <div className={styles.toolbar}>
-        <div className={styles.toolbarLead}>
-          <span className={styles.toolbarLabel}>
-            <ShieldCheck size={14} strokeWidth={1.9} aria-hidden="true" />
-            安全防护
-          </span>
-          <span className={styles.toolbarHint}>
-            观察经过网关的请求在脱敏、提醒与拦截上的命中情况，规则配置位于「设置 → 安全防护」。
-          </span>
-        </div>
-        <div className={styles.toolbarActions}>
-          <Tabs
-            options={RANGE_OPTIONS}
-            value={range}
-            onChange={(value) => handleRangeChange(value as UsageRange)}
-            label="统计时间范围"
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            iconOnly
-            aria-label="刷新安全防护记录"
-            title="刷新"
-            disabled={refreshing}
-            onClick={() => setReloadKey((key) => key + 1)}
-          >
-            <RefreshCw size={14} strokeWidth={1.8} aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
-
       {summaryError ? <p className={styles.errorLine}>{summaryError}</p> : null}
 
       <section className={styles.statsGrid} aria-label="安全防护概览">
