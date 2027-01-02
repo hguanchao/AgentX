@@ -40,6 +40,10 @@ fn is_workbuddy_virtual(provider: &ProviderConfig) -> bool {
     crate::plugin_bridge::is_workbuddy_virtual(provider)
 }
 
+fn is_muse_virtual(provider: &ProviderConfig) -> bool {
+    crate::plugin_bridge::is_muse_virtual(provider)
+}
+
 fn workbuddy_error_message(bytes: &[u8]) -> String {
     if let Ok(value) = serde_json::from_slice::<Value>(bytes) {
         if let Some(code) = value.get("code") {
@@ -471,6 +475,18 @@ pub(crate) async fn generate_image(
         )
         .await;
     }
+    if is_muse_virtual(&resolved.provider) {
+        return generate_image_muse(
+            state,
+            cfg,
+            resolved,
+            prompt,
+            size_value.as_deref(),
+            n,
+            response_format,
+        )
+        .await;
+    }
     let base = provider_media_base(&resolved.provider)?;
     let url = openai_media_url(base, "/images/generations");
     let mut body = json!({
@@ -625,6 +641,89 @@ async fn generate_image_workbuddy(
     } else {
         value
     };
+    let images = parse_generated_images(&raw);
+    if images.is_empty() {
+        return Err(CapError::bad_gateway("上游生图响应中没有图片"));
+    }
+    Ok(ImageGeneration {
+        model: resolved.value,
+        images,
+        raw,
+    })
+}
+
+/// Muse（muse2api）生图：经插件宿主把 OpenAI Images 兼容请求转发到 muse2api
+/// `/v1/images/generations`（同步返回 `data[].url` 或 `b64_json`）。
+async fn generate_image_muse(
+    state: &AppState,
+    cfg: &AppConfig,
+    resolved: ResolvedModel,
+    prompt: &str,
+    size: Option<&str>,
+    n: Option<u32>,
+    response_format: Option<&str>,
+) -> Result<ImageGeneration, CapError> {
+    let provider = resolved.provider.clone();
+    let upstream = resolved.target.upstream_model.clone();
+    let mut body = json!({
+        "model": upstream,
+        "prompt": prompt,
+        "n": n.unwrap_or(1).clamp(1, 8),
+    });
+    if let Some(size) = size.map(str::trim).filter(|value| !value.is_empty()) {
+        body["size"] = Value::String(size.to_string());
+    }
+    if let Some(format) = response_format
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        body["response_format"] = Value::String(format.to_string());
+    }
+    agentx_core::codec::apply_extra_body(&mut body, &provider.extra_body);
+    let _ = inspect_outbound(state, cfg, &provider.id, &mut body)?;
+    let payload = serde_json::to_vec(&body)
+        .map_err(|err| CapError::bad_request(format!("序列化生图请求失败：{err}")))?;
+    let started = std::time::Instant::now();
+    let response = crate::plugin_bridge::plugin_fetch(
+        state,
+        &provider,
+        &resolved.value,
+        "POST",
+        "images/generations",
+        Some("application/json"),
+        Some(payload),
+    )
+    .await
+    .map_err(CapError::bad_gateway)?;
+    if !response.status.is_success() {
+        let message = agentx_core::codec::extract_upstream_error_message(&response.body);
+        record_capability_usage(
+            state,
+            "image",
+            &provider.id,
+            &resolved.value,
+            started,
+            response.status.as_u16(),
+            Some(&message),
+        )
+        .await;
+        return Err(CapError::bad_gateway(format!(
+            "上游生图失败 HTTP {}：{message}",
+            response.status
+        )));
+    }
+    record_capability_usage(
+        state,
+        "image",
+        &provider.id,
+        &resolved.value,
+        started,
+        response.status.as_u16(),
+        None,
+    )
+    .await;
+    let raw: Value = serde_json::from_slice(&response.body)
+        .map_err(|err| CapError::bad_gateway(format!("解析生图响应失败：{err}")))?;
     let images = parse_generated_images(&raw);
     if images.is_empty() {
         return Err(CapError::bad_gateway("上游生图响应中没有图片"));
@@ -891,6 +990,9 @@ pub(crate) async fn create_video_job(
     if is_workbuddy_virtual(&resolved.provider) {
         return create_workbuddy_video_job(state, resolved, prompt, size, seconds).await;
     }
+    if is_muse_virtual(&resolved.provider) {
+        return create_muse_video_job(state, cfg, resolved, prompt, size, seconds).await;
+    }
     let base = provider_media_base(&resolved.provider)?;
     let url = openai_media_url(base, "/videos");
     let mut body = json!({
@@ -1081,6 +1183,100 @@ async fn create_workbuddy_video_job(
     store_video_job(state, job).await
 }
 
+/// Muse（muse2api）视频任务：经插件宿主调用 muse2api `POST /v1/videos`，
+/// 任务状态与成片下载由 muse2api 的 `/v1/videos/{id}`、`/content` 接口提供。
+async fn create_muse_video_job(
+    state: &AppState,
+    cfg: &AppConfig,
+    resolved: ResolvedModel,
+    prompt: &str,
+    size: Option<&str>,
+    seconds: Option<u32>,
+) -> Result<VideoJob, CapError> {
+    let provider = resolved.provider.clone();
+    let upstream = resolved.target.upstream_model.clone();
+    let mut body = json!({
+        "model": upstream,
+        "prompt": prompt,
+    });
+    if let Some(size) = size.map(str::trim).filter(|value| !value.is_empty()) {
+        body["size"] = Value::String(size.to_string());
+    }
+    if let Some(seconds) = seconds.filter(|value| (1..=120).contains(value)) {
+        body["seconds"] = Value::Number(seconds.into());
+    }
+    agentx_core::codec::apply_extra_body(&mut body, &provider.extra_body);
+    let _ = inspect_outbound(state, cfg, &provider.id, &mut body)?;
+    let payload = serde_json::to_vec(&body)
+        .map_err(|err| CapError::bad_request(format!("序列化视频请求失败：{err}")))?;
+    let started = std::time::Instant::now();
+    let response = crate::plugin_bridge::plugin_fetch(
+        state,
+        &provider,
+        &resolved.value,
+        "POST",
+        "videos",
+        Some("application/json"),
+        Some(payload),
+    )
+    .await
+    .map_err(|err| CapError::bad_gateway(format!("调用视频上游失败：{err}")))?;
+    if !response.status.is_success() {
+        let message = agentx_core::codec::extract_upstream_error_message(&response.body);
+        record_capability_usage(
+            state,
+            "video",
+            &provider.id,
+            &resolved.value,
+            started,
+            response.status.as_u16(),
+            Some(&message),
+        )
+        .await;
+        return Err(CapError::bad_gateway(format!(
+            "上游视频生成失败 HTTP {}：{message}",
+            response.status
+        )));
+    }
+    record_capability_usage(
+        state,
+        "video",
+        &provider.id,
+        &resolved.value,
+        started,
+        response.status.as_u16(),
+        None,
+    )
+    .await;
+    let value: Value = serde_json::from_slice(&response.body)
+        .map_err(|err| CapError::bad_gateway(format!("解析视频响应失败：{err}")))?;
+    let upstream_id = value
+        .get("id")
+        .or_else(|| value.get("task_id"))
+        .or_else(|| value.get("taskId"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .filter(|id| !id.trim().is_empty())
+        .ok_or_else(|| CapError::bad_gateway("视频上游响应缺少任务 ID"))?;
+    let (job_status, progress, error) = video_state_from_json(&value);
+    let now = crate::now_ms();
+    let job = VideoJob {
+        id: format!("video-{}", &uuid::Uuid::new_v4().simple().to_string()[..12]),
+        provider_id: provider.id.clone(),
+        model: resolved.value.clone(),
+        upstream_id,
+        status: job_status,
+        progress,
+        error,
+        file_name: None,
+        download_url: None,
+        created_at_ms: now,
+        updated_at_ms: now,
+        prompt: prompt.to_string(),
+    };
+    store_video_job(state, job).await
+}
+
 async fn find_provider_for_job<'a>(
     state: &AppState,
     cfg: &'a AppConfig,
@@ -1107,6 +1303,9 @@ async fn poll_video_job(state: &AppState, cfg: &AppConfig, id: &str) -> Result<V
     let provider = find_provider_for_job(state, cfg, &job.provider_id).await?;
     if is_workbuddy_virtual(&provider) {
         return poll_workbuddy_video_job(state, &job, &provider).await;
+    }
+    if is_muse_virtual(&provider) {
+        return poll_muse_video_job(state, &job, &provider).await;
     }
     let base = provider_media_base(&provider)?;
     let url = openai_media_url(base, &format!("/videos/{}", job.upstream_id));
@@ -1230,6 +1429,48 @@ async fn poll_workbuddy_video_job(
     Ok(updated)
 }
 
+async fn poll_muse_video_job(
+    state: &AppState,
+    job: &VideoJob,
+    provider: &ProviderConfig,
+) -> Result<VideoJob, CapError> {
+    let response = crate::plugin_bridge::plugin_fetch(
+        state,
+        provider,
+        &job.model,
+        "GET",
+        &format!("videos/{}", job.upstream_id),
+        None,
+        None,
+    )
+    .await
+    .map_err(|err| CapError::bad_gateway(format!("查询视频任务失败：{err}")))?;
+    if !response.status.is_success() {
+        let message = agentx_core::codec::extract_upstream_error_message(&response.body);
+        return Err(CapError::bad_gateway(format!(
+            "查询视频任务失败 HTTP {}：{message}",
+            response.status
+        )));
+    }
+    let value: Value = serde_json::from_slice(&response.body)
+        .map_err(|err| CapError::bad_gateway(format!("解析视频状态失败：{err}")))?;
+    let (job_status, progress, error) = video_state_from_json(&value);
+    let mut updated = job.clone();
+    updated.status = job_status;
+    if progress.is_some() {
+        updated.progress = progress;
+    }
+    updated.error = error;
+    updated.updated_at_ms = crate::now_ms();
+    let _guard = state.inner.capabilities.media_lock.lock().await;
+    let mut jobs = load_jobs(state);
+    if let Some(slot) = jobs.iter_mut().find(|item| item.id == job.id) {
+        *slot = updated.clone();
+    }
+    save_jobs(state, &jobs)?;
+    Ok(updated)
+}
+
 async fn ensure_video_downloaded(
     state: &AppState,
     cfg: &AppConfig,
@@ -1249,6 +1490,9 @@ async fn ensure_video_downloaded(
     let provider = find_provider_for_job(state, cfg, &job.provider_id).await?;
     if is_workbuddy_virtual(&provider) {
         return download_workbuddy_video(state, job).await;
+    }
+    if is_muse_virtual(&provider) {
+        return download_muse_video(state, job, &provider).await;
     }
     let base = provider_media_base(&provider)?;
     let url = openai_media_url(base, &format!("/videos/{}/content", job.upstream_id));
@@ -1363,6 +1607,47 @@ async fn download_workbuddy_video(
         "mp4"
     };
     let rel = save_media_bytes(state, "videos", &bytes, ext)?;
+    update_job_file(state, &job.id, rel, job.clone()).await
+}
+
+async fn download_muse_video(
+    state: &AppState,
+    job: &VideoJob,
+    provider: &ProviderConfig,
+) -> Result<(VideoJob, String), CapError> {
+    let response = crate::plugin_bridge::plugin_fetch(
+        state,
+        provider,
+        &job.model,
+        "GET",
+        &format!("videos/{}/content", job.upstream_id),
+        None,
+        None,
+    )
+    .await
+    .map_err(|err| CapError::bad_gateway(format!("下载视频失败：{err}")))?;
+    if !response.status.is_success() {
+        let message = agentx_core::codec::extract_upstream_error_message(&response.body);
+        return Err(CapError::bad_gateway(format!(
+            "下载视频失败 HTTP {}：{message}",
+            response.status
+        )));
+    }
+    if response.body.len() > MAX_VIDEO_BYTES {
+        return Err(CapError::bad_gateway(format!(
+            "下载视频失败：文件超过 {} MiB 限制",
+            MAX_VIDEO_BYTES / (1024 * 1024)
+        )));
+    }
+    let content_type = response.content_type.unwrap_or_default().to_ascii_lowercase();
+    let ext = if content_type.contains("webm") {
+        "webm"
+    } else if content_type.contains("quicktime") {
+        "mov"
+    } else {
+        "mp4"
+    };
+    let rel = save_media_bytes(state, "videos", &response.body, ext)?;
     update_job_file(state, &job.id, rel, job.clone()).await
 }
 

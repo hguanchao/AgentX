@@ -99,6 +99,20 @@ fn virtual_provider_id(provider_id: &str, proto: PluginProtocol) -> String {
     format!("plugin-{provider_id}-{}", proto.as_str())
 }
 
+/// Muse models exposed by the muse2api adapter: image / video models only
+/// advertise their media capability so they are not mistaken for chat models.
+fn muse_media_capability(model_id: &str) -> Option<&'static str> {
+    let id = model_id.trim().to_ascii_lowercase();
+    let short = id.rsplit('/').next().unwrap_or(&id);
+    if short.starts_with("muse-video") {
+        Some("video_generation")
+    } else if short.starts_with("muse-image") {
+        Some("image_generation")
+    } else {
+        None
+    }
+}
+
 fn workbuddy_media_capability(provider_id: &str, model_id: &str) -> Option<&'static str> {
     if !matches!(provider_id, "workbuddy" | "workbuddy-ai") {
         return None;
@@ -166,7 +180,9 @@ fn plugin_model_settings(
     } else {
         vec!["text".to_string()]
     };
-    let capabilities = if let Some(media) = workbuddy_media_capability(provider_id, &model.id) {
+    let capabilities = if let Some(media) = workbuddy_media_capability(provider_id, &model.id)
+        .or_else(|| (provider_id == "muse").then(|| muse_media_capability(&model.id)).flatten())
+    {
         vec![media.to_string()]
     } else if model.reasoning {
         vec!["tools".to_string(), "reasoning".to_string()]
@@ -291,14 +307,14 @@ fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<Provide
                         model_names.push(agentx_name.clone());
                     }
                 } else {
-                    // WorkBuddy 的媒体接口可直接调用未勾选用于聊天的目录模型：
+                    // WorkBuddy 与 Muse（muse2api）的媒体接口可直接调用未勾选用于聊天的目录模型：
                     // 仅将未勾选的媒体模型放入 available_models，仍不进入聊天模型列表。
-                    let is_workbuddy = matches!(provider.id.as_str(), "workbuddy" | "workbuddy-ai");
+                    let is_media_plugin = matches!(provider.id.as_str(), "workbuddy" | "workbuddy-ai" | "muse");
                     let media_capable = settings
                         .capabilities
                         .iter()
                         .any(|cap| crate::capabilities::MEDIA_CAPABILITIES.contains(&cap.as_str()));
-                    if !is_workbuddy || !media_capable {
+                    if !is_media_plugin || !media_capable {
                         continue;
                     }
                     if !available_models.contains(&agentx_name) {
@@ -428,6 +444,16 @@ pub(crate) fn virtual_plugin_parts(provider_id: &str) -> Option<(String, PluginP
 pub(crate) fn is_workbuddy_virtual(provider: &ProviderConfig) -> bool {
     virtual_plugin_parts(&provider.id)
         .is_some_and(|(id, _)| matches!(id.as_str(), "workbuddy" | "workbuddy-ai"))
+}
+
+/// Muse（muse2api）插件供应商：对话、生图与生视频都经插件宿主转发。
+pub(crate) fn is_muse_virtual(provider: &ProviderConfig) -> bool {
+    virtual_plugin_parts(&provider.id).is_some_and(|(id, _)| id == "muse")
+}
+
+/// 允许调用插件新媒体接口的订阅供应商（目前为 WorkBuddy 与 Muse）。
+pub(crate) fn is_plugin_media_virtual(provider: &ProviderConfig) -> bool {
+    is_workbuddy_virtual(provider) || is_muse_virtual(provider)
 }
 
 pub(crate) struct PluginFetchResponse {
@@ -930,6 +956,148 @@ mod tests {
             workbuddy_media_capability("workbuddy-ai", "gpt-6.2-sol"),
             None
         );
+    }
+
+    #[test]
+    fn muse_media_models_get_expected_capabilities() {
+        assert_eq!(
+            muse_media_capability("muse-image"),
+            Some("image_generation")
+        );
+        assert_eq!(
+            muse_media_capability("muse-image-2.0"),
+            Some("image_generation")
+        );
+        assert_eq!(
+            muse_media_capability("muse-video"),
+            Some("video_generation")
+        );
+        assert_eq!(
+            muse_media_capability("muse-video-2.0"),
+            Some("video_generation")
+        );
+        // Chat models keep their regular capabilities.
+        assert_eq!(muse_media_capability("muse-spark"), None);
+        let chat = plugin_model_settings("muse", &ProviderModelView {
+            id: "muse-spark".into(),
+            ..Default::default()
+        }, None);
+        assert_eq!(chat.capabilities, vec!["tools"]);
+        let image = plugin_model_settings("muse", &ProviderModelView {
+            id: "muse-image".into(),
+            ..Default::default()
+        }, None);
+        assert_eq!(image.capabilities, vec!["image_generation"]);
+        let video = plugin_model_settings("muse", &ProviderModelView {
+            id: "muse-video".into(),
+            ..Default::default()
+        }, None);
+        assert_eq!(video.capabilities, vec!["video_generation"]);
+        // Other providers are not affected by the Muse rule.
+        let other = plugin_model_settings("qwenwork", &ProviderModelView {
+            id: "muse-image".into(),
+            ..Default::default()
+        }, None);
+        assert_eq!(other.capabilities, vec!["tools"]);
+    }
+
+    #[test]
+    fn muse_unselected_media_models_remain_available_for_capabilities() {
+        let provider = ProviderView {
+            id: "muse".into(),
+            name: "Muse".into(),
+            npm: "@ai-sdk/openai-compatible".into(),
+            signed_in: true,
+            enabled: true,
+            accounts: vec![ProviderAccountView {
+                key: "muse".into(),
+                ..Default::default()
+            }],
+            models: vec![
+                ProviderModelView {
+                    id: "muse-spark".into(),
+                    api_id: "muse-spark".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    selected: true,
+                    inputs: vec!["text".into()],
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+                ProviderModelView {
+                    id: "muse-image".into(),
+                    api_id: "muse-image".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    selected: false,
+                    image: true,
+                    inputs: vec!["text".into(), "image".into()],
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+                ProviderModelView {
+                    id: "muse-video".into(),
+                    api_id: "muse-video".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    selected: false,
+                    image: true,
+                    inputs: vec!["text".into(), "image".into()],
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+                ProviderModelView {
+                    id: "muse-text-large".into(),
+                    api_id: "muse-text-large".into(),
+                    npm: "@ai-sdk/openai-compatible".into(),
+                    selected: false,
+                    protocol: "chat".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let catalog = ProviderCatalog {
+            state: "ready".into(),
+            providers: vec![provider],
+            ..Default::default()
+        };
+        let virtuals = build_virtual_providers(&catalog, "http://127.0.0.1:1/bridge");
+        let chat = virtuals
+            .iter()
+            .find(|item| item.id == "plugin-muse-chat")
+            .expect("chat virtual provider");
+        assert!(is_muse_virtual(chat));
+        assert!(is_plugin_media_virtual(chat));
+        assert_eq!(chat.models, vec!["muse/muse-spark"]);
+        assert_eq!(
+            chat.available_models,
+            vec!["muse/muse-image", "muse/muse-video"]
+        );
+        assert_eq!(
+            chat.model_map
+                .get("muse/muse-image")
+                .map(String::as_str),
+            Some("muse-image")
+        );
+        assert_eq!(
+            chat.model_map
+                .get("muse/muse-video")
+                .map(String::as_str),
+            Some("muse-video")
+        );
+        assert!(chat
+            .model_settings
+            .get("muse/muse-image")
+            .is_some_and(|settings| settings
+                .capabilities
+                .iter()
+                .any(|cap| cap == "image_generation")));
+        assert!(chat
+            .model_settings
+            .get("muse/muse-video")
+            .is_some_and(|settings| settings
+                .capabilities
+                .iter()
+                .any(|cap| cap == "video_generation")));
+        assert!(!chat.available_models.iter().any(|item| item.contains("muse-text-large")));
     }
 
     #[test]

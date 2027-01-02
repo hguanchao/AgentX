@@ -108,9 +108,9 @@ async fn available_models(state: &AppState) -> Vec<CapabilityModelView> {
     let mut out = Vec::new();
     for provider in providers.into_iter().filter(|provider| provider.enabled) {
         let is_virtual = provider.base_url.contains("/__plugin_bridge/");
-        let workbuddy_media = crate::plugin_bridge::is_workbuddy_virtual(&provider);
+        let plugin_media = crate::plugin_bridge::is_plugin_media_virtual(&provider);
         let restricted =
-            (is_virtual && !workbuddy_media) || provider.auth_mode == AuthMode::Subscription;
+            (is_virtual && !plugin_media) || provider.auth_mode == AuthMode::Subscription;
         for (model, chat_enabled) in crate::capabilities::provider_model_candidates(&provider) {
             let (mut input_types, mut capabilities) =
                 crate::capabilities::effective_model_meta(&provider, &model);

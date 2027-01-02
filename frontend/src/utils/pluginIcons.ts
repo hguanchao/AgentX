@@ -8,6 +8,7 @@ const PLUGIN_ICON_FILES: Record<string, 'svg' | 'png'> = {
   'huawei-color': 'svg',
   'sensenova-color': 'svg',
   'zcode': 'png',
+  'muse': 'svg',
 }
 
 interface ResolvedPluginIcon {
@@ -69,6 +70,7 @@ const BUILTIN_PROVIDER_ICONS: Record<string, string> = {
   '@magpie-community/opencode-codearts-auth': 'huawei-color',
   '@magpie-community/opencode-sensenova-auth': 'sensenova-color',
   '@magpie-community/opencode-zcode-auth': 'zcode',
+  '@agentx/opencode-muse-auth': 'muse',
 }
 
 /**

@@ -262,6 +262,57 @@ async fn capabilities_api_keeps_workbuddy_plugin_media_models() {
 }
 
 #[tokio::test]
+async fn capabilities_api_keeps_muse_plugin_media_models() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut cfg = AppConfig::default();
+    let mut muse = provider(
+        "plugin-muse-chat",
+        "http://127.0.0.1:9/__plugin_bridge/token/muse/chat/v1",
+        vec!["muse/muse-spark"],
+    );
+    muse.available_models = vec!["muse/muse-image".into(), "muse/muse-video".into()];
+    muse.model_map
+        .insert("muse/muse-image".into(), "muse-image".into());
+    muse.model_map
+        .insert("muse/muse-video".into(), "muse-video".into());
+    muse.model_settings.insert(
+        "muse/muse-image".into(),
+        ModelSettings {
+            capabilities: vec!["image_generation".into()],
+            ..Default::default()
+        },
+    );
+    muse.model_settings.insert(
+        "muse/muse-video".into(),
+        ModelSettings {
+            capabilities: vec!["video_generation".into()],
+            ..Default::default()
+        },
+    );
+    cfg.providers.push(muse);
+    let state = write_state(temp.path(), cfg).await;
+    let (status, body) = call_json(&state, Method::GET, "/api/capabilities", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let models = body["models"].as_array().unwrap();
+    let caps = |value: &str| -> Vec<String> {
+        models
+            .iter()
+            .find(|item| item["value"] == value)
+            .unwrap_or_else(|| panic!("missing model {value}: {models:?}"))["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_string))
+            .collect()
+    };
+    assert!(caps("muse/muse-image").contains(&"image_generation".into()));
+    assert!(caps("muse/muse-video").contains(&"video_generation".into()));
+    assert!(models
+        .iter()
+        .any(|item| item["value"] == "muse/muse-spark"));
+}
+
+#[tokio::test]
 async fn capabilities_api_masks_and_preserves_search_keys() {
     let temp = tempfile::tempdir().unwrap();
     let mut cfg = AppConfig::default();

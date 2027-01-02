@@ -265,8 +265,8 @@ pub(crate) fn capability_candidates(
     let mut heuristics = Vec::new();
     let include_available = MEDIA_CAPABILITIES.contains(&capability);
     for provider in providers.iter().filter(|provider| provider.enabled) {
-        let virtual_media =
-            is_virtual_provider(provider) && crate::plugin_bridge::is_workbuddy_virtual(provider);
+        let virtual_media = is_virtual_provider(provider)
+            && crate::plugin_bridge::is_plugin_media_virtual(provider);
         if is_virtual_provider(provider) && capability != "vision" && !virtual_media {
             continue;
         }
@@ -337,7 +337,7 @@ pub(crate) async fn resolve_model(
                 .ok_or_else(|| CapError::bad_request(format!("{label}的供应商未配置")))?;
             if is_virtual_provider(&provider)
                 && capability != "vision"
-                && !crate::plugin_bridge::is_workbuddy_virtual(&provider)
+                && !crate::plugin_bridge::is_plugin_media_virtual(&provider)
             {
                 return Err(CapError::bad_request(format!(
                     "{label}暂不支持内置订阅供应商的媒体接口，请在能力设置中选择自定义 API 供应商模型"
@@ -622,6 +622,56 @@ mod tests {
             extra_body: HashMap::new(),
             client_identity: Default::default(),
         }
+    }
+
+    #[test]
+    fn unselected_muse_media_model_resolves_for_explicit_and_auto_targets() {
+        let mut muse = provider(
+            "plugin-muse-chat",
+            "http://127.0.0.1:9/__plugin_bridge/token/muse/chat/v1",
+            vec!["muse/muse-spark"],
+        );
+        muse.available_models = vec!["muse/muse-image".into(), "muse/muse-video".into()];
+        muse.model_map
+            .insert("muse/muse-image".into(), "muse-image".into());
+        muse.model_map
+            .insert("muse/muse-video".into(), "muse-video".into());
+        muse.model_settings.insert(
+            "muse/muse-image".into(),
+            agentx_config::ModelSettings {
+                capabilities: vec!["image_generation".into()],
+                ..Default::default()
+            },
+        );
+        muse.model_settings.insert(
+            "muse/muse-video".into(),
+            agentx_config::ModelSettings {
+                capabilities: vec!["video_generation".into()],
+                ..Default::default()
+            },
+        );
+        let providers = vec![muse];
+
+        let explicit_image = select_exact_model(&providers, "muse/muse-image")
+            .expect("explicit image target should resolve");
+        assert_eq!(explicit_image.provider.id, "plugin-muse-chat");
+        assert_eq!(explicit_image.upstream_model, "muse-image");
+        let explicit_video = select_exact_model(&providers, "muse/muse-video")
+            .expect("explicit video target should resolve");
+        assert_eq!(explicit_video.upstream_model, "muse-video");
+
+        let image_candidates = capability_candidates(&providers, "image_generation");
+        assert!(image_candidates
+            .iter()
+            .any(|(id, _)| id.ends_with("muse/muse-image")));
+        let video_candidates = capability_candidates(&providers, "video_generation");
+        assert!(video_candidates
+            .iter()
+            .any(|(id, _)| id.ends_with("muse/muse-video")));
+        let auto = select_exact_model(&providers, &video_candidates[0].0)
+            .expect("auto candidate should resolve");
+        assert_eq!(auto.provider.id, "plugin-muse-chat");
+        assert_eq!(auto.upstream_model, "muse-video");
     }
 
     #[test]

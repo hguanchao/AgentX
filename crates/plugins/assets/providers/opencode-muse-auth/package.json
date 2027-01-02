@@ -1,0 +1,25 @@
+{
+  "name": "@agentx/opencode-muse-auth",
+  "version": "0.1.0",
+  "description": "AgentX built-in subscription provider adapter: Muse (muse.ai) through a muse2api gateway — chat, image and video models, account-pool status card.",
+  "type": "module",
+  "main": "./opencode.mjs",
+  "exports": {
+    ".": "./opencode.mjs"
+  },
+  "files": [
+    "opencode.mjs",
+    "index.mjs",
+    "package.json"
+  ],
+  "keywords": [
+    "agentx",
+    "opencode",
+    "opencode-plugin",
+    "magpie",
+    "muse",
+    "muse-ai",
+    "muse2api"
+  ],
+  "license": "MIT"
+}

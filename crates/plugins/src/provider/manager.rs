@@ -1,6 +1,6 @@
 //! Built-in subscription provider adapters (WorkBuddy AI, WorkBuddy,
-//! QwenWork, QwenWork Intl, CodeArts, Raccoon, SenseNova, ZCode) running in
-//! the provider host under Node.
+//! QwenWork, QwenWork Intl, CodeArts, Raccoon, SenseNova, ZCode, Muse) running
+//! in the provider host under Node.
 //!
 //! [`ProviderManager`] owns one host process loaded with the built-in
 //! adapters, caches the providers/models the host lists and drives the
@@ -193,8 +193,24 @@ const ZCODE_FILES: &[(&str, &str)] = &[
     ),
 ];
 
+const MUSE_SPEC: &str = "@agentx/opencode-muse-auth";
+const MUSE_FILES: &[(&str, &str)] = &[
+    (
+        "index.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/index.mjs"),
+    ),
+    (
+        "opencode.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/opencode.mjs"),
+    ),
+    (
+        "package.json",
+        include_str!("../../assets/providers/opencode-muse-auth/package.json"),
+    ),
+];
+
 /// Subscription providers available in AgentX.
-const BUILTIN_PROVIDER_IDS: [&str; 8] = [
+const BUILTIN_PROVIDER_IDS: [&str; 9] = [
     "workbuddy-ai",
     "workbuddy",
     "qwenwork",
@@ -203,6 +219,7 @@ const BUILTIN_PROVIDER_IDS: [&str; 8] = [
     "raccoon",
     "sensenova-token-plan",
     "zcode",
+    "muse",
 ];
 
 struct BuiltinPackage {
@@ -211,7 +228,7 @@ struct BuiltinPackage {
     files: &'static [(&'static str, &'static str)],
 }
 
-fn builtin_packages() -> [BuiltinPackage; 6] {
+fn builtin_packages() -> [BuiltinPackage; 7] {
     [
         BuiltinPackage {
             spec: WORKBUDDY_SPEC,
@@ -242,6 +259,11 @@ fn builtin_packages() -> [BuiltinPackage; 6] {
             spec: ZCODE_SPEC,
             folder: "opencode-zcode-auth",
             files: ZCODE_FILES,
+        },
+        BuiltinPackage {
+            spec: MUSE_SPEC,
+            folder: "opencode-muse-auth",
+            files: MUSE_FILES,
         },
     ]
 }
@@ -2287,6 +2309,19 @@ mod tests {
             .expect("zcode adapter package");
         assert!(zcode.files.iter().any(|(name, _)| *name == "index.mjs"));
         assert!(zcode.files.iter().any(|(name, _)| *name == "prompt.mjs"));
+    }
+
+    #[test]
+    fn builtin_packages_include_muse_adapter() {
+        assert!(BUILTIN_PROVIDER_IDS.contains(&"muse"));
+        let packages = builtin_packages();
+        let muse = packages
+            .iter()
+            .find(|package| package.spec == MUSE_SPEC)
+            .expect("muse adapter package");
+        assert!(muse.files.iter().any(|(name, _)| *name == "index.mjs"));
+        assert!(muse.files.iter().any(|(name, _)| *name == "opencode.mjs"));
+        assert!(muse.files.iter().any(|(name, _)| *name == "package.json"));
     }
 
     #[test]
