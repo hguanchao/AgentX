@@ -1,360 +1,383 @@
-// Muse（muse.ai）订阅供应商适配器：通过自建 muse2api 网关（E:\Projects\muse2api）
-// 把 muse.ai 网页额度接入 AgentX。
-//
-// - 登录：填写 muse2api 服务地址（默认 http://127.0.0.1:18610）与 MUSE2API_KEY，
-//   现场请求 /v1/models 校验连通性与密钥，并确认账号池里已有启用的 muse.ai 账号；
-// - 模型：muse-spark（对话）、muse-image（生图 / 图生图）、muse-video（生视频）；
-// - 用量：读取 /admin/status，展示账号池状态与各账号缓存的每周额度；
-// - 媒体：对话、生图与生视频都经 muse2api 的 /v1/* 转发，生成结果里的相对
-//   /v1/media/... 地址会补成 muse2api 的绝对地址。
+// Muse（muse.ai）内置订阅供应商：参考 muse2api（E:\Projects\muse2api）与
+// magpie-muse-web 的网页引擎实现，在 AgentX 内直接完成浏览器登录、多账号调度、
+// 用量查询、对话以及生图/生视频，不需要另行运行 muse2api 服务。
+import { spawn } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { buildEngineEnv, resolveProxy } from "./engine/net.mjs"
 
-const PROVIDER_ID = "muse"
-const PROVIDER_NAME = "Muse"
-const DEFAULT_BASE = "http://127.0.0.1:18610"
-const CHAT_MODEL = "muse-spark"
-const IMAGE_MODEL = "muse-image"
-const VIDEO_MODEL = "muse-video"
-const ZERO = { input: 0, output: 0, cache_read: 0, cache_write: 0 }
+const PROVIDER = "muse"
+const ENGINE = "agentx-muse"
+const ENGINE_VERSION = "0.8.1-agentx.1"
+const ENGINE_PORT = 18612
+const CONTROL_TIMEOUT_MS = 15_000
+const ENGINE_START_MS = 20_000
+const LOGIN_LIMIT_MS = 18 * 60_000
+const MAX_POLL_MISSES = 20
+const REFRESH_LEAD_MS = 10 * 60_000
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const ENGINE_MAIN = path.join(HERE, "engine", "main.mjs")
+const ENGINE_HOME = process.env.MUSE_WEB_HOME || path.resolve(HERE, "..", "..", "muse-engine")
 
 const MODELS = {
-  [CHAT_MODEL]: {
+  "muse-spark": {
     name: "Muse Spark",
     reasoning: false,
     attachment: false,
     tool_call: true,
     modalities: { input: ["text"], output: ["text"] },
     limit: { context: 128000, output: 16000 },
-    cost: ZERO,
+    cost: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
   },
-  [IMAGE_MODEL]: {
+  "muse-image": {
     name: "Muse Image",
     reasoning: false,
     attachment: true,
     tool_call: false,
     modalities: { input: ["text", "image"], output: ["image"] },
     limit: { context: 32000, output: 8192 },
-    cost: ZERO,
+    cost: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
   },
-  [VIDEO_MODEL]: {
+  "muse-video": {
     name: "Muse Video",
     reasoning: false,
     attachment: true,
     tool_call: false,
     modalities: { input: ["text", "image"], output: ["video"] },
     limit: { context: 32000, output: 8192 },
-    cost: ZERO,
+    cost: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
   },
 }
 
-function trimBase(value) {
-  return String(value ?? "")
-    .trim()
-    .replace(/\/+$/, "")
-    .replace(/\/v1$/i, "")
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function current(version) {
+  if (!version) return false
+  const a = String(version).split(".").map((part) => parseInt(part, 10) || 0)
+  const b = String(ENGINE_VERSION).split(".").map((part) => parseInt(part, 10) || 0)
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0)
+  return true
 }
 
-function siteBase(value) {
-  return trimBase(value) || DEFAULT_BASE
-}
-
-function apiBase(value) {
-  return `${siteBase(value)}/v1`
-}
-
-function checkBaseUrl(value) {
-  const raw = String(value ?? "").trim()
-  if (!raw) return undefined
-  let url
+async function readJson(res) {
   try {
-    url = new URL(raw)
-  } catch {
-    return "不是合法 URL"
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return "需要 http:// 或 https:// 开头"
-  }
-  if (/\/v1\/?$/i.test(url.pathname)) return "地址不要带 /v1（会自动补全）"
-  return undefined
-}
-
-function normalizeKey(value) {
-  return String(value ?? "")
-    .trim()
-    .replace(/^Bearer\s+/i, "")
-}
-
-function authHeaders(key) {
-  return { Authorization: `Bearer ${key}`, Accept: "application/json" }
-}
-
-function errorText(err) {
-  return err?.message ? String(err.message) : String(err)
-}
-
-// 登录表单：baseUrl 可留空（回车用默认本机地址），apiKey 必填。
-const PROMPTS = [
-  {
-    type: "text",
-    key: "baseUrl",
-    message: "muse2api 服务地址（留空使用本机默认地址）",
-    placeholder: DEFAULT_BASE,
-    required: false,
-    validate: checkBaseUrl,
-  },
-  {
-    type: "password",
-    key: "apiKey",
-    message: "MUSE2API_KEY",
-    placeholder: "m2a_…",
-    validate: (value) => (normalizeKey(value) ? undefined : "请填写 MUSE2API_KEY"),
-  },
-]
-
-function askPrompt(inputs) {
-  const given = inputs && typeof inputs === "object" ? inputs : {}
-  if (!("baseUrl" in given)) {
-    return {
-      type: "text",
-      key: "baseUrl",
-      message: PROMPTS[0].message,
-      placeholder: DEFAULT_BASE,
-      required: false,
-    }
-  }
-  if (!("apiKey" in given)) {
-    return {
-      type: "password",
-      key: "apiKey",
-      message: PROMPTS[1].message,
-      placeholder: "m2a_…",
-    }
-  }
-  return null
-}
-
-// 读取 muse2api 的账号池概览；服务不可达或没有权限时返回 null。
-async function poolSummary(root, key, timeout = 8000) {
-  try {
-    const res = await fetch(`${root}/admin/status`, {
-      headers: authHeaders(key),
-      signal: AbortSignal.timeout(timeout),
-    })
-    if (!res.ok) return null
-    const body = await res.json()
-    const stats = body?.stats && typeof body.stats === "object" ? body.stats : {}
-    const accounts = Array.isArray(body?.accounts) ? body.accounts : []
-    return {
-      total: Number(stats.total) || 0,
-      enabled: Number(stats.enabled) || 0,
-      healthy: Number(stats.healthy) || 0,
-      error: Number(stats.error) || 0,
-      browser: body?.browser_running === true,
-      accounts,
-    }
+    return await res.json()
   } catch {
     return null
   }
 }
 
-function poolPlan(pool) {
-  if (!pool) return "muse2api"
-  return `muse2api · ${pool.enabled} 个账号`
+function origin() {
+  return `http://127.0.0.1:${ENGINE_PORT}`
 }
 
-// 校验 muse2api 连通性、API Key 与账号池状态。
-async function probeGateway(base, key) {
-  const root = siteBase(base)
-  let res
+function engineBaseURL() {
+  return `${origin()}/v1`
+}
+
+function engineKey() {
+  const file = path.join(ENGINE_HOME, "engine.key")
+  return existsSync(file) ? readFileSync(file, "utf8").trim() : ""
+}
+
+function engineHeaders(key, handle) {
+  const headers = { connection: "close" }
+  if (handle) headers["x-muse-account"] = handle
+  if (key) headers.authorization = `Bearer ${key}`
+  return headers
+}
+
+function handleOf(auth) {
+  const value = auth?.type === "api" ? auth.key : auth?.type === "oauth" ? auth.refresh || auth.access : ""
+  return typeof value === "string" ? value.trim() : ""
+}
+
+function structured(windows) {
+  if (!Array.isArray(windows)) return []
+  return windows.filter(
+    (item) =>
+      item &&
+      typeof item.name === "string" &&
+      item.name.trim() !== "" &&
+      typeof item.used === "number" &&
+      item.used >= 0 &&
+      item.used <= 100,
+  )
+}
+
+let starting = null
+let startingForced = false
+let checkedAt = 0
+
+async function running() {
   try {
-    res = await fetch(`${root}/v1/models`, {
-      headers: authHeaders(key),
-      signal: AbortSignal.timeout(10_000),
+    const res = await fetch(`${origin()}/v1/health`, { signal: AbortSignal.timeout(1500) })
+    const body = res.ok ? await readJson(res) : null
+    return body?.engine === ENGINE ? String(body.version || "?") : ""
+  } catch {
+    return ""
+  }
+}
+
+async function retire() {
+  await fetch(`${origin()}/v1/shutdown`, {
+    method: "POST",
+    headers: engineHeaders(engineKey(), ""),
+    signal: AbortSignal.timeout(CONTROL_TIMEOUT_MS),
+  }).catch(() => {})
+  const end = Date.now() + 8000
+  while (Date.now() < end && (await running())) await sleep(250)
+}
+
+function ensureEngine({ force = false } = {}) {
+  if (!force && Date.now() - checkedAt < 30_000) return Promise.resolve(true)
+  if (starting) {
+    if (force && !startingForced) {
+      return starting.then((ok) => (ok ? ok : ensureEngine({ force: true })))
+    }
+    return starting
+  }
+  startingForced = force
+  starting = (async () => {
+    const version = await running()
+    if (current(version)) return true
+    if (version) await retire()
+    const proxy = resolveProxy(process.env)
+    const baseEnv = { ...process.env, MUSE_WEB_HOME: ENGINE_HOME }
+    if (proxy !== "direct") {
+      if (!baseEnv.HTTPS_PROXY && !baseEnv.https_proxy) baseEnv.HTTPS_PROXY = proxy
+      if (!baseEnv.HTTP_PROXY && !baseEnv.http_proxy) baseEnv.HTTP_PROXY = proxy
+    }
+    const env = buildEngineEnv(baseEnv, { visible: false, parentPid: process.pid })
+    const child = spawn(process.execPath, [ENGINE_MAIN], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env,
     })
-  } catch (err) {
-    return { ok: false, error: `无法连接 muse2api 服务（${root}）：${errorText(err)}` }
-  }
-  if (res.status === 401 || res.status === 403) {
-    return { ok: false, error: `MUSE2API_KEY 无效（muse2api 返回 HTTP ${res.status}）` }
-  }
-  if (!res.ok) {
-    return {
-      ok: false,
-      error: `muse2api 返回 HTTP ${res.status}，请确认地址指向可用的 muse2api 服务`,
+    child.on("error", () => {})
+    child.unref()
+    const end = Date.now() + ENGINE_START_MS
+    while (Date.now() < end) {
+      await sleep(300)
+      if (current(await running())) return true
     }
+    return false
+  })()
+    .then((ok) => {
+      if (ok) checkedAt = Date.now()
+      return ok
+    })
+    .finally(() => {
+      starting = null
+      startingForced = false
+    })
+  return starting
+}
+
+async function control(pathname, method, handle, payload, timeoutMs = CONTROL_TIMEOUT_MS) {
+  if (!(await ensureEngine())) return null
+  const headers = engineHeaders(engineKey(), handle)
+  if (payload !== undefined) headers["content-type"] = "application/json"
+  try {
+    return await fetch(`${origin()}${pathname}`, {
+      method,
+      headers,
+      ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch {
+    checkedAt = 0
+    return null
   }
-  const pool = await poolSummary(root, key)
-  if (pool && pool.total === 0) {
-    return {
-      ok: false,
-      error: "muse2api 已连接，但账号池为空：请先在 muse2api 管理页导入 muse.ai 账号",
-    }
+}
+
+async function browserLogin() {
+  const res = await control("/v1/login", "POST", "")
+  if (!res?.ok) {
+    if (!res) throw new Error("Muse 引擎没有启动，请稍后重试或重启 AgentX")
+    const errBody = await readJson(res)
+    const detail =
+      typeof errBody?.error?.message === "string" && errBody.error.message.trim()
+        ? `：${errBody.error.message.trim()}`
+        : ""
+    throw new Error(`Muse 引擎没能开始登录（HTTP ${res.status}）${detail}`)
   }
-  if (pool && pool.enabled === 0) {
-    return {
-      ok: false,
-      error: "muse2api 账号池里没有启用的账号：请先在 muse2api 管理页启用 muse.ai 账号",
-    }
+  const started = await readJson(res)
+  if (!started?.id) throw new Error("Muse 引擎返回的登录信息不完整")
+  let cancelled = false
+  return {
+    instructions:
+      "在弹出的 Chrome / Edge 窗口中登录 muse.ai。登录成功后窗口会自动关闭，并发送一条测试消息校验账号。",
+    method: "auto",
+    async callback() {
+      const end = Date.now() + LOGIN_LIMIT_MS
+      let misses = 0
+      while (!cancelled && Date.now() < end) {
+        await sleep(1500)
+        if (cancelled) return { type: "failed", error: "登录已取消" }
+        const poll = await control(`/v1/login/${started.id}`, "GET", "")
+        if (!poll) {
+          misses++
+          if (misses >= MAX_POLL_MISSES) return { type: "failed", error: "Muse 引擎连续不可达，无法继续查询登录状态" }
+          continue
+        }
+        misses = 0
+        if (!poll.ok) return { type: "failed", error: `Muse 登录状态读取失败（HTTP ${poll.status}）` }
+        const state = await readJson(poll)
+        if (!state || typeof state !== "object") return { type: "failed", error: "Muse 登录状态格式无效" }
+        if (state.status === "done") {
+          const handle = typeof state.handle === "string" ? state.handle.trim() : ""
+          if (!handle) return { type: "failed", error: "muse.ai 登录：引擎没有返回账号句柄" }
+          const expires = Number.isFinite(state.expires) ? state.expires : Date.now() + 86_400_000
+          const label = typeof state.label === "string" ? state.label.trim() : ""
+          return {
+            type: "success",
+            refresh: handle,
+            access: handle,
+            expires,
+            ...(label ? { accountId: label } : {}),
+            ...(label.includes("@") ? { email: label } : {}),
+          }
+        }
+        if (state.status === "failed") return { type: "failed", error: `muse.ai 登录：${state.error || "没有完成"}` }
+      }
+      return { type: "failed", error: cancelled ? "登录已取消" : "muse.ai 登录：没有在时限内完成" }
+    },
+    cancel() {
+      cancelled = true
+    },
   }
-  return { ok: true, root, pool }
+}
+
+function isOurs(input) {
+  const id = input?.model?.providerID || input?.provider?.info?.id || input?.message?.model?.providerID || ""
+  return id === PROVIDER || id === "muse-plugin"
 }
 
 export const MusePlugin = async () => ({
   config: async (cfg) => {
     cfg.provider ??= {}
-    const was = cfg.provider[PROVIDER_ID] ?? {}
-    cfg.provider[PROVIDER_ID] = {
+    const was = cfg.provider[PROVIDER] ?? {}
+    cfg.provider[PROVIDER] = {
       ...was,
-      name: was.name ?? PROVIDER_NAME,
+      name: was.name ?? "Muse",
       npm: was.npm ?? "@ai-sdk/openai-compatible",
-      api: was.api ?? `${DEFAULT_BASE}/v1`,
+      api: was.api ?? engineBaseURL(),
       models: { ...MODELS, ...(was.models ?? {}) },
     }
   },
 
   auth: {
-    provider: PROVIDER_ID,
-    maxConcurrency: 4,
+    provider: PROVIDER,
+    maxConcurrency: 1,
+    refreshLead: REFRESH_LEAD_MS,
     methods: [
       {
-        type: "api",
-        label: "muse2api 服务（地址与 MUSE2API_KEY）",
-        placeholder: "m2a_…",
-        keyless: true,
-        prompts: PROMPTS,
-        ask: askPrompt,
-        async authorize(inputs) {
-          const base = siteBase(inputs?.baseUrl)
-          const key = normalizeKey(inputs?.apiKey ?? inputs?.key)
-          if (!key) return { type: "failed", error: "请填写 MUSE2API_KEY" }
-          const probe = await probeGateway(base, key)
-          if (!probe.ok) return { type: "failed", error: probe.error }
-          return {
-            type: "success",
-            key,
-            metadata: {
-              baseUrl: probe.root,
-              plan: poolPlan(probe.pool),
-              // 账号标题显示连接的是哪个 muse2api 服务
-              email: probe.root,
-            },
-          }
-        },
+        type: "oauth",
+        label: "muse.ai 网页账号（浏览器登录）",
+        authorize: () => browserLogin(),
       },
     ],
-
-    async loader(getAuth) {
-      const auth = await getAuth()
-      const key = normalizeKey(auth?.key)
-      if (!key) return {}
-      const base = apiBase(auth?.metadata?.baseUrl)
-      const origin = new URL(base).origin
-      return {
-        baseURL: base,
-        apiKey: key,
-        async fetch(input, init) {
-          const res = await fetch(input, init)
-          const url = typeof input === "string" ? input : input?.url ?? ""
-          if (res.status === 401) {
-            const headers = new Headers(res.headers)
-            headers.set("x-magpie-sign-in", "expired")
-            return new Response(res.body, {
-              status: res.status,
-              statusText: res.statusText,
-              headers,
-            })
-          }
-          if (res.ok && /\/images\/generations(?:\?|$)/.test(url)) {
-            // muse2api 未配置 PUBLIC_BASE 时返回相对 /v1/media/... 地址，
-            // 补全为 muse2api 的绝对地址，AgentX 与客户端才能直接下载。
-            const text = await res.text()
-            try {
-              const body = JSON.parse(text)
-              let changed = false
-              if (Array.isArray(body?.data)) {
-                for (const item of body.data) {
-                  if (item && typeof item.url === "string" && item.url.startsWith("/")) {
-                    item.url = `${origin}${item.url}`
-                    changed = true
-                  }
-                }
-              }
-              if (changed) {
-                return new Response(JSON.stringify(body), {
-                  status: res.status,
-                  statusText: res.statusText,
-                  headers: { "content-type": "application/json" },
-                })
-              }
-            } catch {
-              // 非 JSON 响应按原文返回
-            }
-            return new Response(text, {
-              status: res.status,
-              statusText: res.statusText,
-              headers: { "content-type": res.headers.get("content-type") || "application/json" },
-            })
-          }
-          return res
-        },
+    async refresh(auth) {
+      const handle = handleOf(auth)
+      if (!handle) throw Object.assign(new Error("Muse 账号凭据缺失，请重新登录"), { signIn: "expired" })
+      const res = await control("/v1/session/refresh", "POST", handle)
+      if (!res) throw new Error("Muse 引擎不可达")
+      if (res.status === 401) {
+        const body = await readJson(res)
+        if (body?.error?.code === "engine_key_invalid") {
+          throw new Error(body?.error?.message || "Muse 引擎密钥无效")
+        }
+        throw Object.assign(new Error("muse.ai 会话已失效，请重新登录"), { signIn: "expired" })
       }
+      if (!res.ok) throw new Error("muse.ai 会话刷新失败")
+      const body = (await readJson(res)) || {}
+      const expires = Number.isFinite(body.expires)
+        ? body.expires
+        : Number.isFinite(auth?.expires) && auth.expires > Date.now()
+          ? auth.expires
+          : Date.now() + 86_400_000
+      return auth?.type === "oauth" ? { access: handle, refresh: handle, expires } : { expires }
     },
-
     async usage(getAuth) {
-      const auth = await getAuth()
-      const key = normalizeKey(auth?.key)
-      if (!key) return { error: "muse2api 凭据缺失，请重新登录", signIn: "expired" }
-      const root = siteBase(auth?.metadata?.baseUrl)
-      let res
-      try {
-        res = await fetch(`${root}/admin/status`, {
-          headers: authHeaders(key),
-          signal: AbortSignal.timeout(8000),
-        })
-      } catch (err) {
-        return { error: `无法连接 muse2api 服务：${errorText(err)}` }
+      const handle = handleOf(await getAuth())
+      if (!handle) return { error: "Muse 账号凭据缺失，请重新登录", signIn: "expired" }
+      const res = await control("/v1/usage", "GET", handle)
+      if (!res) return { error: "Muse 引擎不可达" }
+      const body = (await readJson(res)) || {}
+      if (res.status === 401) {
+        if (body?.error?.code === "engine_key_invalid") return { error: body?.error?.message || "Muse 引擎密钥无效" }
+        return { error: "muse.ai 登录已过期，请重新登录", signIn: "expired" }
       }
-      if (res.status === 401 || res.status === 403) {
-        return { error: "MUSE2API_KEY 无效，请重新登录", signIn: "expired" }
+      if (!res.ok) return { error: body?.error?.message || "用量读取失败" }
+      const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : "")
+      const card = {
+        ...(text(body.plan) ? { plan: text(body.plan) } : {}),
+        ...(text(body.user) ? { user: text(body.user) } : {}),
+        ...(text(body.until) ? { until: text(body.until) } : {}),
+        ...(text(body.asOf) ? { asOf: text(body.asOf) } : {}),
+        ...(typeof body.stale === "boolean" ? { stale: body.stale } : {}),
       }
-      if (!res.ok) return { error: `muse2api 返回 HTTP ${res.status}` }
-      let body
-      try {
-        body = await res.json()
-      } catch {
-        return { error: "muse2api /admin/status 返回非 JSON" }
-      }
-      const stats = body?.stats && typeof body.stats === "object" ? body.stats : {}
-      const accounts = Array.isArray(body?.accounts) ? body.accounts : []
-      const enabled = Number(stats.enabled) || 0
-      const healthy = Number(stats.healthy) || 0
-      const errors = Number(stats.error) || 0
-      const browser = body?.browser_running === true
-      const windows = [
-        {
-          name: "账号池",
-          display: `${enabled} 个启用 · ${healthy} 个可用${errors > 0 ? ` · ${errors} 个异常` : ""} · ${
-            browser ? "浏览器运行中" : "浏览器未启动"
-          }`,
-        },
-      ]
-      for (const account of accounts) {
-        const quota = account?.quota
-        if (!quota || typeof quota !== "object") continue
-        const used = Number(quota.weekly_used_pct)
-        if (!Number.isFinite(used)) continue
-        const label = String(account.label || account.id || "账号").trim()
-        const reset = String(quota.weekly_reset || "").trim()
-        windows.push({
-          name: `${label} · 周额度`,
-          used: Math.max(0, used),
-          display: reset ? `每周重置：${reset}` : "",
-        })
-      }
+      const windows = structured(body.windows)
+      if (windows.length) return { ...card, windows, signIn: "kept" }
+      if (card.plan) return { ...card, windows: [], signIn: "kept" }
+      return { error: text(body.error) || "用量数据不可用" }
+    },
+    async loader(getAuth) {
       return {
-        plan: `muse2api · ${enabled} 个账号`,
-        windows,
-        signIn: "kept",
+        baseURL: engineBaseURL(),
+        async fetch(input, init) {
+          const auth = await getAuth()
+          const handle = handleOf(auth)
+          if (!handle) throw Object.assign(new Error("Muse 账号凭据缺失，请重新登录"), { signIn: "expired" })
+          const isReq = input instanceof Request
+          const incoming = new Headers(isReq ? input.headers : undefined)
+          if (init?.headers) new Headers(init.headers).forEach((value, name) => incoming.set(name, value))
+          const target = isReq ? input.url : input
+          const method = init?.method ?? (isReq ? input.method : undefined)
+          const body = init?.body !== undefined ? init.body : isReq ? input.body : undefined
+          const signal = init?.signal ?? (isReq ? input.signal : undefined)
+          const session = incoming.get("x-muse-session") || incoming.get("x-magpie-session")
+          const isStreamBody = typeof ReadableStream !== "undefined" && body instanceof ReadableStream
+          const send = async () => {
+            const ok = await ensureEngine()
+            if (!ok) throw new Error("Muse 引擎没有启动")
+            const headers = new Headers(engineHeaders(engineKey(), handle))
+            for (const name of ["content-type", "accept"]) {
+              const value = incoming.get(name)
+              if (value) headers.set(name, value)
+            }
+            if (session) headers.set("x-muse-session", session)
+            const reqInit = { method, headers, body, signal }
+            if (isStreamBody) reqInit.duplex = "half"
+            return fetch(target, reqInit)
+          }
+          let res
+          try {
+            res = await send()
+          } catch (err) {
+            const unretryable = isStreamBody || (isReq && input.bodyUsed)
+            if (unretryable || signal?.aborted || !(await ensureEngine({ force: true }))) throw err
+            res = await send()
+          }
+          const out = new Headers(res.headers)
+          out.delete("content-length")
+          if (res.status === 401) {
+            const body = await readJson(res.clone())
+            if (body?.error?.code !== "engine_key_invalid") out.set("x-magpie-sign-in", "expired")
+          } else if (res.ok) {
+            out.set("x-magpie-sign-in", "kept")
+          }
+          return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out })
+        },
       }
     },
+  },
+
+  "chat.headers": async (input, output) => {
+    if (!isOurs(input)) return
+    if (input.sessionID) output.headers["x-muse-session"] = input.sessionID
   },
 })

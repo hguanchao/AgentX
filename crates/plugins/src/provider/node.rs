@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-pub const NODE_VERSION: &str = "22.12.0";
+pub const NODE_VERSION: &str = "22.23.2";
 
 fn node_exe_name() -> &'static str {
     if cfg!(windows) {
@@ -41,8 +41,8 @@ fn archive_name(target: &str) -> String {
 /// SHA-256 of the pinned Node archives, from nodejs.org's SHASUMS256.txt.
 fn expected_sha256(target: &str) -> Option<&'static str> {
     match target {
-        "win-x64" => Some("2b8f2256382f97ad51e29ff71f702961af466c4616393f767455501e6aece9b8"),
-        "win-arm64" => Some("17401720af48976e3f67c41e8968a135fb49ca1f88103a92e0e8c70605763854"),
+        "win-x64" => Some("1177b4137ba5adaa56354ae40f1080c7450e8ae09cecb47da459d1c52ac99f97"),
+        "win-arm64" => Some("fec025a6da31757e3b6af84c5a1628e9d38442ca99a2161091d78f2fcfa35ef3"),
         _ => None,
     }
 }

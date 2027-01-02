@@ -99,7 +99,7 @@ fn virtual_provider_id(provider_id: &str, proto: PluginProtocol) -> String {
     format!("plugin-{provider_id}-{}", proto.as_str())
 }
 
-/// Muse models exposed by the muse2api adapter: image / video models only
+/// Muse models exposed by the Muse adapter: image / video models only
 /// advertise their media capability so they are not mistaken for chat models.
 fn muse_media_capability(model_id: &str) -> Option<&'static str> {
     let id = model_id.trim().to_ascii_lowercase();
@@ -307,7 +307,7 @@ fn build_virtual_providers(catalog: &ProviderCatalog, root: &str) -> Vec<Provide
                         model_names.push(agentx_name.clone());
                     }
                 } else {
-                    // WorkBuddy 与 Muse（muse2api）的媒体接口可直接调用未勾选用于聊天的目录模型：
+                    // WorkBuddy 与 Muse 的媒体接口可直接调用未勾选用于聊天的目录模型：
                     // 仅将未勾选的媒体模型放入 available_models，仍不进入聊天模型列表。
                     let is_media_plugin = matches!(provider.id.as_str(), "workbuddy" | "workbuddy-ai" | "muse");
                     let media_capable = settings
@@ -446,7 +446,7 @@ pub(crate) fn is_workbuddy_virtual(provider: &ProviderConfig) -> bool {
         .is_some_and(|(id, _)| matches!(id.as_str(), "workbuddy" | "workbuddy-ai"))
 }
 
-/// Muse（muse2api）插件供应商：对话、生图与生视频都经插件宿主转发。
+/// Muse 插件供应商：对话、生图与生视频都经内置引擎转发。
 pub(crate) fn is_muse_virtual(provider: &ProviderConfig) -> bool {
     virtual_plugin_parts(&provider.id).is_some_and(|(id, _)| id == "muse")
 }

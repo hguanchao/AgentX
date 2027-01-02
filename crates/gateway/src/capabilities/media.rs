@@ -652,7 +652,7 @@ async fn generate_image_workbuddy(
     })
 }
 
-/// Muse（muse2api）生图：经插件宿主把 OpenAI Images 兼容请求转发到 muse2api
+/// Muse 生图：经插件宿主把 OpenAI Images 兼容请求转发到内置 Muse 引擎
 /// `/v1/images/generations`（同步返回 `data[].url` 或 `b64_json`）。
 async fn generate_image_muse(
     state: &AppState,
@@ -1183,8 +1183,8 @@ async fn create_workbuddy_video_job(
     store_video_job(state, job).await
 }
 
-/// Muse（muse2api）视频任务：经插件宿主调用 muse2api `POST /v1/videos`，
-/// 任务状态与成片下载由 muse2api 的 `/v1/videos/{id}`、`/content` 接口提供。
+/// Muse 视频任务：经插件宿主调用内置 Muse 引擎 `POST /v1/videos`，
+/// 任务状态与成片下载由引擎的 `/v1/videos/{id}`、`/content` 接口提供。
 async fn create_muse_video_job(
     state: &AppState,
     cfg: &AppConfig,

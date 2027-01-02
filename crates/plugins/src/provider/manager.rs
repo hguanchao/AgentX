@@ -207,6 +207,70 @@ const MUSE_FILES: &[(&str, &str)] = &[
         "package.json",
         include_str!("../../assets/providers/opencode-muse-auth/package.json"),
     ),
+    (
+        "engine/browser.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/browser.mjs"),
+    ),
+    (
+        "engine/cdp.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/cdp.mjs"),
+    ),
+    (
+        "engine/login.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/login.mjs"),
+    ),
+    (
+        "engine/macos-app.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/macos-app.mjs"),
+    ),
+    (
+        "engine/main.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/main.mjs"),
+    ),
+    (
+        "engine/media.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/media.mjs"),
+    ),
+    (
+        "engine/muse.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/muse.mjs"),
+    ),
+    (
+        "engine/net.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/net.mjs"),
+    ),
+    (
+        "engine/parent.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/parent.mjs"),
+    ),
+    (
+        "engine/paths.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/paths.mjs"),
+    ),
+    (
+        "engine/prompt.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/prompt.mjs"),
+    ),
+    (
+        "engine/prompts-media.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/prompts-media.mjs"),
+    ),
+    (
+        "engine/server.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/server.mjs"),
+    ),
+    (
+        "engine/store.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/store.mjs"),
+    ),
+    (
+        "engine/tools.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/tools.mjs"),
+    ),
+    (
+        "engine/version.mjs",
+        include_str!("../../assets/providers/opencode-muse-auth/engine/version.mjs"),
+    ),
 ];
 
 /// Subscription providers available in AgentX.
@@ -2322,6 +2386,8 @@ mod tests {
         assert!(muse.files.iter().any(|(name, _)| *name == "index.mjs"));
         assert!(muse.files.iter().any(|(name, _)| *name == "opencode.mjs"));
         assert!(muse.files.iter().any(|(name, _)| *name == "package.json"));
+        assert!(muse.files.iter().any(|(name, _)| *name == "engine/main.mjs"));
+        assert!(muse.files.iter().any(|(name, _)| *name == "engine/media.mjs"));
     }
 
     #[test]
