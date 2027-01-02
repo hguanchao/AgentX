@@ -18,6 +18,32 @@ export function noDesktop(platform = process.platform, env = process.env) {
   return platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY
 }
 
+// 解析用户从当前浏览器复制的 Cookie：支持裸 Cookie 字符串、`Cookie: ...` 请求标头，
+// 以及「Copy as cURL」里的 `-H 'cookie: ...'` / `-b '...'`。只取键值，不记录原文。
+export function parseCookieInput(raw) {
+  const input = String(raw || "").trim()
+  if (!input) return {}
+  let text = input
+  if (/^cookie\s*:/i.test(text) && !text.includes("\n")) {
+    text = text.replace(/^cookie\s*:\s*/i, "")
+  } else if (!/^[^=\s;]+=/.test(text)) {
+    const curlHeader = input.match(/(?:-H|--header)\s+(['"])cookie:\s*([\s\S]*?)\1/i)
+    const curlCookie = input.match(/(?:-b|--cookie)\s+(['"])([\s\S]*?)\1/i)
+    const headerLine = input.match(/(?:^|\r?\n)cookie:\s*([^\r\n]+)/i)
+    text = curlHeader?.[2] || curlCookie?.[2] || headerLine?.[1] || text.replace(/^cookie:\s*/i, "")
+  }
+  const cookies = {}
+  for (const part of text.split(";")) {
+    const index = part.indexOf("=")
+    if (index <= 0) continue
+    const name = part.slice(0, index).trim()
+    const value = part.slice(index + 1).trim()
+    if (!name || !value || /[\s;]/.test(name)) continue
+    cookies[name] = value
+  }
+  return cookies
+}
+
 export class Logins {
   constructor({ site, executable, appCacheDir, dir, proxy = "", fetchImpl = fetch, everyMs = 2000, limitMs = 15 * 60_000, waitLimitMs = 5 * 60_000, headless = false, onDone }) {
     this.site = site.replace(/\/+$/, "")
@@ -64,6 +90,39 @@ export class Logins {
       if (typeof run.stop === "function") run.stop("引擎停止了，登录没有完成")
       else this.fail(run, "引擎停止了，登录没有完成")
     }
+  }
+
+  // 用户已在自己常用的浏览器里登录 muse.ai 时，可直接粘贴请求 Cookie 导入，
+  // 无需再弹出独立登录窗口。失败时保留同一会话 id，允许修正 Cookie 后重试。
+  async importCookies(id, raw) {
+    const run = this.runs.get(id)
+    if (!run) return null
+    if (run.status === "done") return this.status(id)
+    run.stopped = true
+    if (typeof run.cleanup === "function") run.cleanup()
+    run.cleanup = undefined
+    run.stop = undefined
+    const cookies = parseCookieInput(raw)
+    if (!cookies.hatch_sess) {
+      this.fail(run, "Cookie 中缺少 hatch_sess，请复制请求标头里的完整 Cookie")
+      return this.status(id)
+    }
+    if (Object.keys(cookies).length > 80) {
+      this.fail(run, "Cookie 条目过多，请只复制 muse.ai 请求的 Cookie")
+      return this.status(id)
+    }
+    Object.assign(run, { status: "importing", step: "正在验证浏览器 Cookie", error: undefined, note: undefined })
+    try {
+      const renewed = await renewSession(this.site, cookies, {}, { fetchImpl: this.fetchImpl, wakeVm: true })
+      if (run.status !== "importing") return this.status(id)
+      run.step = "已导入 Cookie，正在发送测试消息确认账号"
+      const saved = await this.onDone(renewed.cookies, renewed.cookies_exp, renewed.label, renewed.vm)
+      if (run.status !== "importing") return this.status(id)
+      Object.assign(run, { status: "done", handle: saved.handle, expires: saved.expires, label: saved.label, step: undefined, error: undefined })
+    } catch (err) {
+      if (run.status === "importing") this.fail(run, `导入 Cookie 失败：${err?.message || err}`)
+    }
+    return this.status(id)
   }
 
   // 用户在 AgentX 取消登录时调用：关闭已打开的登录窗口并结束会话。
@@ -125,10 +184,9 @@ export class Logins {
       this.fail(run, `打不开浏览器: ${err.message}`)
       return
     }
-    if (run.stopped || run.status === "failed") {
+    if (run.stopped || run.status !== "waiting") {
       await opened.close().catch(() => {})
       try { rmSync(profileDir, { recursive: true, force: true, maxRetries: 3 }) } catch {}
-      if (run.status !== "failed") this.fail(run, "登录已取消")
       return
     }
     run.status = "pending"
@@ -206,7 +264,7 @@ export class Logins {
     const { status, step, note, handle, expires, label, error } = run
     return {
       status,
-      ...(status === "pending" || status === "waiting" ? { step, ...(note ? { note } : {}) } : {}),
+      ...(status === "pending" || status === "waiting" || status === "importing" ? { step, ...(note ? { note } : {}) } : {}),
       ...(handle ? { handle, expires, label } : {}),
       ...(error ? { error } : {}),
     }

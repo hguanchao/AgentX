@@ -89,28 +89,58 @@ function loginPage(id) {
 <style>
 :root{color-scheme:light dark;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:Canvas;color:CanvasText}
-main{width:min(32rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid color-mix(in srgb,CanvasText 12%,transparent);border-radius:16px;background:Canvas}
+main{width:min(34rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid color-mix(in srgb,CanvasText 12%,transparent);border-radius:16px;background:Canvas}
 h1{font-size:1.2rem;margin:0;font-weight:650}
 .sub{margin:.25rem 0 1.25rem;font-size:.875rem;opacity:.6}
 .status{display:flex;align-items:center;gap:.5rem;font-weight:600}
 .dot{flex:none;width:.55rem;height:.55rem;border-radius:50%;background:#f59f00}
 .dot.pending{background:#f59f00}
+.dot.importing{background:#f59f00}
 .dot.done{background:#2f9e44}
 .dot.failed{background:#e03131}
 .detail{margin:.65rem 0 0;font-size:.9rem;opacity:.75;word-break:break-word}
 .note{margin:.5rem 0 0;font-size:.82rem;opacity:.6;word-break:break-word}
-button{margin-top:1rem;height:2.25rem;padding:0 1rem;border-radius:999px;border:1px solid color-mix(in srgb,CanvasText 18%,transparent);background:Canvas;color:inherit;font:inherit;cursor:pointer}
+.box{margin-top:1rem;padding:1rem;border:1px solid color-mix(in srgb,CanvasText 10%,transparent);border-radius:12px}
+.boxTitle{font-weight:600;font-size:.92rem;margin:0 0 .35rem}
+.boxHint{margin:0;font-size:.84rem;opacity:.7}
+.steps{margin:.55rem 0 .6rem;padding-left:1.25rem;font-size:.82rem;opacity:.75}
+.steps li{margin:.18rem 0}
+textarea{width:100%;min-height:5.5rem;margin-top:.45rem;padding:.6rem .7rem;border-radius:10px;border:1px solid color-mix(in srgb,CanvasText 16%,transparent);background:Canvas;color:inherit;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}
+textarea:focus{outline:none;border-color:color-mix(in srgb,CanvasText 40%,transparent)}
+button{margin-top:.75rem;height:2.25rem;padding:0 1rem;border-radius:999px;border:1px solid color-mix(in srgb,CanvasText 18%,transparent);background:Canvas;color:inherit;font:inherit;cursor:pointer}
 button:hover{border-color:color-mix(in srgb,CanvasText 35%,transparent)}
 button:disabled{opacity:.55;cursor:default}
+button.primary{border-color:transparent;background:color-mix(in srgb,CanvasText 90%,Canvas);color:Canvas}
+.divider{display:flex;align-items:center;gap:.6rem;margin:1rem 0 .2rem;font-size:.78rem;opacity:.5}
+.divider::before,.divider::after{content:"";height:1px;flex:1;background:color-mix(in srgb,CanvasText 12%,transparent)}
+.error{margin:.6rem 0 0;font-size:.82rem;color:#e5484d}
 </style></head>
 <body><main>
 <h1>登录 Muse</h1>
 <p class="sub">muse.ai 网页账号</p>
-<div class="status"><span class="dot" id="dot"></span><span id="title">等待打开登录窗口</span></div>
-<p class="detail" id="detail">点击下方按钮打开 Chrome / Edge 登录窗口。</p>
+<div class="status"><span class="dot" id="dot"></span><span id="title">等待选择登录方式</span></div>
+<p class="detail" id="detail">已登录当前浏览器可直接导入 Cookie；否则可打开独立登录窗口重新登录。</p>
 <p class="note" id="note" hidden></p>
-<button id="open" type="button">打开登录窗口</button>
+<section class="box" id="cookieBox">
+  <div class="boxTitle">已在这个浏览器登录 Muse？</div>
+  <p class="boxHint">Muse 没有授权回调，AgentX 无法直接读取当前浏览器的登录 Cookie。按下面步骤复制一次即可，不用新开窗口：</p>
+  <ol class="steps">
+    <li>在已登录 muse.ai 的标签页按 F12，切到「网络」并刷新页面</li>
+    <li>点任意 muse.ai 请求，在「标头」→「请求标头」中复制 Cookie 冒号后的整段内容</li>
+    <li>粘贴到下方，点击「导入登录状态」</li>
+  </ol>
+  <textarea id="cookieInput" spellcheck="false" placeholder="hatch_sess=...; hatch_vml=...&#10;也支持粘贴 Copy as cURL 内容"></textarea>
+  <button id="importBtn" class="primary" type="button">导入登录状态</button>
+  <p class="error" id="importMsg" hidden></p>
+</section>
+<div class="divider" id="orRow">或</div>
+<section class="box" id="windowBox">
+  <div class="boxTitle">使用独立登录窗口</div>
+  <p class="boxHint">独立窗口使用临时资料目录，不会共享当前浏览器的登录状态，需要在新窗口中登录一次 muse.ai。</p>
+  <button id="open" type="button">打开独立登录窗口</button>
+</section>
 </main>
 <script>
 (function () {
@@ -119,32 +149,46 @@ button:disabled{opacity:.55;cursor:default}
   var title = document.getElementById("title");
   var detail = document.getElementById("detail");
   var note = document.getElementById("note");
-  var btn = document.getElementById("open");
+  var cookieBox = document.getElementById("cookieBox");
+  var windowBox = document.getElementById("windowBox");
+  var orRow = document.getElementById("orRow");
+  var textarea = document.getElementById("cookieInput");
+  var importBtn = document.getElementById("importBtn");
+  var importMsg = document.getElementById("importMsg");
+  var openBtn = document.getElementById("open");
   var timer = null;
   var stopped = false;
   function stop() { if (timer) { clearTimeout(timer); timer = null; } }
   function schedule() { stop(); if (!stopped) timer = setTimeout(refresh, 1500); }
+  function importError(message) {
+    if (!message) { importMsg.hidden = true; importMsg.textContent = ""; return; }
+    importMsg.hidden = false;
+    importMsg.textContent = message;
+  }
   function render(s) {
     s = s || {};
     var status = s.status || "waiting";
     stopped = status === "done" || status === "failed";
     dot.className = "dot " + status;
+    var showChoices = status === "waiting";
+    cookieBox.hidden = !(showChoices || status === "failed");
+    windowBox.hidden = !showChoices;
+    orRow.hidden = !showChoices;
     if (status === "done") {
       title.textContent = "登录完成";
       detail.textContent = "可以关闭此页面并回到 AgentX。";
-      btn.hidden = true;
     } else if (status === "failed") {
       title.textContent = "登录没有完成";
       detail.textContent = s.error || "找不到这次登录，请回到 AgentX 重新发起。";
-      btn.hidden = true;
     } else if (status === "pending") {
       title.textContent = "请在新打开的浏览器窗口中登录 muse.ai";
       detail.textContent = (s.step || "等你在窗口里登录") + "；登录成功后窗口会自动关闭，AgentX 会自动继续。";
-      btn.hidden = true;
+    } else if (status === "importing") {
+      title.textContent = s.step || "正在验证浏览器 Cookie";
+      detail.textContent = "验证通过并发送测试消息后会自动完成登录，请稍候。";
     } else {
-      title.textContent = s.step || "等待打开登录窗口";
-      detail.textContent = "正在准备本机 Chrome / Edge 登录窗口；如果窗口没有弹出，可以点击下方按钮重试。";
-      btn.hidden = false;
+      title.textContent = "等待选择登录方式";
+      detail.textContent = "已登录当前浏览器可直接导入 Cookie；否则可打开独立登录窗口重新登录。";
     }
     if (s.note) {
       note.hidden = false;
@@ -167,14 +211,51 @@ button:disabled{opacity:.55;cursor:default}
       .catch(function () { schedule(); });
   }
   function openWindow() {
-    btn.disabled = true;
+    openBtn.disabled = true;
+    openBtn.textContent = "正在打开登录窗口…";
     fetch("/api/login/" + encodeURIComponent(id) + "/open", { method: "POST" })
-      .then(function () { btn.disabled = false; refresh(); })
-      .catch(function () { btn.disabled = false; refresh(); });
+      .then(function () { openBtn.disabled = false; openBtn.textContent = "打开独立登录窗口"; refresh(); })
+      .catch(function () { openBtn.disabled = false; openBtn.textContent = "打开独立登录窗口"; refresh(); });
   }
-  btn.addEventListener("click", openWindow);
+  function submitCookie() {
+    var value = textarea.value.trim();
+    if (!value) { importError("请先粘贴已登录 muse.ai 请求的 Cookie"); return; }
+    importError("");
+    importBtn.disabled = true;
+    importBtn.textContent = "正在验证…";
+    stopped = false;
+    render({ status: "importing", step: "正在验证浏览器 Cookie" });
+    schedule();
+    fetch("/api/login/" + encodeURIComponent(id) + "/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cookie: value })
+    })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (body) {
+          if (r.status === 404) return { status: "failed", error: "找不到这次登录，请回到 AgentX 重新发起。" };
+          if (!r.ok) return { status: "failed", error: (body && body.error && body.error.message) || ("HTTP " + r.status) };
+          return body;
+        });
+      })
+      .then(function (s) {
+        importBtn.disabled = false;
+        importBtn.textContent = "导入登录状态";
+        stopped = false;
+        render(s);
+        schedule();
+      })
+      .catch(function () {
+        importBtn.disabled = false;
+        importBtn.textContent = "导入登录状态";
+        importError("导入失败：无法连接本地 Muse 引擎");
+        stopped = false;
+        refresh();
+      });
+  }
+  openBtn.addEventListener("click", openWindow);
+  importBtn.addEventListener("click", submitCookie);
   refresh();
-  openWindow();
 })();
 </script></body></html>`
 }
@@ -795,6 +876,15 @@ export function createServer({ muse, logins, store, key, port = 18611, log = () 
       } else if (req.method === "POST" && (m = url.pathname.match(/^\/api\/login\/([\w-]+)\/open$/))) {
         // 本地授权页面调用；一次性随机 id 即凭证，仅在本机回环地址可达。
         const state = await logins.open(m[1])
+        if (!state) throw new HttpError(404, "no such login", "login_not_found")
+        json(res, 200, publicLoginState(logins.status(m[1])))
+      } else if (req.method === "POST" && (m = url.pathname.match(/^\/api\/login\/([\w-]+)\/import$/))) {
+        // 用户从已登录的浏览器复制 Cookie 后导入，不新开浏览器窗口；Cookie 仅在本机引擎内校验与保存。
+        const { cookie } = await body(req, 64 << 10)
+        if (typeof cookie !== "string" || !cookie.trim()) throw new HttpError(400, "Cookie 不能为空", "invalid_cookie")
+        if (cookie.length > 32_768) throw new HttpError(413, "Cookie 过长", "cookie_too_long")
+        if (typeof logins.importCookies !== "function") throw new HttpError(501, "当前引擎不支持导入 Cookie", "import_unsupported")
+        const state = await logins.importCookies(m[1], cookie)
         if (!state) throw new HttpError(404, "no such login", "login_not_found")
         json(res, 200, publicLoginState(logins.status(m[1])))
       } else if (req.method === "POST" && (m = url.pathname.match(/^\/v1\/login\/([\w-]+)\/cancel$/))) {

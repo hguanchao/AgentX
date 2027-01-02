@@ -9,7 +9,7 @@ import { buildEngineEnv, resolveProxy } from "./engine/net.mjs"
 
 const PROVIDER = "muse"
 const ENGINE = "agentx-muse"
-const ENGINE_VERSION = "0.8.2-agentx.1"
+const ENGINE_VERSION = "0.8.3-agentx.1"
 const ENGINE_PORT = 18612
 const CONTROL_TIMEOUT_MS = 15_000
 const ENGINE_START_MS = 20_000
