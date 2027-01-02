@@ -29,6 +29,15 @@
   padding: 0 2px;
 }
 
+.sectionHeadRight {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
 .sectionTitleRow {
   display: flex;
   align-items: center;

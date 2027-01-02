@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Inbox, ShieldCheck } from 'lucide-react'
+import { Inbox, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import {
   fetchPluginProviders,
   fetchUsage,
@@ -25,6 +25,8 @@ import styles from './SecurityView.module.css'
 interface SecurityViewProps {
   providers: PublicProvider[]
   range: UsageRange
+  /** 前往设置页「安全防护」调整脱敏规则。 */
+  onOpenSettings?: () => void
 }
 
 type SecurityActionFilter = Exclude<UsageRequestSecurityFilter, 'all'>
@@ -74,7 +76,7 @@ function actionLabel(action: string): string {
   return ACTION_LABELS[action.trim().toLowerCase()] ?? action
 }
 
-export function SecurityView({ providers, range }: SecurityViewProps) {
+export function SecurityView({ providers, range, onOpenSettings }: SecurityViewProps) {
   const [filter, setFilter] = useState<SecurityActionFilter>('hit')
   const [summary, setSummary] = useState<UsageSummary | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(true)
@@ -266,12 +268,20 @@ export function SecurityView({ providers, range }: SecurityViewProps) {
               按时间倒序；仅显示命中脱敏、提醒或拦截的请求，点击任意一行查看命中详情。
             </p>
           </div>
-          <Tabs
-            options={FILTER_OPTIONS}
-            value={filter}
-            onChange={(value) => setFilter(value as SecurityActionFilter)}
-            label="防护动作筛选"
-          />
+          <div className={styles.cardActions}>
+            <Tabs
+              options={FILTER_OPTIONS}
+              value={filter}
+              onChange={(value) => setFilter(value as SecurityActionFilter)}
+              label="防护动作筛选"
+            />
+            {onOpenSettings ? (
+              <Button type="button" variant="secondary" size="sm" onClick={onOpenSettings}>
+                <SlidersHorizontal size={13} strokeWidth={1.8} aria-hidden="true" />
+                脱敏规则
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         {requestsLoading && requests.length === 0 ? (

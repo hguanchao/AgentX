@@ -88,6 +88,7 @@ export default function App() {
   const [securityRange, setSecurityRange] = useState<UsageRange>(() =>
     readStoredRange(SECURITY_RANGE_STORAGE_KEY, '7d'),
   )
+  const [settingsFocusSection, setSettingsFocusSection] = useState<string | null>(null)
   const [providers, setProviders] = useState<PublicProvider[]>([])
   const [balances, setBalances] = useState<Record<string, ProviderBalance>>({})
   const [usage, setUsage] = useState<UsageSummary | null>(null)
@@ -398,7 +399,10 @@ export default function App() {
       <div className={styles.shell}>
       <Sidebar
         activeView={activeView}
-        onNavigate={setActiveView}
+        onNavigate={(view) => {
+          if (view === 'settings') setSettingsFocusSection(null)
+          setActiveView(view)
+        }}
         online={online}
         address={address}
         providerCount={providers.length + pluginProviderCount}
@@ -482,7 +486,14 @@ export default function App() {
           {activeView === 'fingerprint' && <FingerprintView providers={providers} />}
 
           {activeView === 'security' && (
-            <SecurityView providers={providers} range={securityRange} />
+            <SecurityView
+              providers={providers}
+              range={securityRange}
+              onOpenSettings={() => {
+                setSettingsFocusSection('security')
+                setActiveView('settings')
+              }}
+            />
           )}
 
           {activeView === 'settings' && (
@@ -497,6 +508,8 @@ export default function App() {
               gatewayUrl={gatewayRootUrl(runtimeBind, runtimePort)}
               diagnostics={diagnostics}
               onUsageCleared={() => void refreshAll()}
+              initialSection={settingsFocusSection}
+              onOpenSecurityObservations={() => setActiveView('security')}
             />
           )}
         </main>

@@ -85,12 +85,14 @@ export function Section({
   title,
   hint,
   badge,
+  action,
   children,
 }: {
   id: string
   title: string
   hint: string
   badge?: string
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -102,7 +104,10 @@ export function Section({
           </h2>
           {badge ? <span className={styles.sectionBadge}>{badge}</span> : null}
         </div>
-        <p className={styles.sectionHint}>{hint}</p>
+        <div className={styles.sectionHeadRight}>
+          <p className={styles.sectionHint}>{hint}</p>
+          {action ?? null}
+        </div>
       </div>
       <div className={styles.card}>{children}</div>
     </section>

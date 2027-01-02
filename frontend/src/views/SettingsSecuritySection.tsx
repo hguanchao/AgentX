@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
 import {
   fetchPluginProviders,
   fetchProviders,
@@ -56,7 +56,11 @@ function parseIntegerInRange(raw: string, min: number, max: number): number | nu
 }
 
 /** 「安全防护」设置分区：请求离开本机前的脱敏规则、阈值与预览。 */
-export function SettingsSecuritySection() {
+export function SettingsSecuritySection({
+  onOpenObservations,
+}: {
+  onOpenObservations?: () => void
+}) {
   const { showToast } = useToast()
   const [securityDraft, setSecurityDraft] = useState<SecurityConfig>(FALLBACK_SECURITY)
   const [loaded, setLoaded] = useState(false)
@@ -259,6 +263,14 @@ export function SettingsSecuritySection() {
       id="security"
       title="安全防护"
       hint="发往模型的请求在离开本机前检测脱敏，响应自动还原"
+      action={
+        onOpenObservations ? (
+          <Button type="button" variant="link" size="sm" onClick={onOpenObservations}>
+            查看命中记录
+            <ArrowRight size={14} strokeWidth={1.9} aria-hidden="true" />
+          </Button>
+        ) : undefined
+      }
     >
       {securityError ? (
         <div className={styles.row}>

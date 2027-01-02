@@ -132,6 +132,13 @@
   line-height: 1;
 }
 
+.cardActions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .cardSub {
   margin: 3px 0 0;
   color: var(--ax-text-color-secondary);

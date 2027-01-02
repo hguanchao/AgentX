@@ -32,6 +32,9 @@ interface SettingsViewProps {
   gatewayUrl: string
   diagnostics: string
   onUsageCleared: () => void
+  /** 从安全防护页跳转过来时定位到指定分区。 */
+  initialSection?: string | null
+  onOpenSecurityObservations?: () => void
 }
 
 const FALLBACK_PREFERENCES: PreferencesPayload = {
@@ -155,6 +158,8 @@ export function SettingsView({
   gatewayUrl,
   diagnostics,
   onUsageCleared,
+  initialSection,
+  onOpenSecurityObservations,
 }: SettingsViewProps) {
   const { showToast } = useToast()
   const [savingKey, setSavingKey] = useState<string | null>(null)
@@ -169,7 +174,7 @@ export function SettingsView({
     null,
   )
   const [importingBackup, setImportingBackup] = useState(false)
-  const [activeSection, setActiveSection] = useState('appearance')
+  const [activeSection, setActiveSection] = useState(initialSection ?? 'appearance')
   const importInputRef = useRef<HTMLInputElement>(null)
   const pageRef = useRef<HTMLDivElement>(null)
   const navRef = useRef<HTMLDivElement>(null)
@@ -258,6 +263,14 @@ export function SettingsView({
       : Math.min(maxScroll, Math.max(0, targetTop - navHeight - 18))
     scroller.scrollTo({ top, behavior: 'smooth' })
   }
+
+  useEffect(() => {
+    if (!initialSection) return
+    const frame = requestAnimationFrame(() => jumpToSection(initialSection))
+    return () => cancelAnimationFrame(frame)
+    // 仅在首次进入设置页或跳转目标变化时定位分区。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSection])
 
   useEffect(() => {
     setProxyModeDraft(prefs.proxyMode)
@@ -674,7 +687,7 @@ export function SettingsView({
         </div>
       </Section>
 
-      <SettingsSecuritySection />
+      <SettingsSecuritySection onOpenObservations={onOpenSecurityObservations} />
       <SettingsCapabilitiesSection gatewayUrl={gatewayUrl} />
       <Section id="network" title="网络" hint="访问上游供应商时的出站代理" badge="即时生效">
         <div className={styles.row}>
