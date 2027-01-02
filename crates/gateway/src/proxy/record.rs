@@ -40,6 +40,11 @@ pub(super) async fn record_blocked(
     } = ctx;
     diagnostics.response_status = StatusCode::FORBIDDEN.as_u16();
     diagnostics.response_body = message.to_string();
+    // The blocked body can still contain the raw value that triggered the
+    // security guard (actions are applied after inspection). Never persist it.
+    diagnostics.request_body =
+        "请求体包含触发安全防护的敏感内容，已拦截且未保留".to_string();
+    diagnostics.request_body_truncated = false;
     let request_id = new_request_id();
     let record = UsageRecord {
         timestamp_ms: now_ms(),

@@ -16,12 +16,22 @@ use tokio::sync::OnceCell;
 struct GatewayEndpoint(Arc<OnceCell<String>>);
 
 #[tauri::command]
-fn gateway_base_url(endpoint: tauri::State<'_, GatewayEndpoint>) -> String {
-    endpoint
-        .0
-        .get()
-        .cloned()
-        .unwrap_or_else(|| "http://127.0.0.1:3426".to_string())
+async fn gateway_base_url(
+    endpoint: tauri::State<'_, GatewayEndpoint>,
+) -> Result<String, String> {
+    if let Some(url) = endpoint.0.get() {
+        return Ok(url.clone());
+    }
+    // The embedded gateway starts in a background task; wait briefly so the
+    // first frontend requests do not hit the fallback port when a custom
+    // gateway port is configured.
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        if let Some(url) = endpoint.0.get() {
+            return Ok(url.clone());
+        }
+    }
+    Ok("http://127.0.0.1:3426".to_string())
 }
 
 fn load_preferences() -> agentx_config::PreferencesConfig {
@@ -318,7 +328,17 @@ async fn start_embedded_gateway(endpoint: GatewayEndpoint) {
         Err(err) if err.kind() == std::io::ErrorKind::AddrInUse => {
             // Another AgentX instance is already listening; reuse its gateway.
             tracing::info!(bind = %bind, port, "gateway port in use; desktop will connect to existing instance");
-            let _ = endpoint.0.set(format!("http://127.0.0.1:{port}"));
+            let host = match bind.trim() {
+                "" | "0.0.0.0" => "127.0.0.1".to_string(),
+                "::" => "::1".to_string(),
+                other => other.to_string(),
+            };
+            let host = if host.contains(':') && !host.starts_with('[') {
+                format!("[{host}]")
+            } else {
+                host
+            };
+            let _ = endpoint.0.set(format!("http://{host}:{port}"));
         }
         Err(err) => {
             tracing::error!(%err, "failed to bind embedded gateway listener");

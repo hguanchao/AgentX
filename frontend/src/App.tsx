@@ -327,8 +327,8 @@ export default function App() {
           <button
             type="button"
             className={`${styles.windowBtn} ${styles.windowBtnClose}`}
-            aria-label="关闭"
-            title="关闭到托盘"
+            aria-label={preferences?.closeBehavior === 'quit' ? '退出 AgentX' : '关闭到托盘'}
+            title={preferences?.closeBehavior === 'quit' ? '退出 AgentX' : '关闭到托盘'}
             onClick={() => void handleWindowAction('close')}
           >
             <X size={15} strokeWidth={1.7} aria-hidden="true" />

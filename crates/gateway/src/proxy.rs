@@ -1070,10 +1070,12 @@ async fn finalize_success(
     }
 
     let bytes = read_non_stream_body(response, request_timeout).await?;
-    let bytes = state.inner.security.restore_json_bytes(&bytes);
+    // Diagnostics are persisted to disk: capture the upstream (masked) body
+    // before restoring placeholders so original secrets never land in details.
     let (response_preview, response_truncated) = crate::diagnostics::bytes_preview(&bytes);
     diagnostics.response_body = response_preview;
     diagnostics.response_body_truncated = response_truncated;
+    let bytes = state.inner.security.restore_json_bytes(&bytes);
     if is_passthrough {
         let (rewritten, usage) =
             rewrite_same_protocol_response(&bytes, target.protocol, requested_model).map_err(

@@ -107,15 +107,32 @@ fn rate_limit_rest(headers: &[HeaderEntry]) -> Duration {
 }
 
 fn parse_retry_wait(raw: &str) -> Option<Duration> {
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_secs_f64())
+        .unwrap_or(0.0);
+    parse_retry_wait_at(raw, now_secs)
+}
+
+fn parse_retry_wait_at(raw: &str, now_secs: f64) -> Option<Duration> {
     let value = raw.trim();
     if value.is_empty() {
         return None;
     }
     if let Ok(seconds) = value.parse::<f64>() {
-        if seconds.is_finite() && seconds >= 0.0 {
-            return Some(Duration::from_secs_f64(seconds));
+        if !seconds.is_finite() || seconds < 0.0 {
+            return None;
         }
-        return None;
+        // Some providers send absolute reset timestamps instead of a relative
+        // delay: accept Unix seconds or milliseconds and clamp past times to 0.
+        if seconds >= 100_000_000_000.0 {
+            return Some(Duration::from_secs_f64((seconds / 1000.0 - now_secs).max(0.0)));
+        }
+        if seconds >= 1_000_000_000.0 {
+            return Some(Duration::from_secs_f64((seconds - now_secs).max(0.0)));
+        }
+        return Some(Duration::from_secs_f64(seconds));
     }
     // Common reset header formats: "6m0s", "1h2m3s", "250ms", "1.5s".
     let mut total = 0.0_f64;
@@ -164,6 +181,21 @@ mod tests {
         assert_eq!(parse_retry_wait("1.5s"), Some(Duration::from_millis(1500)));
         assert_eq!(parse_retry_wait("250ms"), Some(Duration::from_millis(250)));
         assert_eq!(parse_retry_wait("bogus"), None);
+        // Absolute reset timestamps are converted relative to now.
+        let now = 1_800_000_000.0;
+        assert_eq!(
+            parse_retry_wait_at("1800000120", now),
+            Some(Duration::from_secs(120))
+        );
+        assert_eq!(
+            parse_retry_wait_at("1800000120000", now),
+            Some(Duration::from_secs(120))
+        );
+        assert_eq!(
+            parse_retry_wait_at("1799999900", now),
+            Some(Duration::from_secs(0))
+        );
+        assert_eq!(parse_retry_wait_at("120", now), Some(Duration::from_secs(120)));
     }
 
     #[test]

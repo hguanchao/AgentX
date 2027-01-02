@@ -153,6 +153,10 @@ export function SettingsSecuritySection() {
     try {
       const saved = await updateSecurityConfig(current)
       lastSavedRef.current = JSON.stringify(saved)
+      if (JSON.stringify(securityRef.current) === signature) {
+        securityRef.current = saved
+        setSecurityDraft(saved)
+      }
       showToast(
         'success',
         saved.enabled ? '安全防护已保存，下个请求生效' : '安全防护已关闭，下个请求生效',

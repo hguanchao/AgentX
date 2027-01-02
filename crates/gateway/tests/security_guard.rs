@@ -106,6 +106,22 @@ fn enabled_security() -> SecurityConfig {
     }
 }
 
+fn usage_details_text(usage_path: &std::path::Path) -> String {
+    let dir = usage_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .join("usage-details");
+    let mut out = String::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if let Ok(text) = std::fs::read_to_string(entry.path()) {
+                out.push_str(&text);
+            }
+        }
+    }
+    out
+}
+
 #[tokio::test]
 async fn masks_request_and_restores_placeholder_in_response_and_usage() {
     let received: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
@@ -177,6 +193,11 @@ async fn masks_request_and_restores_placeholder_in_response_and_usage() {
     assert_eq!(record["security"]["masked"], 2);
     assert!(!usage_raw.contains(TEST_KEY));
     assert!(!usage_raw.contains(TEST_EMAIL));
+    let details = usage_details_text(&usage_path);
+    assert!(!details.is_empty(), "request diagnostics should be persisted");
+    assert!(!details.contains(TEST_KEY), "diagnostics leaked API key: {details}");
+    assert!(!details.contains(TEST_EMAIL), "diagnostics leaked email: {details}");
+    assert!(details.contains("{{API_KEY_"));
 }
 
 #[tokio::test]
@@ -284,6 +305,9 @@ async fn block_rejects_before_upstream_and_records_audit() {
     assert_eq!(record["status"], 403);
     assert_eq!(record["security"]["blocked"], 1);
     assert!(!usage_raw.contains(TEST_EMAIL));
+    let details = usage_details_text(&usage_path);
+    assert!(!details.is_empty(), "blocked request diagnostics should be persisted");
+    assert!(!details.contains(TEST_EMAIL), "blocked details leaked email: {details}");
 }
 
 #[tokio::test]
