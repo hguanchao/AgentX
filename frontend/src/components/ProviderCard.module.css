@@ -190,6 +190,11 @@
   white-space: nowrap;
 }
 
+/* 等宽地址与中文元信息字号不同，统一以字形高度居中避免基线错位。 */
+.meta > * {
+  line-height: 1;
+}
+
 .url {
   flex: 0 1 auto;
   max-width: 240px;
@@ -218,6 +223,14 @@
   color: var(--ax-text-color-primary);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.metaDetail {
+  max-width: 170px;
+  overflow: hidden;
+  color: var(--ax-text-color-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .balance {
@@ -271,6 +284,12 @@
 .toggleWrap {
   display: flex;
   align-items: center;
+}
+
+@media (max-width: 1280px) {
+  .metaDetail {
+    display: none;
+  }
 }
 
 @media (max-width: 1180px) {
