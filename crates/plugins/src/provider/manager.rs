@@ -1927,17 +1927,42 @@ fn cache_path(config_dir: &Path) -> PathBuf {
         .join("provider-catalog-cache.json")
 }
 
+fn digest_packages(packages: &[BuiltinPackage]) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+
+    let mut hasher = Sha256::new();
+    for package in packages {
+        hasher.update(package.spec.as_bytes());
+        hasher.update([0]);
+        for (relative, content) in package.files {
+            hasher.update(relative.as_bytes());
+            hasher.update([0]);
+            hasher.update(content.as_bytes());
+            hasher.update([0]);
+        }
+    }
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
 fn builtin_signature(config_dir: &Path) -> String {
     let host_dir = config_dir.join("plugins").join("provider-host");
-    let entries: Vec<ProviderEntry> = builtin_packages()
-        .into_iter()
+    let packages = builtin_packages();
+    let entries: Vec<ProviderEntry> = packages
+        .iter()
         .map(|package| ProviderEntry {
             spec: package.spec.to_string(),
             target: host_dir.join("builtin").join(package.folder),
             options: None,
         })
         .collect();
-    entries_signature(&entries)
+    // 内置插件代码或资源变化时让供应商目录缓存失效，避免升级后仍显示旧登录方式与旧模型。
+    format!("{}\ncontent:{}", entries_signature(&entries), digest_packages(&packages))
 }
 
 fn load_catalog_cache(config_dir: &Path) -> ProviderCatalog {
@@ -2205,6 +2230,22 @@ mod tests {
         let mut changed = entry.clone();
         changed.options = Some(json!({"k": true}));
         assert_ne!(first, entries_signature(&[changed]));
+    }
+
+    #[test]
+    fn builtin_content_digest_changes_when_adapter_code_changes() {
+        let first = [BuiltinPackage {
+            spec: "@agentx/test",
+            folder: "test",
+            files: &[("index.mjs", "label: old")],
+        }];
+        let changed = [BuiltinPackage {
+            spec: "@agentx/test",
+            folder: "test",
+            files: &[("index.mjs", "label: new")],
+        }];
+        assert_ne!(digest_packages(&first), digest_packages(&changed));
+        assert_eq!(digest_packages(&first), digest_packages(&first));
     }
 
     #[test]
