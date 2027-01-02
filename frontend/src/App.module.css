@@ -172,13 +172,6 @@
   scrollbar-gutter: auto;
 }
 
-.loadingBox {
-  padding: 40px 0;
-  color: var(--ax-text-color-regular);
-  font-size: var(--ax-font-size-small);
-  text-align: center;
-}
-
 @media (max-width: 1180px) {
   .topbar {
     padding: 20px 24px 16px;

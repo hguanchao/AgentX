@@ -18,7 +18,7 @@ import {
 } from '@/api/client'
 import { ProviderDialog } from '@/components/ProviderDialog'
 import { Sidebar } from '@/components/Sidebar'
-import { Button, Tabs, useToast } from '@/ui'
+import { Button, StateView, Tabs, useToast } from '@/ui'
 import { VIEWS, VIEW_SHORTCUT_ORDER } from '@/constants/views'
 import { useThemeMode } from '@/theme/useThemeMode'
 import type { ViewId } from '@/types'
@@ -477,7 +477,12 @@ export default function App() {
         <main className={styles.view} key={activeView}>
           {activeView === 'providers' &&
             (loading && providers.length === 0 ? (
-              <div className={styles.loadingBox}>正在读取供应商配置…</div>
+              <StateView
+                size="md"
+                loading
+                title="正在读取供应商配置"
+                description="正在连接本地网关并读取供应商与模型列表"
+              />
             ) : (
               <ProvidersView
                 providers={providers}
@@ -513,7 +518,12 @@ export default function App() {
                 endpoint={endpoint}
               />
             ) : (
-              <div className={styles.loadingBox}>正在读取用量数据…</div>
+              <StateView
+              size="md"
+              loading
+              title="正在读取用量数据"
+              description="正在汇总请求记录与 Token 消耗"
+            />
             ))}
 
           {activeView === 'fingerprint' && <FingerprintView providers={providers} />}

@@ -24,7 +24,7 @@ import {
   type FingerprintTarget,
   type PublicProvider,
 } from '@/api/client'
-import { Button, ConfirmDialog, MultiSelect, useToast } from '@/ui'
+import { Button, ConfirmDialog, MultiSelect, StateView, useToast } from '@/ui'
 import { copyText } from '@/utils/clipboard'
 import { errorText } from '@/utils/errors'
 import { formatTime } from '@/utils/format'
@@ -459,7 +459,12 @@ export function FingerprintView({ providers }: FingerprintViewProps) {
         </div>
         <div className={styles.cardBody}>
           {history.length === 0 ? (
-            <p className={styles.placeholder}>还没有已完成的检测记录。</p>
+            <StateView
+              size="sm"
+              icon={<Fingerprint size={18} strokeWidth={1.7} />}
+              title="还没有已完成的检测记录"
+              description="选择一个或多个模型发起检测，结果会保留在这里。"
+            />
           ) : (
             <div className={styles.historyList}>
               {history.map((item) => (

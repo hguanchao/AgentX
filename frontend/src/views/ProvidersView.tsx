@@ -14,7 +14,8 @@ import { PluginProviderCard } from '@/components/PluginProviderCard'
 import { PluginProvidersSection } from '@/components/PluginProvidersSection'
 import { ProviderCard } from '@/components/ProviderCard'
 import { SubscriptionAccountsSection } from '@/components/SubscriptionAccountsSection'
-import { Button, Input, Tabs, useToast } from '@/ui'
+import { useSlashSearchFocus } from '@/hooks/useSlashSearchFocus'
+import { Button, Input, StateView, Tabs, useToast } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { providerIconValue } from '@/utils/pluginIcons'
 import styles from './ProvidersView.module.css'
@@ -65,7 +66,9 @@ export function ProvidersView({
   const dragRef = useRef<{ id: string; kind: DragKind } | null>(null)
   const dropRef = useRef<{ id: string; after: boolean } | null>(null)
   const dragCleanupRef = useRef<(() => void) | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const { showToast } = useToast()
+  useSlashSearchFocus(searchRef)
 
   useEffect(() => () => dragCleanupRef.current?.(), [])
 
@@ -420,6 +423,7 @@ export function ProvidersView({
                 共 {totalProviders} 个供应商 · {totalModels} 个模型
               </div>
               <Input
+                ref={searchRef}
                 size="sm"
                 wrapperClassName={styles.searchWrap}
                 prefix={<Search size={15} aria-hidden="true" />}
@@ -433,10 +437,20 @@ export function ProvidersView({
                     >
                       <X size={13} strokeWidth={2} aria-hidden="true" />
                     </button>
-                  ) : undefined
+                  ) : (
+                    <kbd className={styles.searchKbd} aria-hidden="true">
+                      /
+                    </kbd>
+                  )
                 }
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && query) {
+                    event.preventDefault()
+                    setQuery('')
+                  }
+                }}
                 placeholder="搜索名称、地址或模型"
                 aria-label="搜索供应商"
                 spellCheck={false}
@@ -446,11 +460,17 @@ export function ProvidersView({
 
           {filtered.length === 0 && filteredPlugins.length === 0 ? (
             <div className={styles.noMatch}>
-              <p className={styles.noMatchTitle}>没有匹配的供应商</p>
-              <span className={styles.noMatchHint}>试试调整搜索关键词或筛选条件。</span>
-              <Button type="button"  variant="secondary" size="sm" className={styles.noMatchBtn} onClick={clearFilters}>
-                清除筛选
-              </Button>
+              <StateView
+                size="sm"
+                icon={<Search size={17} strokeWidth={1.7} />}
+                title="没有匹配的供应商"
+                description="试试调整搜索关键词或筛选条件。"
+                actions={
+                  <Button type="button" variant="secondary" size="sm" onClick={clearFilters}>
+                    清除筛选
+                  </Button>
+                }
+              />
             </div>
           ) : (
             <div

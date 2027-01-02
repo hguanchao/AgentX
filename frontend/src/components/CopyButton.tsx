@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
-import { Button, type ButtonSize } from '@/ui'
+import { Button, useToast, type ButtonSize } from '@/ui'
 import { copyText } from '@/utils/clipboard'
 
 interface CopyButtonProps {
@@ -11,6 +11,7 @@ interface CopyButtonProps {
 }
 
 export function CopyButton({ value, label = '复制', size = 'xs', className }: CopyButtonProps) {
+  const { showToast } = useToast()
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<number | null>(null)
 
@@ -23,7 +24,10 @@ export function CopyButton({ value, label = '复制', size = 'xs', className }: 
 
   const handleCopy = async () => {
     const ok = await copyText(value)
-    if (!ok) return
+    if (!ok) {
+      showToast('error', '复制失败：无法写入剪贴板')
+      return
+    }
     setCopied(true)
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => setCopied(false), 1600)

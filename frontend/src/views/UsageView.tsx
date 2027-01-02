@@ -10,7 +10,7 @@ import {
   type UsageSummary,
 } from '@/api/client'
 import { CopyButton } from '@/components/CopyButton'
-import { Button } from '@/ui'
+import { Button, StateView } from '@/ui'
 import { UsageHeatmapCard } from '@/components/UsageHeatmapCard'
 import { RouteTraceCard } from '@/components/RouteTraceCard'
 import { UsageRequestDetailDialog } from '@/components/UsageRequestDetailDialog'
@@ -487,16 +487,13 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
           className={`${styles.card} ${styles.emptyCard}`}
           aria-labelledby="usage-empty-title"
         >
-          <div className={styles.empty}>
-            <span className={styles.emptyIcon} aria-hidden="true">
-              <Inbox size={22} strokeWidth={1.7} />
-            </span>
-            <strong id="usage-empty-title" className={styles.emptyTitle}>
-              {RANGE_EMPTY_TITLE[range]}
-            </strong>
-            <p className={styles.emptyText}>
-              把客户端请求地址指向本地网关后，请求量与 Token 消耗会自动记录在这里。
-            </p>
+          <StateView
+            size="md"
+            tone="accent"
+            icon={<Inbox size={22} strokeWidth={1.7} />}
+            title={<span id="usage-empty-title">{RANGE_EMPTY_TITLE[range]}</span>}
+            description="把客户端请求地址指向本地网关后，请求量与 Token 消耗会自动记录在这里。"
+          >
             <div className={styles.emptyEndpoint}>
               <span className={styles.emptyEndpointLabel}>客户端接入地址</span>
               <div className={styles.endpointRow}>
@@ -504,7 +501,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
                 <CopyButton value={endpoint} label="复制地址" />
               </div>
             </div>
-          </div>
+          </StateView>
         </section>
       ) : (
         <>
@@ -527,33 +524,37 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
             </div>
 
             {requestsLoading && requests.length === 0 ? (
-              <div className={styles.tableEmpty}>
-                <strong>加载请求列表</strong>
-                <p>正在读取用量记录</p>
-              </div>
+              <StateView
+                size="sm"
+                loading
+                title="加载请求列表"
+                description="正在读取用量记录"
+              />
             ) : requests.length === 0 && requestsError ? (
-              <div className={styles.tableEmpty}>
-                <span className={styles.tableEmptyIcon} aria-hidden="true">
-                  <Inbox size={18} strokeWidth={1.7} />
-                </span>
-                <strong>{RANGE_EMPTY_TITLE[range]}</strong>
-                <p>{requestsError}</p>
-                <Button
-                  type="button"
-                   variant="secondary" size="sm"
-                  onClick={() => setRequestReloadKey((key) => key + 1)}
-                >
-                  重试
-                </Button>
-              </div>
+              <StateView
+                size="sm"
+                tone="danger"
+                icon={<Inbox size={18} strokeWidth={1.7} />}
+                title="无法读取请求列表"
+                description={requestsError}
+                actions={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setRequestReloadKey((key) => key + 1)}
+                  >
+                    重试
+                  </Button>
+                }
+              />
             ) : requests.length === 0 ? (
-              <div className={styles.tableEmpty}>
-                <span className={styles.tableEmptyIcon} aria-hidden="true">
-                  <Inbox size={18} strokeWidth={1.7} />
-                </span>
-                <strong>{RANGE_EMPTY_TITLE[range]}</strong>
-                <p>上方热力图保留了历史活跃记录，切换时间范围可查看对应明细。</p>
-              </div>
+              <StateView
+                size="sm"
+                icon={<Inbox size={18} strokeWidth={1.7} />}
+                title={RANGE_EMPTY_TITLE[range]}
+                description="上方热力图保留了历史活跃记录，切换时间范围可查看对应明细。"
+              />
             ) : (
               <>
                 <div className={styles.tableScroll}>

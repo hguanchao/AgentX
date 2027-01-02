@@ -851,65 +851,13 @@
   color: var(--ax-color-success);
 }
 
-.emptyCard,
-.loadingCard,
-.errorCard {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 260px;
-  padding: 42px 24px;
+.stateCard {
+  overflow: hidden;
   border: 1px solid var(--ax-border-color-light);
   border-radius: var(--ax-border-radius-extra-large);
   background: var(--ax-bg-color);
   box-shadow: var(--ax-box-shadow-light);
-  text-align: center;
 }
-
-.loadingCard {
-  color: var(--ax-text-color-secondary);
-  font-size: var(--ax-font-size-small);
-}
-
-.emptyIcon,
-.errorIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  margin-bottom: 3px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-large);
-  background: var(--ax-nav-active-bg);
-  color: var(--ax-color-primary);
-  box-shadow: 0 0 0 6px var(--ax-fill-color-light);
-}
-
-.errorIcon {
-  border-color: var(--ax-color-danger-border);
-  background: var(--ax-color-danger-light-9);
-  color: var(--ax-color-danger);
-}
-
-.emptyCard strong,
-.errorCard strong {
-  color: var(--ax-text-color-primary);
-  font-size: var(--ax-font-size-base);
-  font-weight: 600;
-}
-
-.emptyCard p,
-.errorCard p {
-  max-width: 440px;
-  color: var(--ax-text-color-secondary);
-  font-size: var(--ax-font-size-small);
-  line-height: 1.65;
-}
-
-
 
 @keyframes spin {
   to {
@@ -989,6 +937,3 @@
   }
 }
 
-.retryBtn {
-  margin-top: 6px;
-}

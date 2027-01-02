@@ -32,7 +32,7 @@ import {
 } from '@/components/BrandLogos'
 import { AgentProfilesCard } from '@/components/AgentProfilesCard'
 import { AgentScopesCard } from '@/components/AgentScopesCard'
-import { Button, Select, Switch, useToast } from '@/ui'
+import { Button, Select, StateView, Switch, useToast } from '@/ui'
 import { prefersReducedMotion } from '@/utils/motion'
 import { copyText } from '@/utils/clipboard'
 import { errorText } from '@/utils/errors'
@@ -503,27 +503,40 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
       ) : null}
 
       {loading ? (
-        <section className={styles.loadingCard}>正在检测本机 Agent 配置…</section>
+        <section className={styles.stateCard}>
+          <StateView
+            size="md"
+            loading
+            title="正在检测本机 Agent 配置"
+            description="正在扫描本机 Agent 配置文件与可用模型"
+          />
+        </section>
       ) : loadError && !agents ? (
-        <section className={styles.errorCard} role="alert">
-          <span className={styles.errorIcon} aria-hidden="true">
-            <CircleAlert size={20} strokeWidth={1.7} />
-          </span>
-          <strong>无法读取本机 Agent 配置</strong>
-          <p>{loadError}</p>
-          <Button type="button"  variant="secondary" size="md" className={styles.retryBtn} onClick={handleRetry}>
-            重新检测
-          </Button>
+        <section className={styles.stateCard} role="alert">
+          <StateView
+            size="md"
+            tone="danger"
+            icon={<CircleAlert size={22} strokeWidth={1.7} />}
+            title="无法读取本机 Agent 配置"
+            description={loadError}
+            actions={
+              <Button type="button" variant="secondary" size="md" onClick={handleRetry}>
+                重新检测
+              </Button>
+            }
+          />
         </section>
       ) : (
         <>
           {detected.length === 0 ? (
-            <section className={styles.emptyCard}>
-              <span className={styles.emptyIcon} aria-hidden="true">
-                <Bot size={22} strokeWidth={1.7} />
-              </span>
-              <strong>没有检测到本机 Agent 配置</strong>
-              <p>支持 Claude Code、Codex、Gemini CLI、Pi、Qoder、ZCode 与 WorkBuddy。安装并运行一次后，点击「重新检测」。</p>
+            <section className={styles.stateCard}>
+              <StateView
+                size="md"
+                tone="accent"
+                icon={<Bot size={22} strokeWidth={1.7} />}
+                title="没有检测到本机 Agent 配置"
+                description="支持 Claude Code、Codex、Gemini CLI、Pi、Qoder、ZCode 与 WorkBuddy。安装并运行一次后，点击「重新检测」。"
+              />
             </section>
           ) : (
             <div className={styles.agentGrid}>

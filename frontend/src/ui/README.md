@@ -75,6 +75,13 @@
 - 两类下拉的选项行高度统一为 34px，圆角统一 `--ax-border-radius-small`；`Select` 选项提供 `description` 时在同一行右侧展示次要说明（如 User-Agent），触发器仍只显示名称。
 - 下拉内搜索框使用 `Input size="sm"` + `prefix` 搜索图标，置于 `PopoverPanel` 顶部独立区域（6px 内边距 + 底部分隔线），不要用无边框裸输入框贴边。
 
+## 状态占位约定（`StateView`）
+
+- 页面级、卡片级与表格内的空状态、加载态、错误占位统一使用 `StateView`，不要在业务 CSS 中重复实现图标、标题、说明与操作按钮布局。
+- `size="md"` 用于整页或独立面板，`size="sm"` 用于卡片或表格内部；`tone` 分为 `neutral`（无结果/加载）、`accent`（引导型空状态）、`danger`（读取失败）。
+- `loading` 会使用内置加载指示器替代 `icon`；操作按钮统一放入 `actions`。
+- 搜索框按 `/` 聚焦、`Esc` 清空的交互复用 `hooks/useSlashSearchFocus`。
+
 ## 新增组件的流程
 
 1. 在 `src/ui` 新建 `Component.tsx` + `Component.module.css`，样式只消费 `--ax-*` tokens。

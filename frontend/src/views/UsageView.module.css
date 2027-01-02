@@ -713,40 +713,6 @@
   font-size: var(--ax-font-size-caption);
 }
 
-.tableEmpty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  padding: 38px 20px 42px;
-  text-align: center;
-}
-
-.tableEmptyIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  margin-bottom: 3px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-base);
-  background: var(--ax-bg-color-soft);
-  color: var(--ax-text-color-secondary);
-}
-
-.tableEmpty strong {
-  color: var(--ax-text-color-regular);
-  font-size: var(--ax-font-size-small);
-  font-weight: 600;
-}
-
-.tableEmpty p {
-  color: var(--ax-text-color-secondary);
-  font-size: var(--ax-font-size-extra-small);
-  line-height: 1.6;
-}
-
 .emptyCard {
   position: relative;
 }
@@ -764,42 +730,9 @@
   transform: translateX(-50%);
 }
 
-.empty {
+.emptyCard > div {
   position: relative;
   z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 54px 24px 58px;
-  text-align: center;
-}
-
-.emptyIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 4px;
-  border: 1px solid var(--ax-border-color-light);
-  border-radius: var(--ax-border-radius-large);
-  background: var(--ax-nav-active-bg);
-  color: var(--ax-color-primary);
-  box-shadow: 0 0 0 6px var(--ax-fill-color-light);
-}
-
-.emptyTitle {
-  color: var(--ax-text-color-primary);
-  font-size: var(--ax-font-size-medium);
-  font-weight: 600;
-}
-
-.emptyText {
-  max-width: 420px;
-  color: var(--ax-text-color-regular);
-  font-size: var(--ax-font-size-small);
-  line-height: 1.65;
 }
 
 .emptyEndpoint {
@@ -1215,10 +1148,6 @@
 .reqError {
   color: var(--ax-color-danger);
   font-size: var(--ax-font-size-extra-small);
-}
-
-.tableEmpty .loadMoreBtn {
-  margin-top: 4px;
 }
 
 .statusCell {

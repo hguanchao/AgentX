@@ -12,7 +12,7 @@ import {
   type UsageSummary,
 } from '@/api/client'
 import { UsageRequestDetailDialog } from '@/components/UsageRequestDetailDialog'
-import { Button, Tabs } from '@/ui'
+import { Button, StateView, Tabs } from '@/ui'
 import { errorText } from '@/utils/errors'
 import { formatInteger } from '@/utils/usage'
 import {
@@ -285,36 +285,36 @@ export function SecurityView({ providers, range, onOpenSettings }: SecurityViewP
         </div>
 
         {requestsLoading && requests.length === 0 ? (
-          <div className={styles.tableEmpty}>
-            <strong>加载防护记录</strong>
-            <p>正在读取请求记录</p>
-          </div>
+          <StateView size="sm" loading title="加载防护记录" description="正在读取请求记录" />
         ) : requests.length === 0 && requestsError ? (
-          <div className={styles.tableEmpty}>
-            <span className={styles.tableEmptyIcon} aria-hidden="true">
-              <Inbox size={18} strokeWidth={1.7} />
-            </span>
-            <strong>无法读取防护记录</strong>
-            <p>{requestsError}</p>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setReloadKey((key) => key + 1)}
-            >
-              重试
-            </Button>
-          </div>
+          <StateView
+            size="sm"
+            tone="danger"
+            icon={<Inbox size={18} strokeWidth={1.7} />}
+            title="无法读取防护记录"
+            description={requestsError}
+            actions={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setReloadKey((key) => key + 1)}
+              >
+                重试
+              </Button>
+            }
+          />
         ) : requests.length === 0 ? (
-          <div className={styles.tableEmpty}>
-            <span className={styles.tableEmptyIcon} aria-hidden="true">
-              <ShieldCheck size={18} strokeWidth={1.7} />
-            </span>
-            <strong>
-              {RANGE_LABELS[range]}没有{filterLabel}记录
-            </strong>
-            <p>请求命中脱敏、提醒或拦截后会显示在这里；可切换时间范围或防护动作查看。</p>
-          </div>
+          <StateView
+            size="sm"
+            icon={<ShieldCheck size={18} strokeWidth={1.7} />}
+            title={
+              <>
+                {RANGE_LABELS[range]}没有{filterLabel}记录
+              </>
+            }
+            description="请求命中脱敏、提醒或拦截后会显示在这里；可切换时间范围或防护动作查看。"
+          />
         ) : (
           <>
             <div className={styles.tableScroll}>

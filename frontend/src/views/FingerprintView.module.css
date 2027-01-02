@@ -393,13 +393,6 @@
   color: var(--ax-color-danger);
 }
 
-.placeholder {
-  margin: 0;
-  padding: 8px 0;
-  color: var(--ax-text-color-secondary);
-  font-size: var(--ax-font-size-small);
-}
-
 .historyList {
   display: flex;
   flex-direction: column;

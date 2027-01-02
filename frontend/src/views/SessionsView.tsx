@@ -15,7 +15,9 @@ import {
   type SessionsPayload,
 } from '@/api/client'
 import { ClaudeLogo, CodexLogo, QoderLogo } from '@/components/BrandLogos'
-import { Button, Input, Tabs } from '@/ui'
+import { CopyButton } from '@/components/CopyButton'
+import { useSlashSearchFocus } from '@/hooks/useSlashSearchFocus'
+import { Button, Input, StateView, Tabs, useToast } from '@/ui'
 import { formatInteger } from '@/utils/usage'
 import styles from './SessionsView.module.css'
 
@@ -108,8 +110,10 @@ function sameSessions(left: SessionsPayload, right: SessionsPayload): boolean {
 }
 
 type LoadMode = 'initial' | 'refresh' | 'revalidate'
+type LoadResult = { ok: true } | { ok: false; message: string }
 
 export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
+  const { showToast } = useToast()
   const [data, setDataState] = useState<SessionsPayload | null>(() => sessionsViewCache.data)
   const [loading, setLoading] = useState(() => sessionsViewCache.data === null)
   const [refreshing, setRefreshing] = useState(false)
@@ -126,6 +130,8 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
     () => sessionsViewCache.details,
   )
   const requestSeq = useRef(0)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useSlashSearchFocus(searchRef)
 
   const storeData = useCallback((next: SessionsPayload) => {
     sessionsViewCache.data = next
@@ -167,13 +173,13 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
   )
 
   const load = useCallback(
-    async (mode: LoadMode = 'initial') => {
+    async (mode: LoadMode = 'initial'): Promise<LoadResult | null> => {
       const seq = ++requestSeq.current
       if (mode === 'refresh') setRefreshing(true)
       if (mode === 'initial' && sessionsViewCache.data === null) setLoading(true)
       try {
         const payload = await fetchSessions()
-        if (seq !== requestSeq.current) return
+        if (seq !== requestSeq.current) return null
         const previous = sessionsViewCache.data
         if (!previous || !sameSessions(previous, payload)) storeData(payload)
         if (sessionsViewCache.error !== null) storeError(null)
@@ -190,10 +196,15 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
           setAgentFilterState('all')
           setExpandedKeyState(null)
         }
+        return { ok: true }
       } catch (err) {
-        if (seq !== requestSeq.current) return
+        if (seq !== requestSeq.current) return null
         const message = err instanceof Error ? err.message : String(err)
-        if (mode !== 'revalidate' || sessionsViewCache.data === null) storeError(message)
+        // 手动刷新失败由顶部消息提示反馈，保留现有列表，不写入页面错误条。
+        if (!(mode === 'refresh' && sessionsViewCache.data !== null)) {
+          if (mode !== 'revalidate' || sessionsViewCache.data === null) storeError(message)
+        }
+        return { ok: false, message }
       } finally {
         if (seq === requestSeq.current) {
           setLoading(false)
@@ -203,6 +214,13 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
     },
     [storeData, storeError],
   )
+
+  const handleRefresh = useCallback(async () => {
+    const result = await load('refresh')
+    if (!result) return
+    if (result.ok) showToast('success', '会话列表已刷新')
+    else showToast('error', `刷新会话失败：${result.message}`)
+  }, [load, showToast])
 
   useEffect(() => {
     void load(sessionsViewCache.data ? 'revalidate' : 'initial')
@@ -342,6 +360,7 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
 
         <div className={styles.toolbarRight}>
           <Input
+            ref={searchRef}
             type="search"
             size="sm"
             wrapperClassName={styles.search}
@@ -356,10 +375,20 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
                 >
                   <X size={13} strokeWidth={1.9} aria-hidden="true" />
                 </button>
-              ) : undefined
+              ) : (
+                <kbd className={styles.searchKbd} aria-hidden="true">
+                  /
+                </kbd>
+              )
             }
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query) {
+                event.preventDefault()
+                setQuery('')
+              }
+            }}
             placeholder="搜索会话"
             aria-label="搜索会话"
             spellCheck={false}
@@ -370,7 +399,7 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
             aria-label="刷新会话"
             title="刷新会话"
             disabled={loading || refreshing}
-            onClick={() => void load('refresh')}
+            onClick={() => void handleRefresh()}
           >
             <RefreshCw
               size={15}
@@ -383,15 +412,19 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
       </section>
 
       {error && !data ? (
-        <section className={styles.messagePanel} role="alert">
-          <div className={styles.messageIcon}>
-            <MessagesSquare size={22} strokeWidth={1.7} aria-hidden="true" />
-          </div>
-          <strong>读取本机会话失败</strong>
-          <p>{error}</p>
-          <Button type="button"  variant="primary" size="md" onClick={() => void load('initial')}>
-            重试
-          </Button>
+        <section className={styles.statePanel} role="alert">
+          <StateView
+            size="md"
+            tone="danger"
+            icon={<MessagesSquare size={22} strokeWidth={1.7} />}
+            title="读取本机会话失败"
+            description={error}
+            actions={
+              <Button type="button" variant="primary" size="md" onClick={() => void load('initial')}>
+                重试
+              </Button>
+            }
+          />
         </section>
       ) : null}
 
@@ -418,51 +451,50 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
       ) : null}
 
       {showEmpty ? (
-        <section className={styles.messagePanel}>
-          <div className={styles.messageIcon}>
-            <MessagesSquare size={22} strokeWidth={1.7} aria-hidden="true" />
-          </div>
-          <strong>未发现本地会话</strong>
-          <p>
-            接入 Claude Code、Codex 或 Qoder 并产生对话后，会话会自动汇总在这里。AgentX
-            只读取本机已有的会话文件，不会上传或修改对话内容。
-          </p>
-          <div className={styles.messageActions}>
-            <Button
-              type="button"
-               variant="primary" size="md"
-              onClick={() => void load('refresh')}
-            >
-              重新检测
-            </Button>
-            {onGoAgents ? (
-              <Button type="button"  variant="secondary" size="md" onClick={onGoAgents}>
-                前往智能体
-              </Button>
-            ) : null}
-          </div>
+        <section className={styles.statePanel}>
+          <StateView
+            size="md"
+            tone="accent"
+            icon={<MessagesSquare size={22} strokeWidth={1.7} />}
+            title="未发现本地会话"
+            description="接入 Claude Code、Codex 或 Qoder 并产生对话后，会话会自动汇总在这里。AgentX 只读取本机已有的会话文件，不会上传或修改对话内容。"
+            actions={
+              <>
+                <Button type="button" variant="primary" size="md" onClick={() => void handleRefresh()}>
+                  重新检测
+                </Button>
+                {onGoAgents ? (
+                  <Button type="button" variant="secondary" size="md" onClick={onGoAgents}>
+                    前往智能体
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
         </section>
       ) : null}
 
       {showNoMatch ? (
-        <section className={styles.messagePanel}>
-          <div className={styles.messageIcon}>
-            <Search size={21} strokeWidth={1.7} aria-hidden="true" />
-          </div>
-          <strong>没有匹配的会话</strong>
-          <p>尝试更换关键词，或切换到其他 Agent 分组。</p>
-          <div className={styles.messageActions}>
-            <Button
-              type="button"
-               variant="secondary" size="md"
-              onClick={() => {
-                setQuery('')
-                changeAgentFilter('all')
-              }}
-            >
-              清除筛选
-            </Button>
-          </div>
+        <section className={styles.statePanel}>
+          <StateView
+            size="md"
+            icon={<Search size={21} strokeWidth={1.7} />}
+            title="没有匹配的会话"
+            description="尝试更换关键词，或切换到其他 Agent 分组。"
+            actions={
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  setQuery('')
+                  changeAgentFilter('all')
+                }}
+              >
+                清除筛选
+              </Button>
+            }
+          />
         </section>
       ) : null}
 
@@ -625,6 +657,7 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
                               <span className={styles.metaLabel}>会话 ID</span>
                               <code>{session.id}</code>
                             </span>
+                            <CopyButton value={session.id} label="复制 ID" size="xs" />
                             <span className={styles.metaItem}>
                               <span className={styles.metaLabel}>调用</span>
                               {formatInteger(session.usage.requests)} 次
@@ -632,7 +665,8 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
                             {session.cwd ? (
                               <span className={styles.metaPath} title={session.cwd}>
                                 <FolderOpen size={12} strokeWidth={1.7} aria-hidden="true" />
-                                {session.cwd}
+                                <span className={styles.metaPathText}>{session.cwd}</span>
+                                <CopyButton value={session.cwd} label="复制路径" size="xs" />
                               </span>
                             ) : null}
                           </div>
