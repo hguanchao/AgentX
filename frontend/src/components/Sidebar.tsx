@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { Activity, Bot, Boxes, Fingerprint, MessagesSquare, Server, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { Logo } from '@/components/Logo'
-import { VIEWS } from '@/constants/views'
+import { VIEWS, VIEW_SHORTCUT_ORDER } from '@/constants/views'
 import { useToast } from '@/ui'
 import type { ViewId } from '@/types'
 import { copyText } from '@/utils/clipboard'
@@ -41,6 +41,11 @@ export function Sidebar({
 }: SidebarProps) {
   const { showToast } = useToast()
   const addressUrl = `http://${address}`
+  const shortcutFor = (view: ViewId): string => {
+    if (view === 'settings') return 'Ctrl+,'
+    const index = VIEW_SHORTCUT_ORDER.indexOf(view)
+    return index >= 0 ? `Ctrl+${index + 1}` : ''
+  }
   const handleCopyAddress = async () => {
     const ok = await copyText(addressUrl)
     if (ok) showToast('success', `监听地址已复制：${addressUrl}`)
@@ -68,12 +73,15 @@ export function Sidebar({
               const Icon = NAV_ICONS[view]
               const active = view === activeView
               const className = active ? `${styles.navItem} ${styles.active}` : styles.navItem
+              const shortcut = shortcutFor(view)
 
               return (
                 <button
                   key={view}
                   type="button"
                   className={className}
+                  title={shortcut ? `${meta.label}（${shortcut}）` : meta.label}
+                  aria-keyshortcuts={shortcut || undefined}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => onNavigate(view)}
                 >

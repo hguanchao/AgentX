@@ -19,7 +19,7 @@ import {
 import { ProviderDialog } from '@/components/ProviderDialog'
 import { Sidebar } from '@/components/Sidebar'
 import { Button, Tabs, useToast } from '@/ui'
-import { VIEWS } from '@/constants/views'
+import { VIEWS, VIEW_SHORTCUT_ORDER } from '@/constants/views'
 import { useThemeMode } from '@/theme/useThemeMode'
 import type { ViewId } from '@/types'
 import { formatHostPort, gatewayRootUrl } from '@/utils/address'
@@ -117,6 +117,36 @@ export default function App() {
   useEffect(() => {
     writeStoredValue(SECURITY_RANGE_STORAGE_KEY, securityRange)
   }, [securityRange])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.shiftKey) return
+      if (!event.ctrlKey && !event.metaKey) return
+      if (event.key === ',') {
+        event.preventDefault()
+        setSettingsFocusSection(null)
+        setActiveView('settings')
+        return
+      }
+      if (!/^[1-9]$/.test(event.key)) return
+      const nextView = VIEW_SHORTCUT_ORDER[Number(event.key) - 1]
+      if (!nextView) return
+      event.preventDefault()
+      if (nextView === 'settings') setSettingsFocusSection(null)
+      setActiveView(nextView)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  useEffect(() => {
+    const title = `${VIEWS[activeView].title} · AgentX`
+    document.title = title
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
+    void import('@tauri-apps/api/window')
+      .then(({ getCurrentWindow }) => getCurrentWindow().setTitle(title))
+      .catch(() => undefined)
+  }, [activeView])
 
   useEffect(() => {
     if (!preferences) return
@@ -445,19 +475,22 @@ export default function App() {
         ) : null}
 
         <main className={styles.view} key={activeView}>
-          {activeView === 'providers' && (
-            <ProvidersView
-              providers={providers}
-              balances={balances}
-              onToggle={(id) => void toggleProvider(id)}
-              onEdit={openEditProvider}
-              onAdd={openAddProvider}
-              onChanged={refreshAll}
-              onProvidersUpdated={setProviders}
-              onHasProvidersChange={setProvidersViewHasAny}
-              onPluginProviderCountChange={setPluginProviderCount}
-            />
-          )}
+          {activeView === 'providers' &&
+            (loading && providers.length === 0 ? (
+              <div className={styles.loadingBox}>正在读取供应商配置…</div>
+            ) : (
+              <ProvidersView
+                providers={providers}
+                balances={balances}
+                onToggle={(id) => void toggleProvider(id)}
+                onEdit={openEditProvider}
+                onAdd={openAddProvider}
+                onChanged={refreshAll}
+                onProvidersUpdated={setProviders}
+                onHasProvidersChange={setProvidersViewHasAny}
+                onPluginProviderCountChange={setPluginProviderCount}
+              />
+            ))}
 
           {activeView === 'agents' && (
             <AgentsView providers={providers} onGoProviders={() => setActiveView('providers')} />

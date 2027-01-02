@@ -1,5 +1,17 @@
 import type { ViewId } from '@/types'
 
+/** 侧栏导航顺序，同时用于 Ctrl/Cmd + 数字快捷键。 */
+export const VIEW_SHORTCUT_ORDER: ViewId[] = [
+  'providers',
+  'agents',
+  'gateway',
+  'sessions',
+  'usage',
+  'fingerprint',
+  'security',
+  'settings',
+]
+
 export interface ViewMeta {
   label: string
   title: string
