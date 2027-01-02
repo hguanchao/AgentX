@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use agentx_auth::SubscriptionKind;
 use agentx_config::{
-    is_valid_provider_id, normalize_api_keys, AuthMode, ModelSettings, ProviderConfig,
-    PublicProvider,
+    is_valid_provider_id, normalize_api_keys, AppConfig, AuthMode, CapabilityTarget,
+    ModelSettings, ProviderConfig, PublicProvider, SearchProviderChoice,
 };
 use agentx_core::{ClientIdentity, Protocol};
 use axum::extract::{Path, Query, State};
@@ -214,6 +214,37 @@ pub struct ProviderKeyUpdate {
     pub key: String,
 }
 
+fn rename_model_target(target: &mut CapabilityTarget, old_id: &str, new_id: &str) {
+    if let CapabilityTarget::Model(value) = target {
+        let prefix = format!("{old_id}/");
+        if let Some(rest) = value.trim().strip_prefix(&prefix) {
+            *value = format!("{new_id}/{rest}");
+        }
+    }
+}
+
+fn rename_provider_references(cfg: &mut AppConfig, old_id: &str, new_id: &str) {
+    for target in [
+        &mut cfg.capabilities.vision,
+        &mut cfg.capabilities.image,
+        &mut cfg.capabilities.video,
+        &mut cfg.capabilities.speech_to_text,
+        &mut cfg.capabilities.text_to_speech,
+    ] {
+        rename_model_target(target, old_id, new_id);
+    }
+    if let SearchProviderChoice::Provider(id) = &mut cfg.capabilities.search.provider {
+        if id.trim() == old_id {
+            *id = new_id.to_string();
+        }
+    }
+    for id in &mut cfg.security.skipped_providers {
+        if id.trim() == old_id {
+            *id = new_id.to_string();
+        }
+    }
+}
+
 pub(super) async fn update_provider(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -225,6 +256,8 @@ pub(super) async fn update_provider(
         .iter()
         .position(|p| p.id == id)
         .ok_or_else(|| ApiError::not_found("未找到供应商"))?;
+    let old_provider_id = cfg.providers[index].id.clone();
+    let mut renamed_from: Option<String> = None;
     if let Some(raw) = input.id.as_deref() {
         let next = raw.trim();
         if !is_valid_provider_id(next) {
@@ -232,7 +265,7 @@ pub(super) async fn update_provider(
                 "供应商 ID 仅支持小写字母、数字、点、下划线和连字符",
             ));
         }
-        if next != cfg.providers[index].id {
+        if next != old_provider_id {
             if cfg
                 .providers
                 .iter()
@@ -241,6 +274,7 @@ pub(super) async fn update_provider(
             {
                 return Err(ApiError::conflict(format!("供应商 ID「{next}」已存在")));
             }
+            renamed_from = Some(old_provider_id.clone());
             cfg.providers[index].id = next.to_string();
         }
     }
@@ -350,7 +384,13 @@ pub(super) async fn update_provider(
     }
 
     let public = provider.to_public();
+    if let Some(old_id) = renamed_from.as_deref() {
+        rename_provider_references(&mut cfg, old_id, &public.id);
+    }
     state.persist_config(cfg).await?;
+    if let Some(old_id) = renamed_from.as_deref() {
+        super::agents::resync_agents_after_provider_rename(&state, old_id, &public.id).await;
+    }
     super::agents::resync_connected_agents(&state).await;
     if public.id != id {
         state.inner.favicons.remove(&id).await;
@@ -613,4 +653,25 @@ fn derive_provider_id(name: &str, existing: &[ProviderConfig]) -> String {
         }
     }
     format!("provider-{}", uuid::Uuid::new_v4().simple())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rename_provider_references_updates_capability_targets_and_security_policy() {
+        let mut cfg = AppConfig::default();
+        cfg.capabilities.image = CapabilityTarget::Model("old/m1".into());
+        cfg.capabilities.vision = CapabilityTarget::Model("other/m2".into());
+        cfg.capabilities.search.provider = SearchProviderChoice::Provider("old".into());
+        cfg.security.skipped_providers = vec!["old".into(), "keep".into()];
+
+        rename_provider_references(&mut cfg, "old", "new");
+
+        assert_eq!(cfg.capabilities.image, CapabilityTarget::Model("new/m1".into()));
+        assert_eq!(cfg.capabilities.vision, CapabilityTarget::Model("other/m2".into()));
+        assert_eq!(cfg.capabilities.search.provider, SearchProviderChoice::Provider("new".into()));
+        assert_eq!(cfg.security.skipped_providers, vec!["new".to_string(), "keep".to_string()]);
+    }
 }

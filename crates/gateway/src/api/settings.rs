@@ -130,13 +130,15 @@ pub(super) async fn update_preferences(
         next.preferences.proxy_mode = proxy_mode;
     }
     let proxy_url = next.preferences.proxy_url.trim();
-    if next.preferences.proxy_mode == ProxyMode::Manual && proxy_url.is_empty() {
-        return Err(ApiError::bad_request("代理地址不能为空"));
-    }
-    if !proxy_url.is_empty() && !valid_proxy_url(proxy_url) {
-        return Err(ApiError::bad_request(
-            "仅支持 http、https、socks5、socks5h 地址",
-        ));
+    if next.preferences.proxy_mode == ProxyMode::Manual {
+        if proxy_url.is_empty() {
+            return Err(ApiError::bad_request("代理地址不能为空"));
+        }
+        if !valid_proxy_url(proxy_url) {
+            return Err(ApiError::bad_request(
+                "仅支持 http、https、socks5、socks5h 地址",
+            ));
+        }
     }
 
     if next != current {
@@ -202,6 +204,9 @@ pub(super) async fn update_settings(
 
     if next != current {
         state.persist_config(next.clone()).await?;
+        if next.gateway.api_key != current.gateway.api_key {
+            super::agents::resync_agents_after_key_rotation(&state, &current).await;
+        }
     }
     Ok(settings_json(&state, &next).await)
 }

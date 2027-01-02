@@ -364,10 +364,10 @@ export function SettingsView({
     setProxyModeDraft(value)
     if (value === 'manual') {
       const proxyUrl = proxyUrlDraft.trim()
-      if (proxyUrl && !validateProxyUrl(proxyUrl) && prefs.proxyMode !== 'manual') {
+      if (proxyUrl && validateProxyUrl(proxyUrl)) {
         void updatePrefs(
           'proxyMode',
-          { proxyMode: 'manual' },
+          { proxyMode: 'manual', proxyUrl },
           '手动代理已保存，重启后生效',
           '出站代理保存',
         ).then((saved) => {

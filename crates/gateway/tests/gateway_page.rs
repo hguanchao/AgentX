@@ -761,3 +761,143 @@ async fn inference_routes_require_api_key_and_saving_rotates_it() {
     .await;
     assert_eq!(status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn rotating_gateway_key_rewrites_connected_agents() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let settings_path = home.join(".claude").join("settings.json");
+    tokio::fs::create_dir_all(settings_path.parent().unwrap())
+        .await
+        .unwrap();
+    tokio::fs::write(&settings_path, "{}\n").await.unwrap();
+    let config_path = dir.path().join("config.json");
+    let mut cfg = AppConfig::default();
+    cfg.gateway.api_key = Some("sk-initial-0123456789abcdef".to_string());
+    tokio::fs::write(&config_path, serde_json::to_vec_pretty(&cfg).unwrap())
+        .await
+        .unwrap();
+    let state = AppState::load_with_agent_home(config_path, dir.path().join("usage.jsonl"), home)
+        .await
+        .unwrap();
+
+    let (status, connected) = send(
+        &state,
+        json_request(
+            "POST",
+            "/api/agents/claude-code/connect",
+            serde_json::json!({ "model": "deepseek-chat" }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(connected["connected"], true);
+
+    let rotated = "sk-rotated-0123456789abcdef";
+    let (status, _) = send(
+        &state,
+        json_request("PUT", "/api/settings", serde_json::json!({ "apiKey": rotated })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let document: Value =
+        serde_json::from_str(&tokio::fs::read_to_string(&settings_path).await.unwrap()).unwrap();
+    assert_eq!(
+        document["env"]["ANTHROPIC_AUTH_TOKEN"],
+        format!("{rotated}-agentx-claude-code")
+    );
+    assert_eq!(document["env"]["ANTHROPIC_API_KEY"], format!("{rotated}-agentx-claude-code"));
+    assert_eq!(document["model"], "deepseek-chat");
+
+    let (status, agents) = send(
+        &state,
+        Request::get("/api/agents").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let claude = agents
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "claude-code")
+        .unwrap();
+    assert_eq!(claude["connected"], true);
+    assert_eq!(claude["model"], "deepseek-chat");
+}
+
+#[tokio::test]
+async fn renaming_provider_updates_connected_agent_model_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let settings_path = home.join(".claude").join("settings.json");
+    tokio::fs::create_dir_all(settings_path.parent().unwrap())
+        .await
+        .unwrap();
+    tokio::fs::write(&settings_path, "{}\n").await.unwrap();
+    let config_path = dir.path().join("config.json");
+    let mut cfg = AppConfig::default();
+    cfg.gateway.api_key = Some("sk-initial-0123456789abcdef".to_string());
+    tokio::fs::write(&config_path, serde_json::to_vec_pretty(&cfg).unwrap())
+        .await
+        .unwrap();
+    let state = AppState::load_with_agent_home(config_path, dir.path().join("usage.jsonl"), home)
+        .await
+        .unwrap();
+
+    let (status, created) = send(
+        &state,
+        json_request(
+            "POST",
+            "/api/providers",
+            serde_json::json!({
+                "id": "old",
+                "name": "Old",
+                "baseUrl": "https://example.com/v1",
+                "apiKey": "sk-upstream-123456",
+                "models": ["m1"]
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["id"], "old");
+
+    let (status, connected) = send(
+        &state,
+        json_request(
+            "POST",
+            "/api/agents/claude-code/connect",
+            serde_json::json!({ "model": "old/m1" }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(connected["model"], "old/m1");
+
+    let (status, updated) = send(
+        &state,
+        json_request("PUT", "/api/providers/old", serde_json::json!({ "id": "new" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["id"], "new");
+
+    let document: Value =
+        serde_json::from_str(&tokio::fs::read_to_string(&settings_path).await.unwrap()).unwrap();
+    assert_eq!(document["model"], "new/m1");
+    let (status, agents) = send(
+        &state,
+        Request::get("/api/agents").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let claude = agents
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "claude-code")
+        .unwrap();
+    assert_eq!(claude["connected"], true);
+    assert_eq!(claude["model"], "new/m1");
+}

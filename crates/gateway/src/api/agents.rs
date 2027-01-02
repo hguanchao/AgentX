@@ -83,6 +83,64 @@ pub(crate) async fn resync_connected_agents(state: &AppState) {
     }
 }
 
+/// Rewrites previously connected agents when the shared gateway key rotates.
+/// Agent configs still carry the old derived key at this point, so they are
+/// detected with the previous config instead of the current one.
+pub(crate) async fn resync_agents_after_key_rotation(
+    state: &AppState,
+    previous: &AppConfig,
+) {
+    let previous_ctx = agent_context(state, previous).await;
+    let connected: Vec<(String, String)> = agentx_agents::list_agents(&previous_ctx)
+        .into_iter()
+        .filter(|agent| agent.connected)
+        .filter_map(|agent| agent.model.map(|model| (agent.id, model)))
+        .collect();
+    if connected.is_empty() {
+        return;
+    }
+    let cfg = state.config_snapshot().await;
+    let models = enabled_agent_models_with_plugins(state, &cfg).await;
+    let ctx = agent_context(state, &cfg).await;
+    for (id, model) in connected {
+        if let Err(err) =
+            agentx_agents::connect_agent_with_catalog(&ctx, &id, &model, &models)
+        {
+            tracing::warn!(agent = %id, error = %err, "failed to resync agent after gateway key rotation");
+        }
+    }
+}
+
+/// Updates qualified model ids selected by connected agents after a custom
+/// provider is renamed (`old-id/model` becomes `new-id/model`).
+pub(crate) async fn resync_agents_after_provider_rename(
+    state: &AppState,
+    old_id: &str,
+    new_id: &str,
+) {
+    let cfg = state.config_snapshot().await;
+    let models = enabled_agent_models_with_plugins(state, &cfg).await;
+    let ctx = agent_context(state, &cfg).await;
+    let old_prefix = format!("{old_id}/");
+    for agent in agentx_agents::list_agents(&ctx) {
+        if !agent.connected {
+            continue;
+        }
+        let Some(model) = agent.model.as_deref() else {
+            continue;
+        };
+        let Some(rest) = model.strip_prefix(&old_prefix) else {
+            continue;
+        };
+        let next_model = format!("{new_id}/{rest}");
+        if let Err(err) =
+            agentx_agents::connect_agent_with_catalog(&ctx, &agent.id, &next_model, &models)
+        {
+            tracing::warn!(agent = %agent.id, error = %err, "failed to update agent model after provider rename");
+        }
+    }
+}
+
 pub(super) async fn connect_agent(
     State(state): State<AppState>,
     Path(id): Path<String>,
