@@ -208,6 +208,9 @@ pub(super) fn detect_agent(headers: &HeaderMap) -> Option<String> {
         .map(str::trim)
         .filter(|value| !value.is_empty())
     {
+        if let Some(decoded) = decode_agent_label(agent) {
+            return Some(decoded);
+        }
         return Some(agent.to_string());
     }
     let ua = headers
@@ -231,6 +234,20 @@ pub(super) fn detect_agent(headers: &HeaderMap) -> Option<String> {
         .iter()
         .find(|(needle, _)| ua.contains(needle))
         .map(|(_, name)| (*name).to_string())
+}
+
+/// 还原认证中间件为非 ASCII 密钥名称写入的 `axkey:<hex>` 归因头。
+fn decode_agent_label(raw: &str) -> Option<String> {
+    let hex = raw.strip_prefix("axkey:")?;
+    if hex.is_empty() || hex.len() % 2 != 0 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(hex.len() / 2);
+    for index in (0..hex.len()).step_by(2) {
+        let pair = hex.get(index..index + 2)?;
+        bytes.push(u8::from_str_radix(pair, 16).ok()?);
+    }
+    String::from_utf8(bytes).ok()
 }
 
 pub(super) fn subscription_account_label(account: &agentx_config::AccountConfig) -> String {

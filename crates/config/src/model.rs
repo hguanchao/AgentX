@@ -463,6 +463,107 @@ pub fn is_valid_provider_id(id: &str) -> bool {
         })
 }
 
+/// 附加的网关访问密钥：带名称、模型范围与有效期，用于把网关分配给外部工具或其他调用方。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GatewayKeyConfig {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// 模型范围：精确模型 ID、前缀通配 `provider/*` 或 `*`；空数组表示不限制。
+    #[serde(default)]
+    pub allowed_models: Vec<String>,
+    /// 过期时间（Unix 毫秒）；为空表示长期有效。
+    #[serde(default)]
+    pub expires_at_ms: Option<i64>,
+    #[serde(default)]
+    pub created_at_ms: i64,
+}
+
+const GATEWAY_KEY_MAX_MODELS: usize = 64;
+
+impl GatewayKeyConfig {
+    /// 返回清理空白后的副本。
+    pub fn normalized(mut self) -> Self {
+        self.id = self.id.trim().to_string();
+        self.name = self.name.trim().to_string();
+        self.key = self.key.trim().to_string();
+        let mut patterns: Vec<String> = Vec::new();
+        for raw in self.allowed_models {
+            let pattern = raw.trim().to_string();
+            if !pattern.is_empty() && !patterns.contains(&pattern) {
+                patterns.push(pattern);
+            }
+        }
+        self.allowed_models = patterns;
+        self
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if !is_valid_id(self.id.trim()) {
+            return Err(format!("网关密钥 ID「{}」不合法", self.id));
+        }
+        let name = self.name.trim();
+        if name.is_empty() {
+            return Err("网关密钥名称不能为空".to_string());
+        }
+        if name.chars().count() > 48 {
+            return Err("网关密钥名称不能超过 48 个字符".to_string());
+        }
+        let key = self.key.trim();
+        if key.is_empty() {
+            return Err(format!("网关密钥「{name}」的密钥值为空"));
+        }
+        if key.len() > 256 || key.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err(format!("网关密钥「{name}」的密钥格式无效"));
+        }
+        if self.allowed_models.len() > GATEWAY_KEY_MAX_MODELS {
+            return Err(format!(
+                "网关密钥「{name}」最多允许 {GATEWAY_KEY_MAX_MODELS} 个模型范围"
+            ));
+        }
+        for raw in &self.allowed_models {
+            let pattern = raw.trim();
+            if pattern.is_empty()
+                || pattern.len() > 128
+                || pattern.chars().any(|c| c.is_whitespace() || c.is_control())
+            {
+                return Err(format!("网关密钥「{name}」的模型范围「{raw}」无效"));
+            }
+        }
+        if self.expires_at_ms.is_some_and(|value| value <= 0) {
+            return Err(format!("网关密钥「{name}」的过期时间无效"));
+        }
+        Ok(())
+    }
+
+    /// 截止时间已到（`expiresAtMs` 为空表示长期有效）。
+    pub fn is_expired(&self, now_ms: i64) -> bool {
+        self.expires_at_ms.is_some_and(|value| value <= now_ms)
+    }
+
+    /// 判断请求的模型是否在密钥的模型范围内。
+    pub fn allows_model(&self, model: &str) -> bool {
+        if self.allowed_models.is_empty() {
+            return true;
+        }
+        let model = model.trim();
+        self.allowed_models.iter().any(|pattern| {
+            let pattern = pattern.trim();
+            if pattern == "*" {
+                return true;
+            }
+            match pattern.strip_suffix('*') {
+                Some(prefix) => model.starts_with(prefix),
+                None => model == pattern,
+            }
+        })
+    }
+}
+
 /// Gateway listener settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -477,6 +578,9 @@ pub struct GatewayConfig {
     /// Generated on first load; `None` disables client auth for legacy/manual configs.
     #[serde(default)]
     pub api_key: Option<String>,
+    /// 附加的命名网关密钥，可按模型范围与有效期授权给外部调用方。
+    #[serde(default)]
+    pub keys: Vec<GatewayKeyConfig>,
 }
 
 fn default_bind() -> String {
@@ -498,6 +602,7 @@ impl Default for GatewayConfig {
             port: default_port(),
             request_timeout_secs: default_timeout(),
             api_key: None,
+            keys: Vec::new(),
         }
     }
 }
@@ -771,5 +876,50 @@ mod tests {
         assert!(!is_valid_provider_id("DeepSeek"));
         assert!(!is_valid_provider_id(".hidden"));
         assert!(!is_valid_provider_id("with space"));
+    }
+
+    #[test]
+    fn gateway_key_validation_and_model_patterns() {
+        let mut key = GatewayKeyConfig {
+            id: "gk-1".into(),
+            name: " 外部工具 ".into(),
+            key: "sk-abc123".into(),
+            enabled: true,
+            allowed_models: vec![" a/* ".into(), "a/m1".into(), "a/*".into()],
+            expires_at_ms: None,
+            created_at_ms: 0,
+        }
+        .normalized();
+        assert_eq!(key.name, "外部工具");
+        assert_eq!(key.allowed_models, vec!["a/*", "a/m1"]);
+        assert!(key.validate().is_ok());
+        assert!(key.allows_model("a/m2"));
+        assert!(!key.allows_model("b/m2"));
+
+        key.allowed_models = vec!["b/m1".into()];
+        assert!(!key.allows_model("a/m1"));
+        assert!(key.allows_model("b/m1"));
+
+        key.allowed_models = vec!["*".into()];
+        assert!(key.allows_model("anything"));
+
+        key.allowed_models = vec![];
+        assert!(key.allows_model("anything"));
+        assert!(!key.is_expired(10));
+        key.expires_at_ms = Some(10);
+        assert!(key.is_expired(10));
+        key.expires_at_ms = None;
+
+        key.allowed_models = vec!["bad model".into()];
+        assert!(key.validate().unwrap_err().contains("模型范围"));
+        key.allowed_models = vec![];
+        key.name = " ".into();
+        assert!(key.validate().unwrap_err().contains("名称"));
+        key.name = "外部工具".into();
+        key.id = "Bad ID".into();
+        assert!(key.validate().is_err());
+        key.id = "gk-1".into();
+        key.expires_at_ms = Some(0);
+        assert!(key.validate().unwrap_err().contains("过期时间"));
     }
 }

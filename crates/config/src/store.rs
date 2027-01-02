@@ -249,6 +249,42 @@ impl AppConfig {
                 )));
             }
         }
+        let mut key_ids = HashSet::with_capacity(self.gateway.keys.len());
+        let mut key_names = HashSet::with_capacity(self.gateway.keys.len());
+        let mut key_secrets = HashSet::with_capacity(self.gateway.keys.len());
+        let base_key = self
+            .gateway
+            .api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+        for key in &self.gateway.keys {
+            key.validate().map_err(ConfigError::Invalid)?;
+            if !key_ids.insert(key.id.as_str()) {
+                return Err(ConfigError::Invalid(format!(
+                    "网关密钥 ID「{}」重复",
+                    key.id
+                )));
+            }
+            if !key_names.insert(key.name.trim()) {
+                return Err(ConfigError::Invalid(format!(
+                    "网关密钥名称「{}」重复",
+                    key.name.trim()
+                )));
+            }
+            if !key_secrets.insert(key.key.trim()) {
+                return Err(ConfigError::Invalid(format!(
+                    "网关密钥「{}」的密钥值重复",
+                    key.name.trim()
+                )));
+            }
+            if base_key == Some(key.key.trim()) {
+                return Err(ConfigError::Invalid(format!(
+                    "网关密钥「{}」不能与主 API Key 相同",
+                    key.name.trim()
+                )));
+            }
+        }
         self.capabilities.validate().map_err(ConfigError::Invalid)?;
         Ok(())
     }

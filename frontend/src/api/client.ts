@@ -892,3 +892,59 @@ export function deleteRouteGroup(id: string): Promise<void> {
   })
 }
 
+export interface GatewayKey {
+  id: string
+  name: string
+  enabled: boolean
+  allowedModels: string[]
+  expiresAtMs: number | null
+  createdAtMs: number
+  keyPreview: string
+  expired: boolean
+}
+
+export interface CreateGatewayKeyInput {
+  name: string
+  allowedModels: string[]
+  /** 从创建时刻起算的有效期；省略表示长期有效。 */
+  ttlMs?: number
+}
+
+export interface UpdateGatewayKeyInput {
+  name?: string
+  enabled?: boolean
+  allowedModels?: string[]
+  /** 从当前时刻起算的新有效期。 */
+  ttlMs?: number
+  /** 清除有效期，改为长期有效。 */
+  clearExpiry?: boolean
+}
+
+export function fetchGatewayKeys(): Promise<GatewayKey[]> {
+  return apiFetch<GatewayKey[]>('/api/gateway-keys')
+}
+
+export function createGatewayKey(input: CreateGatewayKeyInput): Promise<GatewayKey> {
+  return apiFetch<GatewayKey>('/api/gateway-keys', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function updateGatewayKey(id: string, input: UpdateGatewayKeyInput): Promise<GatewayKey> {
+  return apiFetch<GatewayKey>(`/api/gateway-keys/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteGatewayKey(id: string): Promise<void> {
+  return apiFetch<void>(`/api/gateway-keys/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function fetchGatewayKeySecret(id: string): Promise<{ key: string }> {
+  return apiFetch<{ key: string }>(`/api/gateway-keys/${encodeURIComponent(id)}/key`)
+}
+

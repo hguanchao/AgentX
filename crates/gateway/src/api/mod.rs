@@ -3,6 +3,7 @@
 pub(crate) mod agents;
 mod backup;
 mod capabilities;
+mod gateway_keys;
 mod providers;
 mod route_groups;
 mod security_api;
@@ -76,6 +77,19 @@ pub fn router(state: AppState) -> Router {
             "/api/route-groups/{id}",
             axum::routing::put(route_groups::update_route_group)
                 .delete(route_groups::delete_route_group),
+        )
+        .route(
+            "/api/gateway-keys",
+            get(gateway_keys::list_gateway_keys).post(gateway_keys::create_gateway_key),
+        )
+        .route(
+            "/api/gateway-keys/{id}",
+            axum::routing::put(gateway_keys::update_gateway_key)
+                .delete(gateway_keys::delete_gateway_key),
+        )
+        .route(
+            "/api/gateway-keys/{id}/key",
+            get(gateway_keys::get_gateway_key_secret),
         )
         .route("/api/agents", get(agents::list_agents))
         .route("/api/agents/{id}/connect", post(agents::connect_agent))
@@ -194,6 +208,8 @@ pub fn router(state: AppState) -> Router {
 /// Internal header populated by the auth middleware so usage records can
 /// attribute requests made with a per-agent derived gateway key.
 const CALLER_AGENT_HEADER: &str = "x-agentx-agent";
+/// Internal header holding the matched named gateway key ID for model-scope checks.
+const CALLER_KEY_HEADER: &str = "x-agentx-key-id";
 
 /// Requires the configured gateway API key on inference endpoints.
 async fn require_gateway_key(
@@ -204,6 +220,13 @@ async fn require_gateway_key(
     if request.method() == Method::OPTIONS {
         return next.run(request).await;
     }
+    // Never trust a client-supplied attribution or key-scope header.
+    request
+        .headers_mut()
+        .remove(HeaderName::from_static(CALLER_AGENT_HEADER));
+    request
+        .headers_mut()
+        .remove(HeaderName::from_static(CALLER_KEY_HEADER));
 
     let cfg = state.config_snapshot().await;
     let expected = cfg
@@ -216,38 +239,136 @@ async fn require_gateway_key(
         return next.run(request).await;
     };
 
-    let presented = gateway_key_from_request(request.headers(), request.uri().query());
-    let base_matches = presented
-        .as_deref()
-        .is_some_and(|token| keys_equal(token, expected));
-    let caller_agent = if base_matches {
-        None
-    } else {
-        presented
-            .as_deref()
-            .and_then(|token| agentx_agents::agent_for_api_key(expected, token))
-    };
-    if base_matches || caller_agent.is_some() {
-        // Never trust a client-supplied value; only the middleware may set it.
-        request
-            .headers_mut()
-            .remove(HeaderName::from_static(CALLER_AGENT_HEADER));
-        if let Some(agent) = caller_agent {
-            if let Ok(value) = HeaderValue::from_str(agent.name()) {
-                request
-                    .headers_mut()
-                    .insert(HeaderName::from_static(CALLER_AGENT_HEADER), value);
-            }
+    let presented = gateway_key_from_request(request.headers(), request.uri().query()).unwrap_or_default();
+    let base_matches = keys_equal(&presented, expected);
+    let mut caller_agent: Option<String> = None;
+    let mut named_key: Option<agentx_config::GatewayKeyConfig> = None;
+    if base_matches {
+        // 主 API Key 保持原有不受限行为。
+    } else if let Some(agent) = agentx_agents::agent_for_api_key(expected, &presented) {
+        // 内置 Agent 接入使用的派生密钥，仍按 Agent 归因且不限制模型。
+        caller_agent = Some(agent.name().to_string());
+    } else if let Some(key) = cfg
+        .gateway
+        .keys
+        .iter()
+        .find(|key| keys_equal(key.key.trim(), &presented))
+    {
+        let inbound = protocol_for_path(request.uri().path());
+        if !key.enabled {
+            return crate::upstream::proxy_error_response(
+                inbound,
+                StatusCode::UNAUTHORIZED,
+                "网关 API Key 已停用",
+            );
         }
-        return next.run(request).await;
+        if key.is_expired(crate::now_ms()) {
+            return crate::upstream::proxy_error_response(
+                inbound,
+                StatusCode::UNAUTHORIZED,
+                "网关 API Key 已过期",
+            );
+        }
+        caller_agent = Some(key.name.clone());
+        named_key = Some(key.clone());
+    } else {
+        let inbound = protocol_for_path(request.uri().path());
+        return crate::upstream::proxy_error_response(
+            inbound,
+            StatusCode::UNAUTHORIZED,
+            "invalid or missing gateway API key",
+        );
     }
 
-    let inbound = protocol_for_path(request.uri().path());
-    crate::upstream::proxy_error_response(
-        inbound,
-        StatusCode::UNAUTHORIZED,
-        "invalid or missing gateway API key",
-    )
+    if let Some(agent) = caller_agent.as_deref() {
+        if let Some(value) = encode_agent_header(agent) {
+            request
+                .headers_mut()
+                .insert(HeaderName::from_static(CALLER_AGENT_HEADER), value);
+        }
+    }
+    if let Some(key) = named_key {
+        if let Ok(value) = HeaderValue::from_str(&key.id) {
+            request
+                .headers_mut()
+                .insert(HeaderName::from_static(CALLER_KEY_HEADER), value);
+        }
+        if !key.allowed_models.is_empty() {
+            if let Err(denied) = enforce_named_key_scope(&mut request, &key).await {
+                let inbound = protocol_for_path(request.uri().path());
+                return crate::upstream::proxy_error_response(
+                    inbound,
+                    StatusCode::FORBIDDEN,
+                    &format!("该密钥无权使用模型「{denied}」"),
+                );
+            }
+        }
+    }
+    next.run(request).await
+}
+
+/// HTTP 头只接受可见 ASCII；非 ASCII 的密钥名称用 `axkey:<hex>` 编码，
+/// 由 `proxy::record::detect_agent` 还原为可读名称写入用量记录。
+fn encode_agent_header(name: &str) -> Option<HeaderValue> {
+    if name.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) {
+        return HeaderValue::from_str(name).ok();
+    }
+    let mut encoded = String::from("axkey:");
+    for byte in name.as_bytes() {
+        use std::fmt::Write as _;
+        let _ = write!(&mut encoded, "{byte:02x}");
+    }
+    HeaderValue::from_str(&encoded).ok()
+}
+
+/// 校验命名密钥的模型范围；返回被拒绝的模型名。
+async fn enforce_named_key_scope(
+    request: &mut Request,
+    key: &agentx_config::GatewayKeyConfig,
+) -> Result<(), String> {
+    if request.method() == Method::GET || request.method() == Method::HEAD {
+        return Ok(());
+    }
+    let path = request.uri().path().to_string();
+    if path.starts_with("/mcp/") || path == "/v1/search" || path.starts_with("/firecrawl/") {
+        return Ok(());
+    }
+    if let Some(rest) = path.strip_prefix("/v1beta/models/") {
+        let model = rest.split(':').next().unwrap_or_default().trim();
+        if !model.is_empty() && !key.allows_model(model) {
+            return Err(model.to_string());
+        }
+        return Ok(());
+    }
+    let is_multipart = request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.to_ascii_lowercase().starts_with("multipart/"));
+    if is_multipart {
+        return Ok(());
+    }
+    // 读取请求体以检查 `model` 字段，再用同一份字节重建请求供后续处理器消费。
+    let taken = std::mem::replace(request, Request::new(axum::body::Body::empty()));
+    let (parts, body) = taken.into_parts();
+    let bytes = axum::body::to_bytes(body, MAX_BODY_BYTES)
+        .await
+        .unwrap_or_default();
+    let model = serde_json::from_slice::<Value>(&bytes)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("model")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+                .map(str::to_string)
+        });
+    *request = Request::from_parts(parts, axum::body::Body::from(bytes));
+    match model {
+        Some(model) if !key.allows_model(&model) => Err(model),
+        _ => Ok(()),
+    }
 }
 
 fn gateway_key_from_request(headers: &HeaderMap, query: Option<&str>) -> Option<String> {
@@ -337,9 +458,25 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
-async fn list_models(State(state): State<AppState>) -> Json<Value> {
+async fn list_models(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
     let cfg = state.config_snapshot().await;
-    let names = enabled_models_with_plugins(&state, &cfg).await;
+    let mut names = enabled_models_with_plugins(&state, &cfg).await;
+    // 命名密钥只能看到自己模型范围内的模型。
+    if let Some(key_id) = headers
+        .get(CALLER_KEY_HEADER)
+        .and_then(|value| value.to_str().ok())
+    {
+        if let Some(key) = cfg
+            .gateway
+            .keys
+            .iter()
+            .find(|key| key.id == key_id && key.enabled)
+        {
+            if !key.allowed_models.is_empty() {
+                names.retain(|name| key.allows_model(name));
+            }
+        }
+    }
     let data: Vec<Value> = names
         .into_iter()
         .map(|id| json!({ "id": id, "object": "model", "created": 0, "owned_by": "agentx" }))

@@ -403,7 +403,7 @@ export default function App() {
           )}
 
           {activeView === 'gateway' && (
-            <GatewayView settings={settingsData} onChanged={refreshAll} />
+            <GatewayView settings={settingsData} providers={providers} onChanged={refreshAll} />
           )}
 
           {activeView === 'sessions' && (
