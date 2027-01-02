@@ -31,7 +31,8 @@
   background: var(--ax-bg-color-overlay);
   box-shadow: var(--ax-box-shadow-dark);
   outline: none;
-  animation: dialog-content-in var(--ax-transition-duration) var(--ax-transition-function-ease-out) both;
+  /* 进场结束后不保留 transform，避免弹窗内 position: fixed 的浮层（右键菜单等）以弹窗为包含块。 */
+  animation: dialog-content-in var(--ax-transition-duration) var(--ax-transition-function-ease-out) backwards;
 }
 
 .content[data-size='xs'] {
