@@ -367,18 +367,20 @@
 }
 
 .modelChipRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 7px;
 }
 
 .modelChip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   height: 28px;
   padding: 0 10px 0 8px;
+  overflow: hidden;
   border: 1px solid var(--ax-border-color);
   border-radius: var(--ax-border-radius-round);
   background: var(--ax-bg-color);
@@ -390,6 +392,8 @@
 }
 
 .modelChip > span:nth-child(2) {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
