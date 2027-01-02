@@ -3,10 +3,12 @@
 pub(crate) mod agents;
 mod backup;
 mod capabilities;
+mod doctor;
 mod fingerprint;
 mod gateway_keys;
 mod providers;
 mod route_groups;
+mod route_traces;
 mod security_api;
 mod sessions;
 mod settings;
@@ -107,6 +109,8 @@ pub fn router(state: AppState) -> Router {
             "/api/fingerprint/history/{id}",
             axum::routing::delete(fingerprint::delete_history),
         )
+        .route("/api/route-traces", get(route_traces::list_route_traces))
+        .route("/api/doctor", get(doctor::doctor))
         .route("/api/agents", get(agents::list_agents))
         .route("/api/agents/{id}/connect", post(agents::connect_agent))
         .route("/api/agents/{id}/model", post(agents::set_agent_model))

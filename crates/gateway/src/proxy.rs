@@ -18,6 +18,7 @@ use serde_json::{json, Map, Value};
 
 use crate::affinity::{self, AffinityTarget};
 use crate::client_identity::{apply_client_identity, request_user_agent};
+use crate::route_trace::{RouteAttempt, RouteTrace};
 use crate::subscription;
 use crate::upstream::{
     json_response, proxy_error_response, read_non_stream_body, rewrite_same_protocol_response,
@@ -149,6 +150,80 @@ pub async fn anthropic_count_tokens(raw: Bytes) -> Response {
     json_response(StatusCode::OK, &json!({ "input_tokens": estimate }))
 }
 
+/// 收集一次逻辑请求的路由尝试并写入内存中的最近路由记录。
+struct RouteTraceRecorder<'a> {
+    state: &'a AppState,
+    requested_model: &'a str,
+    agent: Option<&'a str>,
+    inbound: Protocol,
+    stream: bool,
+    started: Instant,
+    timestamp_ms: i64,
+    attempts: Vec<RouteAttempt>,
+}
+
+impl<'a> RouteTraceRecorder<'a> {
+    fn new(
+        state: &'a AppState,
+        requested_model: &'a str,
+        agent: Option<&'a str>,
+        inbound: Protocol,
+        stream: bool,
+    ) -> Self {
+        Self {
+            state,
+            requested_model,
+            agent,
+            inbound,
+            stream,
+            started: Instant::now(),
+            timestamp_ms: crate::now_ms(),
+            attempts: Vec::new(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_attempt(
+        &mut self,
+        provider_id: &str,
+        provider_name: &str,
+        model: &str,
+        protocol: Protocol,
+        ok: bool,
+        status: Option<u16>,
+        error: Option<String>,
+        latency_ms: u64,
+    ) {
+        self.attempts.push(RouteAttempt {
+            provider_id: provider_id.to_string(),
+            provider_name: provider_name.to_string(),
+            model: model.to_string(),
+            protocol: protocol.as_str().to_string(),
+            ok,
+            status,
+            error,
+            latency_ms,
+        });
+    }
+
+    fn finish(mut self, ok: bool, status: Option<u16>, error: Option<String>) {
+        let trace = RouteTrace {
+            id: format!("rt-{}", uuid::Uuid::new_v4().simple()),
+            timestamp_ms: self.timestamp_ms,
+            requested_model: self.requested_model.to_string(),
+            agent: self.agent.map(str::to_string),
+            inbound_protocol: self.inbound.as_str().to_string(),
+            stream: self.stream,
+            attempts: std::mem::take(&mut self.attempts),
+            ok,
+            status,
+            error,
+            total_ms: self.started.elapsed().as_millis() as u64,
+        };
+        self.state.record_route_trace(trace);
+    }
+}
+
 async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
     let ProxyCall {
         inbound,
@@ -232,6 +307,13 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         .map(|provider| provider.to_endpoint())
         .collect();
     let request_timeout = Duration::from_secs(cfg.gateway.request_timeout_secs.max(5));
+    let mut trace = RouteTraceRecorder::new(
+        &state,
+        &req.model,
+        agent.as_deref(),
+        inbound,
+        req.stream,
+    );
 
     let targets = if let Some(group) = cfg
         .route_groups
@@ -240,14 +322,12 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
     {
         let mut targets = select_group_candidates(&endpoints, &group.candidates);
         if targets.is_empty() {
-            return proxy_error_response(
-                inbound,
-                StatusCode::SERVICE_UNAVAILABLE,
-                &format!(
-                    "路由组「{}」没有可用候选，请检查候选供应商是否已启用",
-                    group.name.trim()
-                ),
+            let message = format!(
+                "路由组「{}」没有可用候选，请检查候选供应商是否已启用",
+                group.name.trim()
             );
+            trace.finish(false, Some(503), Some(message.clone()));
+            return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, &message);
         }
         if group.strategy == RouteGroupStrategy::RoundRobin && targets.len() > 1 {
             let start = state.next_group_start(&group.id, targets.len());
@@ -258,11 +338,9 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         match select_provider_candidates(&endpoints, &req.model) {
             Ok(targets) => targets,
             Err(_) => {
-                return proxy_error_response(
-                    inbound,
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "no enabled provider is configured in AgentX",
-                );
+                let message = "no enabled provider is configured in AgentX";
+                trace.finish(false, Some(503), Some(message.to_string()));
+                return proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, message);
             }
         }
     };
@@ -284,6 +362,7 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         let Some(provider_cfg) = cfg.providers.iter().find(|p| p.id == target.provider.id) else {
             continue;
         };
+        let attempt_started = Instant::now();
         match proxy_with_provider(
             state.clone(),
             &cfg,
@@ -301,24 +380,61 @@ async fn handle_proxy(state: AppState, call: ProxyCall) -> Response {
         )
         .await
         {
-            Ok(response) => return response,
+            Ok(response) => {
+                let status = response.status().as_u16();
+                let ok = response.status().is_success();
+                let error = (!ok).then(|| format!("HTTP {status}"));
+                trace.push_attempt(
+                    &target.provider.id,
+                    &provider_cfg.name,
+                    &target.upstream_model,
+                    target.protocol,
+                    ok,
+                    Some(status),
+                    error.clone(),
+                    attempt_started.elapsed().as_millis() as u64,
+                );
+                trace.finish(ok, Some(status), error);
+                return response;
+            }
             Err(failure) => {
+                let status = failure.raw_status();
+                let summary = failure.summary();
+                trace.push_attempt(
+                    &target.provider.id,
+                    &provider_cfg.name,
+                    &target.upstream_model,
+                    target.protocol,
+                    false,
+                    (status != 0).then_some(status),
+                    Some(summary.clone()),
+                    attempt_started.elapsed().as_millis() as u64,
+                );
                 if should_try_next_key(&failure) {
                     last_failure = Some(failure);
                     continue;
                 }
+                trace.finish(false, (status != 0).then_some(status), Some(summary));
                 return failure_to_response(inbound, failure);
             }
         }
     }
 
     match last_failure {
-        Some(failure) => failure_to_response(inbound, failure),
-        None => proxy_error_response(
-            inbound,
-            StatusCode::SERVICE_UNAVAILABLE,
-            "no enabled provider is configured in AgentX",
-        ),
+        Some(failure) => {
+            let status = failure.raw_status();
+            trace.finish(
+                false,
+                (status != 0).then_some(status),
+                Some(failure.summary()),
+            );
+            failure_to_response(inbound, failure)
+        }
+        None => {
+            let message = "no enabled provider is configured in AgentX";
+            trace.finish(false, Some(503), Some(message.to_string()));
+            proxy_error_response(inbound, StatusCode::SERVICE_UNAVAILABLE, message)
+        }
     }
 }
 

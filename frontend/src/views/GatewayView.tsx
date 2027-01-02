@@ -6,6 +6,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { updateSettings, type PublicProvider, type SettingsPayload } from '@/api/client'
+import { DoctorCard } from '@/components/DoctorCard'
 import { CopyButton } from '@/components/CopyButton'
 import { GatewayKeysCard } from '@/components/GatewayKeysCard'
 import { Button, Input, Tabs, useToast } from '@/ui'
@@ -557,6 +558,7 @@ export function GatewayView({ settings, providers, onChanged }: GatewayViewProps
       </section>
 
       <GatewayKeysCard providers={providers} />
+      <DoctorCard />
     </div>
   )
 }

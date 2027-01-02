@@ -13,6 +13,7 @@ import {
 import { CopyButton } from '@/components/CopyButton'
 import { Button, Tabs } from '@/ui'
 import { UsageHeatmapCard } from '@/components/UsageHeatmapCard'
+import { RouteTraceCard } from '@/components/RouteTraceCard'
 import { UsageRequestDetailDialog } from '@/components/UsageRequestDetailDialog'
 import { UsageTrendCard } from '@/components/UsageTrendCard'
 import {
@@ -926,6 +927,7 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
           </section>
         </>
       )}
+      <RouteTraceCard refreshKey={summary.totalRequests} />
       <UsageRequestDetailDialog
         record={detailRecord}
         meta={detailMeta}

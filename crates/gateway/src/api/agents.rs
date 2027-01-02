@@ -16,7 +16,7 @@ pub(super) struct AgentModelRequest {
     model: String,
 }
 
-async fn agent_context(state: &AppState, cfg: &AppConfig) -> AgentContext {
+pub(super) async fn agent_context(state: &AppState, cfg: &AppConfig) -> AgentContext {
     let runtime = state.runtime_snapshot().await;
     let (bind, port) = runtime
         .map(|item| (item.bind, item.port))

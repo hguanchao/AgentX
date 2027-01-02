@@ -17,6 +17,7 @@ mod provider_plugins_api;
 mod proxy;
 mod quota_order;
 mod resting;
+mod route_trace;
 mod security;
 mod subscription;
 mod upstream;
@@ -209,6 +210,8 @@ pub(crate) struct Inner {
     pub capabilities: capabilities::CapabilityRuntime,
     /// 模型指纹检测任务与本地历史。
     pub fingerprints: Arc<fingerprint::FingerprintStore>,
+    /// 最近请求的路由尝试记录（内存环形缓冲）。
+    pub route_traces: Mutex<route_trace::RouteTraceStore>,
 }
 
 impl AppState {
@@ -316,6 +319,7 @@ impl AppState {
                 security,
                 capabilities: capabilities::CapabilityRuntime::default(),
                 fingerprints,
+                route_traces: Mutex::new(route_trace::RouteTraceStore::default()),
             }),
         };
         let scheduler = state.clone();
@@ -402,6 +406,22 @@ impl AppState {
         let start = *cursor % candidate_count;
         *cursor = cursor.wrapping_add(1);
         start
+    }
+
+    pub(crate) fn record_route_trace(&self, trace: route_trace::RouteTrace) {
+        self.inner
+            .route_traces
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(trace);
+    }
+
+    pub(crate) fn route_traces_snapshot(&self) -> Vec<route_trace::RouteTrace> {
+        self.inner
+            .route_traces
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .list()
     }
 
     pub(crate) fn preferred_affinity(&self, key: &str) -> Option<affinity::AffinityTarget> {

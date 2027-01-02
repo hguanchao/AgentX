@@ -1010,3 +1010,48 @@ export function deleteFingerprintHistory(id: string): Promise<void> {
   })
 }
 
+export interface RouteTraceAttempt {
+  providerId: string
+  providerName: string
+  model: string
+  protocol: string
+  ok: boolean
+  status?: number
+  error?: string
+  latencyMs: number
+}
+
+export interface RouteTrace {
+  id: string
+  timestampMs: number
+  requestedModel: string
+  agent?: string
+  inboundProtocol: string
+  stream: boolean
+  attempts: RouteTraceAttempt[]
+  ok: boolean
+  status?: number
+  error?: string
+  totalMs: number
+}
+
+export function fetchRouteTraces(): Promise<RouteTrace[]> {
+  return apiFetch<RouteTrace[]>('/api/route-traces')
+}
+
+export interface DoctorReport {
+  status: 'ok' | 'warn'
+  checkedAtMs: number
+  gateway: { bind: string; port: number; running: boolean }
+  providers: { total: number; enabled: number; models: number }
+  routeGroups: { total: number; enabled: number }
+  gatewayKeys: { total: number; expired: number }
+  agents: { total: number; connected: number }
+  security: { enabled: boolean }
+  warnings: string[]
+}
+
+export function fetchDoctorReport(): Promise<DoctorReport> {
+  return apiFetch<DoctorReport>('/api/doctor')
+}
+

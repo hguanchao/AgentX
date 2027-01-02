@@ -286,6 +286,29 @@ async fn route_group_order_falls_back_to_next_candidate() {
     assert_eq!(seen_b.lock().await.as_slice(), &["m2".to_string()]);
     let response: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(response["model"], "group/fast");
+
+    // 路由追踪记录两次尝试：先失败于 a，再回退到 b 成功。
+    let (status, body) = call(
+        &state,
+        Request::get("/api/route-traces").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let traces: Value = serde_json::from_slice(&body).unwrap();
+    let trace = &traces[0];
+    assert_eq!(trace["requestedModel"], "group/fast");
+    assert_eq!(trace["ok"], true);
+    assert_eq!(trace["status"], 200);
+    let attempts = trace["attempts"].as_array().unwrap();
+    assert_eq!(attempts.len(), 2);
+    assert_eq!(attempts[0]["providerId"], "a");
+    assert_eq!(attempts[0]["ok"], false);
+    assert_eq!(attempts[0]["status"], 500);
+    assert!(attempts[0]["error"].as_str().unwrap().contains("500"));
+    assert_eq!(attempts[1]["providerId"], "b");
+    assert_eq!(attempts[1]["ok"], true);
+    assert_eq!(attempts[1]["status"], 200);
+    assert_eq!(attempts[1]["model"], "m2");
 }
 
 #[tokio::test]
@@ -367,4 +390,43 @@ async fn route_group_without_enabled_candidate_fails_clearly() {
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     let message = String::from_utf8_lossy(&body);
     assert!(message.contains("没有可用候选"), "unexpected body: {message}");
+}
+
+#[tokio::test]
+async fn doctor_reports_configuration_warnings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut missing_key = provider("a", "http://127.0.0.1:1/v1", &["m1"]);
+    missing_key.api_keys.clear();
+    let mut disabled = provider("b", "http://127.0.0.1:1/v1", &["m2"]);
+    disabled.enabled = false;
+    let cfg = AppConfig {
+        providers: vec![missing_key, disabled],
+        route_groups: vec![RouteGroupConfig {
+            id: "fast".into(),
+            name: "快速模型".into(),
+            enabled: true,
+            strategy: RouteGroupStrategy::Order,
+            candidates: vec!["b/m2".into()],
+        }],
+        ..AppConfig::default()
+    };
+    let state = make_state(dir.path(), cfg).await;
+
+    let (status, body) = call(
+        &state,
+        Request::get("/api/doctor").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let report: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(report["status"], "warn");
+    assert_eq!(report["gateway"]["running"], false);
+    assert_eq!(report["providers"]["enabled"], 1);
+    let warnings = report["warnings"].as_array().unwrap();
+    assert!(warnings
+        .iter()
+        .any(|warning| warning.as_str().unwrap().contains("未配置 API Key")));
+    assert!(warnings
+        .iter()
+        .any(|warning| warning.as_str().unwrap().contains("路由组「快速模型」没有可用候选")));
 }
