@@ -64,7 +64,7 @@ pnpm clean
 
 - **协议与网关**：支持 OpenAI Chat、OpenAI Responses、Anthropic Messages、Google Gemini 进出站；同协议走无损透传快速路径，跨协议经统一 IR 转换。内置 `/v1/models`、多模态图片映射、推理强度字段映射、缓存控制映射与会话亲和。
 - **自定义 API 供应商**：多密钥池按请求轮询并在失败/限流时切换；支持自定义请求头、额外请求体、四协议地址独立配置（新建时按首个 Base URL 自动推导）、协议检测、模型探测与并行测试、模型映射与上下文/输出/价格/输入类型/能力/推理强度等高级设置、客户端标识（透传或固定 User-Agent）、供应商拖拽排序与站点图标。
-- **订阅供应商**：内置 WorkBuddy AI、WorkBuddy、QwenWork、QwenWork Intl、华为云码、商汤小浣熊、商汤日日新、ZCode、Muse；支持账号登录、多账号轮询、过期检测与重新登录、模型发现与选择、启停与拖拽排序。Muse 内置 muse.ai 网页引擎，在 AgentX 中通过浏览器窗口登录 muse.ai 账号（需本机安装 Chrome / Edge / Chromium 之一），支持多账号、用量卡片、对话与生图、生视频模型能力。模型统一以「供应商ID/模型ID」限定名暴露给客户端与智能体。
+- **订阅供应商**：内置 WorkBuddy AI、WorkBuddy、QwenWork、QwenWork Intl、华为云码、商汤小浣熊、商汤日日新、ZCode、Muse；支持账号登录、多账号轮询、过期检测与重新登录、模型发现与选择、启停与拖拽排序。Muse 内置 muse.ai 网页引擎，在 AgentX 中点击登录并打开或复制授权链接后，通过弹出的 Chrome / Edge 窗口登录 muse.ai 账号（需本机安装 Chrome / Edge / Chromium 之一），支持多账号、用量卡片、对话与生图、生视频模型能力。模型统一以「供应商ID/模型ID」限定名暴露给客户端与智能体。
 - **智能体接入**：支持 Claude Code、Codex、Gemini CLI、Pi、Qoder、ZCode、WorkBuddy 七类 Agent 的检测、接入、模型选择与配置恢复；接入前自动备份原始配置，并同步完整模型元数据与 AgentX 本地 MCP 服务配置。
 - **会话页**：只读扫描本机 Codex / Claude Code / Qoder / Qoder CN 会话文件，展示清洗后的会话标题、模型链、Token 消耗与消息详情，支持按 Agent 筛选、搜索、分组折叠与手动刷新。
 - **用量页**：展示 Token 消耗、请求数与成功率、缓存命中率、平均延迟与输出速度，支持 Token / 请求 / 缓存命中率趋势图、近 53 周热力图、按供应商汇总与请求列表；请求详情可排查请求头、请求体与响应结果。

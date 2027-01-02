@@ -1656,7 +1656,8 @@ impl ProviderManager {
             .call(
                 "callback",
                 json!({ "session": session, "code": code }),
-                Duration::from_secs(300),
+                // 浏览器登录需等待用户在授权页完成操作（Muse 最长 20 分钟），超时过短会被误判失败。
+                Duration::from_secs(20 * 60),
             )
             .await?;
         if !result.get("ok").and_then(Value::as_bool).unwrap_or(false) {

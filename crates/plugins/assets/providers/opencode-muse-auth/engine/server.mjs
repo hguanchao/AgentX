@@ -16,6 +16,7 @@ const MODEL = "muse-spark"
 const USAGE_STALE_MS = 30 * 60_000
 const USAGE_AFTER_CHAT_MS = 2 * 60_000
 const BACKGROUND_PATHS = new Set(["/v1/health", "/v1/session/refresh"])
+const isBackgroundPath = (pathname) => BACKGROUND_PATHS.has(pathname) || pathname.startsWith("/api/login/")
 
 class HttpError extends Error {
   constructor(status, message, code = "", retryAfter = 0) {
@@ -82,28 +83,110 @@ async function body(req, limit = 8 << 20) {
   return parsed
 }
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
-
-function loginPage(state) {
-  const done = state?.status === "done"
-  const failed = state?.status === "failed" || !state
-  const title = done ? "登录完成" : failed ? "登录没有完成" : "请到另一个浏览器窗口登录 muse.ai"
-  const note = done
-    ? "可以关掉这个页面，回到 AgentX。"
-    : failed
-      ? esc(state?.error || "找不到这次登录，请回到 AgentX 重新发起。")
-      : `这个页面只显示进度，这里不能登录。请在 AgentX 另外打开的 Chrome、Edge、Chromium 或 Brave 窗口里完成登录。${esc(state.step || "")}${state.note ? `（上一次出错：${esc(state.note)}）` : ""}。登录成功后那个窗口会自动关闭，这个页面也会更新。`
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Muse 登录</title>
-${done || failed ? "" : '<meta http-equiv="refresh" content="2">'}
+function loginPage(id) {
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>登录 Muse</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{color-scheme:light dark;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+:root{color-scheme:light dark;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:Canvas;color:CanvasText}
-main{max-width:30rem;padding:2rem}
-h1{font-size:1.25rem;margin:0 0 .5rem;font-weight:600}
-p{margin:0;opacity:.75}
-.dot{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;margin-right:.5rem;vertical-align:middle;background:${done ? "#2f9e44" : failed ? "#e03131" : "#f59f00"}}
-</style></head><body><main><h1><span class="dot"></span>${title}</h1><p>${note}</p></main></body></html>`
+main{width:min(32rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid color-mix(in srgb,CanvasText 12%,transparent);border-radius:16px;background:Canvas}
+h1{font-size:1.2rem;margin:0;font-weight:650}
+.sub{margin:.25rem 0 1.25rem;font-size:.875rem;opacity:.6}
+.status{display:flex;align-items:center;gap:.5rem;font-weight:600}
+.dot{flex:none;width:.55rem;height:.55rem;border-radius:50%;background:#f59f00}
+.dot.pending{background:#f59f00}
+.dot.done{background:#2f9e44}
+.dot.failed{background:#e03131}
+.detail{margin:.65rem 0 0;font-size:.9rem;opacity:.75;word-break:break-word}
+.note{margin:.5rem 0 0;font-size:.82rem;opacity:.6;word-break:break-word}
+button{margin-top:1rem;height:2.25rem;padding:0 1rem;border-radius:999px;border:1px solid color-mix(in srgb,CanvasText 18%,transparent);background:Canvas;color:inherit;font:inherit;cursor:pointer}
+button:hover{border-color:color-mix(in srgb,CanvasText 35%,transparent)}
+button:disabled{opacity:.55;cursor:default}
+</style></head>
+<body><main>
+<h1>登录 Muse</h1>
+<p class="sub">muse.ai 网页账号</p>
+<div class="status"><span class="dot" id="dot"></span><span id="title">等待打开登录窗口</span></div>
+<p class="detail" id="detail">点击下方按钮打开 Chrome / Edge 登录窗口。</p>
+<p class="note" id="note" hidden></p>
+<button id="open" type="button">打开登录窗口</button>
+</main>
+<script>
+(function () {
+  var id = ${JSON.stringify(String(id || ""))};
+  var dot = document.getElementById("dot");
+  var title = document.getElementById("title");
+  var detail = document.getElementById("detail");
+  var note = document.getElementById("note");
+  var btn = document.getElementById("open");
+  var timer = null;
+  var stopped = false;
+  function stop() { if (timer) { clearTimeout(timer); timer = null; } }
+  function schedule() { stop(); if (!stopped) timer = setTimeout(refresh, 1500); }
+  function render(s) {
+    s = s || {};
+    var status = s.status || "waiting";
+    stopped = status === "done" || status === "failed";
+    dot.className = "dot " + status;
+    if (status === "done") {
+      title.textContent = "登录完成";
+      detail.textContent = "可以关闭此页面并回到 AgentX。";
+      btn.hidden = true;
+    } else if (status === "failed") {
+      title.textContent = "登录没有完成";
+      detail.textContent = s.error || "找不到这次登录，请回到 AgentX 重新发起。";
+      btn.hidden = true;
+    } else if (status === "pending") {
+      title.textContent = "请在新打开的浏览器窗口中登录 muse.ai";
+      detail.textContent = (s.step || "等你在窗口里登录") + "；登录成功后窗口会自动关闭，AgentX 会自动继续。";
+      btn.hidden = true;
+    } else {
+      title.textContent = s.step || "等待打开登录窗口";
+      detail.textContent = "正在准备本机 Chrome / Edge 登录窗口；如果窗口没有弹出，可以点击下方按钮重试。";
+      btn.hidden = false;
+    }
+    if (s.note) {
+      note.hidden = false;
+      note.textContent = "上一次出错：" + s.note;
+    } else {
+      note.hidden = true;
+      note.textContent = "";
+    }
+    if (stopped) stop();
+  }
+  function refresh() {
+    stop();
+    fetch("/api/login/" + encodeURIComponent(id) + "/state", { cache: "no-store" })
+      .then(function (r) {
+        if (r.status === 404) return { status: "failed", error: "找不到这次登录，请回到 AgentX 重新发起。" };
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (s) { render(s); schedule(); })
+      .catch(function () { schedule(); });
+  }
+  function openWindow() {
+    btn.disabled = true;
+    fetch("/api/login/" + encodeURIComponent(id) + "/open", { method: "POST" })
+      .then(function () { btn.disabled = false; refresh(); })
+      .catch(function () { btn.disabled = false; refresh(); });
+  }
+  btn.addEventListener("click", openWindow);
+  refresh();
+  openWindow();
+})();
+</script></body></html>`
+}
+
+const publicLoginState = (state) => {
+  if (!state) return null
+  return {
+    status: state.status,
+    ...(state.step ? { step: state.step } : {}),
+    ...(state.note ? { note: state.note } : {}),
+    ...(state.error ? { error: state.error } : {}),
+  }
 }
 
 const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"])
@@ -650,8 +733,9 @@ export function createServer({ muse, logins, store, key, port = 18611, log = () 
       if (picked && !allowBrowser(picked)) {
         throw new HttpError(400, "browser path is not allowed", "invalid_browser")
       }
-      const id = await logins.start(picked)
-      json(res, 200, { id, url: `http://127.0.0.1:${port}/login/${id}` })
+      const id = await logins.create(picked)
+      const actualPort = server.address()?.port || port
+      json(res, 200, { id, url: `http://127.0.0.1:${actualPort}/login/${id}`, status: "waiting" })
     },
   }
 
@@ -667,7 +751,7 @@ export function createServer({ muse, logins, store, key, port = 18611, log = () 
       } catch {
         throw new HttpError(400, "invalid request URL", "invalid_url")
       }
-      trackActivity = !BACKGROUND_PATHS.has(url.pathname)
+      trackActivity = !isBackgroundPath(url.pathname)
       if (trackActivity) onActivity(url.pathname)
       const route = routes[`${req.method} ${url.pathname}`]
       let m
@@ -704,13 +788,26 @@ export function createServer({ muse, logins, store, key, port = 18611, log = () 
           ...(task.size ? { size: task.size } : {}),
           ...(task.error ? { error: task.error } : {}),
         })
+      } else if (req.method === "GET" && (m = url.pathname.match(/^\/api\/login\/([\w-]+)\/state$/))) {
+        const state = publicLoginState(logins.status(m[1]))
+        if (!state) throw new HttpError(404, "no such login", "login_not_found")
+        json(res, 200, state)
+      } else if (req.method === "POST" && (m = url.pathname.match(/^\/api\/login\/([\w-]+)\/open$/))) {
+        // 本地授权页面调用；一次性随机 id 即凭证，仅在本机回环地址可达。
+        const state = await logins.open(m[1])
+        if (!state) throw new HttpError(404, "no such login", "login_not_found")
+        json(res, 200, publicLoginState(logins.status(m[1])))
+      } else if (req.method === "POST" && (m = url.pathname.match(/^\/v1\/login\/([\w-]+)\/cancel$/))) {
+        authorize(req)
+        const cancelled = typeof logins.cancel === "function" ? logins.cancel(m[1]) : false
+        json(res, 200, { ok: true, cancelled })
       } else if (req.method === "GET" && (m = url.pathname.match(/^\/v1\/login\/([\w-]+)$/))) {
         authorize(req)
         const state = logins.status(m[1])
         if (!state) throw new HttpError(404, "no such login", "login_not_found")
         json(res, 200, state)
       } else if (req.method === "GET" && (m = url.pathname.match(/^\/login\/([\w-]+)$/))) {
-        const html = loginPage(logins.status(m[1]))
+        const html = loginPage(m[1])
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" })
         res.end(html)
       } else throw new HttpError(404, "not found", "not_found")

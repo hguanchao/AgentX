@@ -3,6 +3,9 @@
 // CDP, never typed or seen by the user. Signing in sets only hatch_sess and the device cookie and
 // leaves the user on the home page; the gateway and VM cookies come once the chat page loads,
 // so the window is sent there.
+//
+// AgentX 里登录入口以「授权页面链接」呈现（对齐 WorkBuddy）：create() 只登记会话并返回链接，
+// 用户点击/复制打开本地链接后，页面调用 open() 才拉起浏览器窗口并开始轮询。
 import { randomBytes } from "node:crypto"
 import { existsSync, rmSync } from "node:fs"
 import path from "node:path"
@@ -16,19 +19,76 @@ export function noDesktop(platform = process.platform, env = process.env) {
 }
 
 export class Logins {
-  constructor({ site, executable, appCacheDir, dir, proxy = "", fetchImpl = fetch, everyMs = 2000, limitMs = 15 * 60_000, headless = false, onDone }) {
+  constructor({ site, executable, appCacheDir, dir, proxy = "", fetchImpl = fetch, everyMs = 2000, limitMs = 15 * 60_000, waitLimitMs = 5 * 60_000, headless = false, onDone }) {
     this.site = site.replace(/\/+$/, "")
     this.host = new URL(this.site).hostname
-    Object.assign(this, { executable, appCacheDir, dir, proxy, fetchImpl, everyMs, limitMs, headless, onDone })
+    Object.assign(this, { executable, appCacheDir, dir, proxy, fetchImpl, everyMs, limitMs, waitLimitMs, headless, onDone })
     this.runs = new Map() // id → {status, step, handle?, expires?, error?, stop?}
+  }
+
+  // 登记一次登录会话，不立即弹出浏览器窗口。
+  create(browser = "") {
+    const id = randomBytes(9).toString("base64url")
+    const run = {
+      status: "waiting",
+      step: "等待打开授权页面",
+      browser: String(browser || "").trim(),
+      createdAt: Date.now(),
+      stopped: false,
+    }
+    this.runs.set(id, run)
+    return id
+  }
+
+  // 用户打开授权链接后调用；重复调用不会重复开窗口。
+  open(id) {
+    const run = this.runs.get(id)
+    if (!run) return null
+    if (this.expire(run)) return this.status(id)
+    if (run.launching) return run.launching.then(() => this.status(id))
+    if (run.status !== "waiting") return this.status(id)
+    run.step = "正在打开浏览器登录窗口"
+    run.launching = this.launch(run, id)
+      .catch((err) => this.fail(run, err?.message || String(err)))
+      .finally(() => {
+        run.launching = null
+      })
+    return run.launching.then(() => this.status(id))
   }
 
   // Closes every sign-in window still open, e.g. when the engine stops.
   stopAll() {
     for (const run of this.runs.values()) {
       run.stopped = true
-      run.stop?.()
+      if (run.status === "done" || run.status === "failed") continue
+      if (typeof run.stop === "function") run.stop("引擎停止了，登录没有完成")
+      else this.fail(run, "引擎停止了，登录没有完成")
     }
+  }
+
+  // 用户在 AgentX 取消登录时调用：关闭已打开的登录窗口并结束会话。
+  cancel(id) {
+    const run = this.runs.get(id)
+    if (!run) return false
+    if (run.status === "done" || run.status === "failed") return false
+    run.stopped = true
+    if (typeof run.stop === "function") run.stop("登录已取消")
+    else this.fail(run, "登录已取消")
+    return true
+  }
+
+  fail(run, message) {
+    if (run.status === "done" || run.status === "failed") return
+    Object.assign(run, { status: "failed", error: message, step: undefined })
+    if (typeof run.cleanup === "function") run.cleanup()
+  }
+
+  expire(run) {
+    if (run.status === "waiting" && Date.now() - run.createdAt > this.waitLimitMs) {
+      this.fail(run, "登录超时")
+      return true
+    }
+    return false
   }
 
   async openChat(port) {
@@ -43,44 +103,42 @@ export class Logins {
     }
   }
 
-  async start(browser = "") {
-    const id = randomBytes(9).toString("base64url")
+  async launch(run, id) {
     const profileDir = path.join(this.dir, id)
-    const run = { status: "starting", stopped: false }
-    this.runs.set(id, run)
     if (!this.headless && noDesktop()) {
-      Object.assign(run, { status: "failed", error: "这台 Linux 没有图形桌面（DISPLAY / WAYLAND_DISPLAY 都没设），弹不出登录窗口；请在有桌面的会话里登录" })
-      return id
+      this.fail(run, "这台 Linux 没有图形桌面（DISPLAY / WAYLAND_DISPLAY 都没设），弹不出登录窗口；请在有桌面的会话里登录")
+      return
     }
     // The browser chosen in the sign-in prompt applies to this window only; anything else keeps
     // the engine's own default (MUSE_WEB_CHROME, then Chrome, Edge, Chromium, Brave).
-    const chosen = String(browser || "").trim()
+    const chosen = String(run.browser || "").trim()
     const executable = chosen || this.executable
     if (chosen && !existsSync(chosen)) {
-      Object.assign(run, { status: "failed", error: `指定的浏览器不存在: ${chosen}` })
-      return id
+      this.fail(run, `指定的浏览器不存在: ${chosen}`)
+      return
     }
     let opened
     try {
       opened = await launchBrowser({ executable, profileDir, appCacheDir: this.appCacheDir, headless: this.headless, proxy: this.proxy, url: `${this.site}/` })
     } catch (err) {
       try { rmSync(profileDir, { recursive: true, force: true, maxRetries: 3 }) } catch {}
-      Object.assign(run, { status: "failed", error: `打不开浏览器: ${err.message}` })
-      return id
+      this.fail(run, `打不开浏览器: ${err.message}`)
+      return
     }
-    if (run.stopped) {
+    if (run.stopped || run.status === "failed") {
       await opened.close().catch(() => {})
       try { rmSync(profileDir, { recursive: true, force: true, maxRetries: 3 }) } catch {}
-      Object.assign(run, { status: "failed", error: "引擎停止了，登录没有完成" })
-      return id
+      if (run.status !== "failed") this.fail(run, "登录已取消")
+      return
     }
     run.status = "pending"
     run.step = "等你在窗口里登录"
     let closed = false
+    let timer = null
     const close = () => {
       if (closed) return
       closed = true
-      clearInterval(timer)
+      if (timer) clearInterval(timer)
       opened.close().then(() => rmSync(profileDir, { recursive: true, force: true, maxRetries: 3 })).catch(() => {})
     }
     const finish = (fields) => {
@@ -88,15 +146,13 @@ export class Logins {
       Object.assign(run, fields)
       close()
     }
-    run.stop = () => {
-      run.stopped = true
-      finish({ status: "failed", error: "引擎停止了，登录没有完成" })
-    }
+    run.cleanup = close
+    run.stop = (reason) => finish({ status: "failed", error: reason || "登录已取消" })
     opened.proc.on("exit", () => { if (!closed) finish({ status: "failed", error: "登录窗口在登录完成前被关掉了" }) })
     const started = Date.now()
     let busy = false
     let sentToChat = 0
-    const timer = setInterval(async () => {
+    timer = setInterval(async () => {
       if (busy || run.status !== "pending") return
       if (Date.now() - started > this.limitMs) return finish({ status: "failed", error: "登录超时" })
       busy = true
@@ -146,10 +202,11 @@ export class Logins {
   status(id) {
     const run = this.runs.get(id)
     if (!run) return null
+    this.expire(run)
     const { status, step, note, handle, expires, label, error } = run
     return {
       status,
-      ...(status === "pending" ? { step, ...(note ? { note } : {}) } : {}),
+      ...(status === "pending" || status === "waiting" ? { step, ...(note ? { note } : {}) } : {}),
       ...(handle ? { handle, expires, label } : {}),
       ...(error ? { error } : {}),
     }

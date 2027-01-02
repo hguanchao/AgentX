@@ -1,2 +1,2 @@
 // Kept equal to package.json; a running engine with another version is replaced by the plugin.
-export const VERSION = "0.8.1-agentx.1"
+export const VERSION = "0.8.2-agentx.1"

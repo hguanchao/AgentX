@@ -1,6 +1,6 @@
 {
   "name": "@agentx/opencode-muse-auth",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "AgentX built-in subscription provider adapter for Muse (muse.ai): in-app browser login, account usage, chat, image and video models powered by the bundled local engine.",
   "type": "module",
   "main": "./opencode.mjs",

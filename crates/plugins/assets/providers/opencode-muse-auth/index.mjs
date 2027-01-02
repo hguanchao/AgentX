@@ -9,11 +9,11 @@ import { buildEngineEnv, resolveProxy } from "./engine/net.mjs"
 
 const PROVIDER = "muse"
 const ENGINE = "agentx-muse"
-const ENGINE_VERSION = "0.8.1-agentx.1"
+const ENGINE_VERSION = "0.8.2-agentx.1"
 const ENGINE_PORT = 18612
 const CONTROL_TIMEOUT_MS = 15_000
 const ENGINE_START_MS = 20_000
-const LOGIN_LIMIT_MS = 18 * 60_000
+const LOGIN_LIMIT_MS = 20 * 60_000
 const MAX_POLL_MISSES = 20
 const REFRESH_LEAD_MS = 10 * 60_000
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -206,10 +206,11 @@ async function browserLogin() {
   }
   const started = await readJson(res)
   if (!started?.id) throw new Error("Muse 引擎返回的登录信息不完整")
+  const loginUrl = typeof started.url === "string" && started.url.trim() ? started.url.trim() : ""
+  if (!loginUrl) throw new Error("Muse 引擎返回的授权链接不完整")
   let cancelled = false
   return {
-    instructions:
-      "在弹出的 Chrome / Edge 窗口中登录 muse.ai。登录成功后窗口会自动关闭，并发送一条测试消息校验账号。",
+    url: loginUrl,
     method: "auto",
     async callback() {
       const end = Date.now() + LOGIN_LIMIT_MS
@@ -245,8 +246,9 @@ async function browserLogin() {
       }
       return { type: "failed", error: cancelled ? "登录已取消" : "muse.ai 登录：没有在时限内完成" }
     },
-    cancel() {
+    async cancel() {
       cancelled = true
+      await control(`/v1/login/${started.id}/cancel`, "POST", "", {}).catch(() => {})
     },
   }
 }
@@ -276,7 +278,7 @@ export const MusePlugin = async () => ({
     methods: [
       {
         type: "oauth",
-        label: "muse.ai 网页账号（浏览器登录）",
+        label: "muse.ai 网页账号",
         authorize: () => browserLogin(),
       },
     ],
