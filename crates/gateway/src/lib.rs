@@ -113,21 +113,33 @@ fn apply_proxy(builder: reqwest::ClientBuilder, proxy_url: &str) -> reqwest::Cli
     }
 }
 
-/// Builds the outbound HTTP client honoring the persisted proxy preference.
-fn build_http_client(preferences: &PreferencesConfig) -> anyhow::Result<Client> {
+fn http_client_builder(preferences: &PreferencesConfig) -> reqwest::ClientBuilder {
     let mut builder = Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .user_agent(format!("agentx/{}", env!("CARGO_PKG_VERSION")));
-    builder = match preferences.proxy_mode {
+    match preferences.proxy_mode {
         ProxyMode::System => match system_proxy_url() {
-            Some(proxy_url) => apply_proxy(builder, &proxy_url),
-            None => builder,
+            Some(proxy_url) => builder = apply_proxy(builder, &proxy_url),
+            None => {}
         },
-        ProxyMode::Off => builder.no_proxy(),
+        ProxyMode::Off => builder = builder.no_proxy(),
         // Loopback (the local plugin bridge) never goes through the proxy.
-        ProxyMode::Manual => apply_proxy(builder, preferences.proxy_url.trim()),
+        ProxyMode::Manual => builder = apply_proxy(builder, preferences.proxy_url.trim()),
     };
-    Ok(builder.build()?)
+    builder
+}
+
+/// Builds the outbound HTTP client honoring the persisted proxy preference.
+fn build_http_client(preferences: &PreferencesConfig) -> anyhow::Result<Client> {
+    Ok(http_client_builder(preferences).build()?)
+}
+
+/// Client that leaves redirects to callers (used where each hop must be
+/// validated, such as the public web_fetch tool).
+pub(crate) fn build_no_redirect_client(preferences: &PreferencesConfig) -> anyhow::Result<Client> {
+    Ok(http_client_builder(preferences)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?)
 }
 
 fn default_http_client() -> anyhow::Result<Client> {

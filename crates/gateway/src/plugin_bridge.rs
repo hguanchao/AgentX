@@ -30,6 +30,13 @@ use tokio::sync::mpsc;
 use crate::AppState;
 
 const BRIDGE_PREFIX: &str = "/__plugin_bridge";
+/// Provider host charges each chunk frame its bytes plus FRAME_OVERHEAD (2048)
+/// against the fetch credit window; readers must credit the full frame cost.
+const HOST_FRAME_OVERHEAD: u64 = 2048;
+
+fn host_chunk_credit(bytes: usize) -> u64 {
+    bytes as u64 + HOST_FRAME_OVERHEAD
+}
 
 pub(crate) fn agentx_protocol(proto: PluginProtocol) -> Protocol {
     match proto {
@@ -657,7 +664,7 @@ pub(crate) async fn plugin_fetch(
             .as_ref()
             .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes)),
     });
-    let (_stream_id, mut rx) = host
+    let (stream_id, mut rx) = host
         .fetch(params)
         .await
         .map_err(|err| format!("调用 {} 的插件失败：{err}", view.name))?;
@@ -676,7 +683,12 @@ pub(crate) async fn plugin_fetch(
                     .find(|(key, _)| key.eq_ignore_ascii_case("content-type"))
                     .map(|(_, value)| value.clone());
             }
-            Some(HostMessage::Chunk(chunk)) => out.extend_from_slice(&chunk),
+            Some(HostMessage::Chunk(chunk)) => {
+                out.extend_from_slice(&chunk);
+                // Without returning credit the host pauses after its 512 KiB
+                // window, hanging large media responses (e.g. base64 images).
+                host.credit(stream_id, host_chunk_credit(chunk.len())).await;
+            }
             Some(HostMessage::Done) | None => break,
             Some(HostMessage::Error(message)) => {
                 return Err(format!("{} 请求失败：{message}", view.name))
@@ -965,7 +977,7 @@ impl Stream for HostBodyStream {
                 Poll::Ready(Some(HostMessage::Chunk(bytes))) => {
                     let host = this.host.clone();
                     let id = this.id;
-                    let credit = bytes.len() as u64 + 64;
+                    let credit = host_chunk_credit(bytes.len());
                     if let Ok(handle) = tokio::runtime::Handle::try_current() {
                         handle.spawn(async move { host.credit(id, credit).await });
                     }
@@ -1002,8 +1014,13 @@ mod tests {
     use agentx_plugins::provider::ProviderAccountView;
 
     #[test]
-    fn workbuddy_media_models_get_expected_capabilities() {
-        assert_eq!(
+    fn chunk_credit_covers_host_frame_overhead() {
+        assert_eq!(host_chunk_credit(0), 2048);
+        assert_eq!(host_chunk_credit(65_536), 65_536 + 2048);
+    }
+
+    #[test]
+    fn workbuddy_media_models_get_expected_capabilities() {        assert_eq!(
             workbuddy_media_capability("workbuddy-ai", "hy-image-3.5"),
             Some("image_generation")
         );

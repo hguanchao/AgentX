@@ -143,28 +143,30 @@ pub(crate) async fn describe_image(
     Err(CapError::bad_gateway(format!("识图失败：{last_error}")))
 }
 
-async fn gateway_address(state: &AppState, cfg: &AppConfig) -> Result<(String, u16), CapError> {
-    if let Some(runtime) = state.runtime_snapshot().await {
-        if runtime.port != 0 {
-            let host = runtime.bind.trim();
-            let host = if host.is_empty() || host == "0.0.0.0" || host == "::" {
-                "127.0.0.1"
-            } else {
-                host
-            };
-            return Ok((host.to_string(), runtime.port));
-        }
-    }
-    if cfg.gateway.port == 0 {
-        return Err(CapError::unavailable("本地网关尚未启动，无法调用识图模型"));
-    }
-    let host = cfg.gateway.bind.trim();
+fn gateway_http_host(bind: &str) -> String {
+    let host = bind.trim();
     let host = if host.is_empty() || host == "0.0.0.0" || host == "::" {
         "127.0.0.1"
     } else {
         host
     };
-    Ok((host.to_string(), cfg.gateway.port))
+    if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    }
+}
+
+async fn gateway_address(state: &AppState, cfg: &AppConfig) -> Result<(String, u16), CapError> {
+    if let Some(runtime) = state.runtime_snapshot().await {
+        if runtime.port != 0 {
+            return Ok((gateway_http_host(&runtime.bind), runtime.port));
+        }
+    }
+    if cfg.gateway.port == 0 {
+        return Err(CapError::unavailable("本地网关尚未启动，无法调用识图模型"));
+    }
+    Ok((gateway_http_host(&cfg.gateway.bind), cfg.gateway.port))
 }
 
 fn extract_chat_text(value: &Value) -> String {
@@ -311,4 +313,18 @@ fn image_block_from_reference(raw: &str) -> Result<ImageBlock, CapError> {
         detail: None,
         cache_control: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gateway_http_host;
+
+    #[test]
+    fn gateway_host_brackets_ipv6_and_maps_wildcards() {
+        assert_eq!(gateway_http_host("127.0.0.1"), "127.0.0.1");
+        assert_eq!(gateway_http_host("0.0.0.0"), "127.0.0.1");
+        assert_eq!(gateway_http_host("::"), "127.0.0.1");
+        assert_eq!(gateway_http_host("::1"), "[::1]");
+        assert_eq!(gateway_http_host("[::1]"), "[::1]");
+    }
 }

@@ -698,6 +698,12 @@ export function SessionsView({ online = true, onGoAgents }: SessionsViewProps) {
         </section>
       ) : null}
 
+      {error && data ? (
+        <div className={styles.offlineHint} role="alert">
+          刷新会话失败：{error}
+        </div>
+      ) : null}
+
       {!online ? (
         <div className={styles.offlineHint} role="status">
           本地网关未连接，会话列表可能不是最新数据

@@ -60,6 +60,20 @@ const RANGE_EMPTY_TITLE: Record<UsageRange, string> = {
 
 const REQUEST_PAGE_SIZE = 50
 
+function requestRowKey(record: UsageRecord): string {
+  return [
+    record.requestId ?? '',
+    record.timestampMs,
+    record.providerId,
+    record.model,
+    record.upstreamModel,
+    record.status,
+    record.durationMs,
+    record.promptTokens,
+    record.completionTokens,
+  ].join(':')
+}
+
 const REQUEST_FILTER_OPTIONS = [
   { value: 'all' as const, label: '全部请求' },
   { value: 'hit' as const, label: '防护命中' },
@@ -232,10 +246,8 @@ export function UsageView({ summary, providers, range, endpoint }: UsageViewProp
         securityFilter,
       )
       setRequests((prev) => {
-        const seen = new Set(prev.map((item) => `${item.timestampMs}-${item.providerId}`))
-        const appended = page.items.filter(
-          (item) => !seen.has(`${item.timestampMs}-${item.providerId}`),
-        )
+        const seen = new Set(prev.map(requestRowKey))
+        const appended = page.items.filter((item) => !seen.has(requestRowKey(item)))
         return [...prev, ...appended]
       })
       setRequestTotal(page.total)

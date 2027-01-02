@@ -755,21 +755,48 @@ fn extract_title(html: &str) -> Option<String> {
     (!title.is_empty()).then_some(title)
 }
 
+const MAX_FETCH_REDIRECTS: usize = 5;
+
 pub(crate) async fn web_fetch(
     state: &AppState,
     cfg: &AppConfig,
     raw_url: &str,
 ) -> Result<Value, CapError> {
-    let url = validate_public_url(raw_url).await?;
-    let response = state
-        .inner
-        .http
-        .get(url.clone())
-        .header("User-Agent", "AgentX/0.1")
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await
-        .map_err(|err| CapError::bad_gateway(format!("读取网页失败：{err}")))?;
+    let _ = state;
+    // Follow redirects manually so every hop is re-validated against the
+    // public-address policy instead of letting reqwest follow into loopback.
+    let client = crate::build_no_redirect_client(&cfg.preferences)
+        .map_err(|err| CapError::bad_gateway(format!("初始化网页请求客户端失败：{err}")))?;
+    let mut url = validate_public_url(raw_url).await?;
+    let mut redirects = 0usize;
+    let response = loop {
+        let response = client
+            .get(url.clone())
+            .header("User-Agent", "AgentX/0.1")
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await
+            .map_err(|err| CapError::bad_gateway(format!("读取网页失败：{err}")))?;
+        let status = response.status();
+        if !status.is_redirection() || status == reqwest::StatusCode::NOT_MODIFIED {
+            break response;
+        }
+        if redirects >= MAX_FETCH_REDIRECTS {
+            return Err(CapError::bad_gateway("网页重定向次数过多"));
+        }
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| CapError::bad_gateway("网页重定向缺少目标地址"))?;
+        let next = url
+            .join(location)
+            .map_err(|_| CapError::bad_gateway("网页重定向地址无效"))?;
+        url = validate_public_url(next.as_str()).await?;
+        redirects += 1;
+    };
     let status = response.status();
     if !status.is_success() {
         return Err(CapError::bad_gateway(format!("读取网页失败 HTTP {status}")));

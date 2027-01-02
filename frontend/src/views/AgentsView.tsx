@@ -204,7 +204,11 @@ export function AgentsView({ providers, onGoProviders }: AgentsViewProps) {
           for (const provider of catalog.providers) {
             if (!provider.signedIn) continue
             for (const model of provider.models) {
-              if (model.protocol) names.push(`${provider.id}/${model.id}`)
+              // Only models selected for forwarding are exposed to agents;
+              // unselected catalog models are not routable on the gateway.
+              if (model.protocol && model.selected !== false) {
+                names.push(`${provider.id}/${model.id}`)
+              }
             }
           }
           setPluginModels(names)
