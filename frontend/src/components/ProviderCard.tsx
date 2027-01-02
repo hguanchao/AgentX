@@ -32,9 +32,6 @@ export function ProviderCard({
   onGripPointerDown,
 }: ProviderCardProps) {
   const style: CSSProperties = { animationDelay: `${Math.min(index, 6) * 30}ms` }
-  const modelPreview = provider.modelNames.slice(0, 3).join('、')
-  const moreModels =
-    provider.modelNames.length > 3 ? ` 等 ${provider.modelNames.length} 个` : ''
   const activeAccounts = provider.accounts.filter(
     (account) => account.enabled && account.status === 'active',
   ).length
@@ -141,30 +138,10 @@ export function ProviderCard({
             }
           >
             <strong>{provider.models}</strong> 个模型
-            {provider.modelNames.length > 0 ? (
-              <span className={styles.metaDetail}>
-                {' '}
-                {modelPreview}
-                {moreModels}
-              </span>
-            ) : null}
           </span>
           <span className={styles.sep} aria-hidden="true">
             ·
           </span>
-          {balance ? (
-            <>
-              <span
-                className={styles.balance}
-                title={`${balance.source} 余额 · ${formatTime(balance.updatedAtMs)} 更新`}
-              >
-                {formatUsd(balance.amountUsd)}
-              </span>
-              <span className={styles.sep} aria-hidden="true">
-                ·
-              </span>
-            </>
-          ) : null}
           <span
             className={styles.credential}
             data-state={hasUsableCredential ? 'on' : 'off'}
@@ -177,6 +154,19 @@ export function ProviderCard({
             <span className={styles.metaTag} title="配置了自定义请求头或额外请求体">
               自定义请求
             </span>
+          ) : null}
+          {balance ? (
+            <>
+              <span className={styles.sep} aria-hidden="true">
+                ·
+              </span>
+              <span
+                className={styles.balance}
+                title={`${balance.source} 余额 · ${formatTime(balance.updatedAtMs)} 更新`}
+              >
+                {formatUsd(balance.amountUsd)}
+              </span>
+            </>
           ) : null}
         </div>
       </div>

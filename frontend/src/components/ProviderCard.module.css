@@ -227,14 +227,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.metaDetail {
-  max-width: 170px;
-  overflow: hidden;
-  color: var(--ax-text-color-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .credential {
   display: inline-flex;
   flex: none;
@@ -279,12 +271,6 @@
 .toggleWrap {
   display: flex;
   align-items: center;
-}
-
-@media (max-width: 1280px) {
-  .metaDetail {
-    display: none;
-  }
 }
 
 @media (max-width: 1180px) {
