@@ -186,6 +186,35 @@ export interface ModelKindSection<T> {
   groups: Array<[string, T[]]>
 }
 
+const MODEL_VERSION_RE = /(\d+(?:\.\d+)*)/
+const MODEL_NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+function modelVersion(rawId: string): number[] | null {
+  const match = MODEL_VERSION_RE.exec(normalizeModelId(rawId))
+  if (!match?.[1]) return null
+  return match[1].split('.').map(Number)
+}
+
+/** 模型排序：版本号从新到旧，同版本按名称自然顺序。 */
+export function compareModelIds(a: string, b: string): number {
+  const versionA = modelVersion(a)
+  const versionB = modelVersion(b)
+  if (versionA && versionB) {
+    const length = Math.max(versionA.length, versionB.length)
+    for (let index = 0; index < length; index += 1) {
+      const diff = (versionB[index] ?? 0) - (versionA[index] ?? 0)
+      if (diff !== 0) return diff
+    }
+  } else if (versionA || versionB) {
+    return versionA ? -1 : 1
+  }
+  return MODEL_NAME_COLLATOR.compare(a, b)
+}
+
+export function sortModelIds(ids: string[]): string[] {
+  return [...ids].sort(compareModelIds)
+}
+
 export function groupModelsByKindAndMaker<T extends { id: string }>(
   models: T[],
 ): Array<ModelKindSection<T>> {
@@ -205,9 +234,12 @@ export function groupModelsByKindAndMaker<T extends { id: string }>(
   return MODEL_KIND_ORDER.flatMap((kind) => {
     const families = sections.get(kind)
     if (!families) return []
-    const groups = [...families.entries()].sort(
-      (a, b) => groupRank(a[0]) - groupRank(b[0]) || a[0].localeCompare(b[0]),
-    )
+    const groups = [...families.entries()]
+      .sort((a, b) => groupRank(a[0]) - groupRank(b[0]) || a[0].localeCompare(b[0]))
+      .map(
+        ([group, items]) =>
+          [group, [...items].sort((a, b) => compareModelIds(a.id, b.id))] as [string, T[]],
+      )
     const count = groups.reduce((total, [, items]) => total + items.length, 0)
     return [{ kind, label: MODEL_KIND_LABELS[kind], count, groups }]
   })

@@ -48,6 +48,7 @@ import {
   groupRank,
   modelGroupFor,
   modelKindFor,
+  sortModelIds,
   type ModelKind,
 } from '@/utils/modelGroups'
 import { lookupModelsDev } from '@/utils/modelsDev'
@@ -441,9 +442,12 @@ export function ProviderDialog({
     return MODEL_KIND_ORDER.flatMap((kind) => {
       const families = sections.get(kind)
       if (!families) return []
-      const groups = [...families.entries()].sort(
-        (a, b) => groupRank(a[0]) - groupRank(b[0]) || a[0].localeCompare(b[0]),
-      )
+      const groups = [...families.entries()]
+        .sort((a, b) => groupRank(a[0]) - groupRank(b[0]) || a[0].localeCompare(b[0]))
+        .map(
+          ([group, ids]) =>
+            [group, sortModelIds(ids)] as [string, string[]],
+        )
       const count = groups.reduce((total, [, ids]) => total + ids.length, 0)
       return [{ kind, label: MODEL_KIND_LABELS[kind], count, groups }]
     })
