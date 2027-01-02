@@ -4,11 +4,13 @@ import { Logo } from '@/components/Logo'
 import {
   fetchHealth,
   fetchPreferences,
+  fetchProviderBalances,
   fetchProviders,
   fetchSettings,
   fetchUsage,
   setProviderEnabled,
   type PreferencesPayload,
+  type ProviderBalance,
   type PublicProvider,
   type SettingsPayload,
   type UsageRange,
@@ -43,6 +45,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<ViewId>('providers')
   const [usageRange, setUsageRange] = useState<UsageRange>('24h')
   const [providers, setProviders] = useState<PublicProvider[]>([])
+  const [balances, setBalances] = useState<Record<string, ProviderBalance>>({})
   const [usage, setUsage] = useState<UsageSummary | null>(null)
   const [settingsData, setSettingsData] = useState<SettingsPayload | null>(null)
   const [preferences, setPreferences] = useState<PreferencesPayload | null>(null)
@@ -137,6 +140,15 @@ export default function App() {
   const usageRangeRef = useRef(usageRange)
   usageRangeRef.current = usageRange
 
+  const refreshBalances = useCallback(async () => {
+    try {
+      const next = await fetchProviderBalances()
+      setBalances(next.balances)
+    } catch {
+      // 余额查询失败不影响供应商列表与网关状态
+    }
+  }, [])
+
   const refreshAll = useCallback(async () => {
     try {
       const [health, list, usageSummary, settings, prefs] = await Promise.all([
@@ -153,13 +165,14 @@ export default function App() {
       setVersion(health.version)
       setOnline(health.status === 'ok')
       setErrorMsg(null)
+      void refreshBalances()
     } catch (err) {
       setOnline(false)
       setErrorMsg(err instanceof Error ? err.message : String(err))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [refreshBalances])
 
   const refreshPoll = useCallback(async (includeUsage: boolean) => {
     try {
@@ -195,6 +208,14 @@ export default function App() {
     }, POLL_INTERVAL_MS)
     return () => window.clearInterval(timer)
   }, [activeView, refreshPoll])
+
+  // 余额按分钟级刷新；后端缓存命中时不会重复请求中转站。
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refreshBalances()
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [refreshBalances])
 
   // 仅在打开用量页或切换时间范围时刷新用量汇总，后台页面不再反复读取用量日志。
   useEffect(() => {
@@ -361,6 +382,7 @@ export default function App() {
           {activeView === 'providers' && (
             <ProvidersView
               providers={providers}
+              balances={balances}
               onToggle={(id) => void toggleProvider(id)}
               onEdit={openEditProvider}
               onAdd={openAddProvider}

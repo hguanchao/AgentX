@@ -27,6 +27,17 @@ pub(super) async fn list_providers(State(state): State<AppState>) -> Json<Vec<Pu
     )
 }
 
+pub(super) async fn list_provider_balances(State(state): State<AppState>) -> Json<Value> {
+    let cfg = state.config_snapshot().await;
+    let balances = crate::balance::provider_balances(
+        &state.inner.balances,
+        &state.inner.http,
+        &cfg.providers,
+    )
+    .await;
+    Json(json!({ "balances": balances }))
+}
+
 pub(super) async fn get_provider(
     State(state): State<AppState>,
     Path(id): Path<String>,

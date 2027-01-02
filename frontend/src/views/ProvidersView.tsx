@@ -7,6 +7,7 @@ import {
   setPluginProviderEnabled,
   type PluginProviderInfo,
   type PluginProvidersCatalog,
+  type ProviderBalance,
   type PublicProvider,
 } from '@/api/client'
 import { PluginProviderCard } from '@/components/PluginProviderCard'
@@ -29,6 +30,7 @@ const FILTERS: Array<{ value: StatusFilter; label: string }> = [
 
 interface ProvidersViewProps {
   providers: PublicProvider[]
+  balances: Record<string, ProviderBalance>
   onToggle: (id: string) => void
   onEdit: (id: string) => void
   onAdd: () => void
@@ -42,6 +44,7 @@ interface ProvidersViewProps {
 
 export function ProvidersView({
   providers,
+  balances,
   onToggle,
   onEdit,
   onAdd,
@@ -458,6 +461,7 @@ export function ProvidersView({
                 <ProviderCard
                   key={provider.id}
                   provider={provider}
+                  balance={balances[provider.id]}
                   index={index}
                   onToggle={onToggle}
                   onEdit={onEdit}

@@ -88,6 +88,18 @@ export interface LoginSession {
   instructions: string
 }
 
+export type ProviderBalanceSource = 'new-api' | 'sub2api'
+
+export interface ProviderBalance {
+  amountUsd: number
+  source: ProviderBalanceSource
+  updatedAtMs: number
+}
+
+export interface ProviderBalancesResponse {
+  balances: Record<string, ProviderBalance>
+}
+
 export interface HealthResponse {
   status: string
   version: string
@@ -408,6 +420,10 @@ export function fetchHealth(): Promise<HealthResponse> {
 
 export function fetchProviders(): Promise<PublicProvider[]> {
   return apiFetch<PublicProvider[]>('/api/providers')
+}
+
+export function fetchProviderBalances(): Promise<ProviderBalancesResponse> {
+  return apiFetch<ProviderBalancesResponse>('/api/providers/balances', undefined, 20_000)
 }
 
 export function fetchAgents(): Promise<AgentInfo[]> {

@@ -3,6 +3,7 @@
 
 mod affinity;
 mod api;
+mod balance;
 mod capabilities;
 mod client_identity;
 mod diagnostics;
@@ -184,6 +185,8 @@ pub(crate) struct Inner {
     pub bridge_token: String,
     /// Website favicon cache for API providers.
     pub favicons: favicon::FaviconCache,
+    /// Relay balance lookups for API-key providers.
+    pub balances: balance::BalanceCache,
     /// Outbound request protection (masking, placeholder restore, code egress).
     pub security: Arc<security::SecurityEngine>,
     /// Shared runtime state for media/search capability adapters.
@@ -282,6 +285,7 @@ impl AppState {
                 plugins,
                 bridge_token: uuid::Uuid::new_v4().simple().to_string(),
                 favicons,
+                balances: balance::BalanceCache::default(),
                 security,
                 capabilities: capabilities::CapabilityRuntime::default(),
             }),

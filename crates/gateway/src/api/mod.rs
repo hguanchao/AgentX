@@ -46,6 +46,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/providers/detect", post(providers::detect_provider))
         .route("/api/providers/reorder", post(providers::reorder_providers))
         .route(
+            "/api/providers/balances",
+            get(providers::list_provider_balances),
+        )
+        .route(
             "/api/providers/{id}",
             get(providers::get_provider)
                 .put(providers::update_provider)

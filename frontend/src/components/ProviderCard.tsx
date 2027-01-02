@@ -1,14 +1,16 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
-import type { PublicProvider } from '@/api/client'
+import type { ProviderBalance, PublicProvider } from '@/api/client'
 import { GripVertical } from 'lucide-react'
 import { ClaudeLogo, CodexLogo } from '@/components/BrandLogos'
 import { Switch } from '@/ui'
 import { PROTOCOL_LABELS } from '@/constants/protocols'
+import { formatTime, formatUsd } from '@/utils/format'
 import { useProviderFavicon } from '@/utils/providerFavicon'
 import styles from './ProviderCard.module.css'
 
 interface ProviderCardProps {
   provider: PublicProvider
+  balance?: ProviderBalance
   index: number
   onToggle: (id: string) => void
   onEdit: (id: string) => void
@@ -20,6 +22,7 @@ interface ProviderCardProps {
 
 export function ProviderCard({
   provider,
+  balance,
   index,
   onToggle,
   onEdit,
@@ -149,6 +152,19 @@ export function ProviderCard({
           <span className={styles.sep} aria-hidden="true">
             ·
           </span>
+          {balance ? (
+            <>
+              <span
+                className={styles.balance}
+                title={`${balance.source} 余额 · ${formatTime(balance.updatedAtMs)} 更新`}
+              >
+                {formatUsd(balance.amountUsd)}
+              </span>
+              <span className={styles.sep} aria-hidden="true">
+                ·
+              </span>
+            </>
+          ) : null}
           <span
             className={styles.credential}
             data-state={hasUsableCredential ? 'on' : 'off'}
